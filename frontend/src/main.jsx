@@ -33,6 +33,7 @@ import './styles/storage-scope.css';
 import './styles/layers/storage-controls.css';
 
 import './styles/layers/variable-highlights.css';
+import './styles/layers/text-selection-contrast.css';
 
 import './styles/layers/workspace-environments.css';
 import './styles/layers/google-auth.css';

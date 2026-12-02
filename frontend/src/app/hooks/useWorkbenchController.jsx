@@ -661,7 +661,8 @@ export function useWorkbenchController() {
     setBusyAction(true);
     try { await fn(); return true; } catch (e) { setNotice(getMessage(e)); return false; } finally { setBusyAction(false); }
   };
-  const activeRequestName = openTabs.find(t => t.id === activeTabId)?.name || 'Untitled Request';
+  // An empty string is valid while the inline rename input is being edited.
+  const activeRequestName = openTabs.find(t => t.id === activeTabId)?.name ?? 'Untitled Request';
   const { loadRequest, activeSource, currentSavePayload, openSaveAs, saveCurrent, saveRequest, openSaveExampleDialog, persistResponseExamples, saveResponseExample } = createRequestSaveActions({
     activeRequestName, activeTabRef, addTab, adoptSavedRevision, api, applyLocalAction,
     body, bodyFormat, canEditCloud, createLocalSavedRequest, createResponseExample, createWorkspaceRequest,

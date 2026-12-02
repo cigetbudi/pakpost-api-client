@@ -1,0 +1,50 @@
+/* Selection is not a hover/active-line tint. Keep a distinct, theme-aware palette. */
+:root {
+  --pp-text-select-bg: #285dcc;
+  --pp-text-select-fg: #fff;
+  --pp-overlay-select-bg: #31578f;
+  --pp-editor-select-bg: #31578f;
+  --pp-editor-select-inactive: #29446a;
+}
+:root[data-theme='light'] {
+  --pp-overlay-select-bg: #b9d3fb;
+  --pp-editor-select-bg: #b9d3fb;
+  --pp-editor-select-inactive: #d0dff5;
+}
+
+/* Native text, input, textarea and contenteditable. The explicit importance
+   also wins over older component-local selection colors. */
+:root ::selection {
+  background-color: var(--pp-text-select-bg) !important;
+  color: var(--pp-text-select-fg) !important;
+}
+:root[data-theme] input::selection,
+:root[data-theme] textarea::selection {
+  background-color: var(--pp-text-select-bg) !important;
+  color: var(--pp-text-select-fg) !important;
+}
+
+/* The visible glyphs are in a separate overlay above the transparent input.
+   Preserve variable colors and avoid rendering a second copy of selected text. */
+:root[data-theme] .pp-variable-field > input.pp-variable-input::selection,
+:root[data-theme] .pp-url-field > input::selection,
+:root[data-theme] .pp-mime-input > input::selection {
+  background-color: var(--pp-overlay-select-bg) !important;
+  color: transparent !important;
+}
+
+/* CodeMirror draws its selection on a separate layer rather than relying on
+   ::selection. Cover focused and unfocused editors, including read-only ones. */
+:root[data-theme] .cm-editor .cm-selectionLayer .cm-selectionBackground {
+  background-color: var(--pp-editor-select-inactive) !important;
+}
+:root[data-theme] .cm-editor.cm-focused .cm-selectionLayer .cm-selectionBackground {
+  background-color: var(--pp-editor-select-bg) !important;
+}
+/* With drawSelection active, the native highlight must remain transparent;
+   otherwise the two selections paint over each other and syntax colors. */
+:root[data-theme] .cm-editor:has(.cm-selectionLayer) .cm-content::selection,
+:root[data-theme] .cm-editor:has(.cm-selectionLayer) .cm-content ::selection {
+  background-color: transparent !important;
+  color: inherit !important;
+}
