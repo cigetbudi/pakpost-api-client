@@ -14,6 +14,7 @@ NAMES = {
     'rpm-arm64': ('*.rpm', f'PakPost-{VERSION}-linux-aarch64.rpm'),
     'appimage-x64': ('*.AppImage', f'PakPost-{VERSION}-linux-x86_64.AppImage'),
     'appimage-arm64': ('*.AppImage', f'PakPost-{VERSION}-linux-aarch64.AppImage'),
+    'arch-x64': ('*.pkg.tar.zst', f'PakPost-{VERSION}-linux-x86_64.pkg.tar.zst'),
     'mac-x64': ('*.dmg', f'PakPost-{VERSION}-macos-x64.dmg'),
     'mac-arm64': ('*.dmg', f'PakPost-{VERSION}-macos-arm64.dmg'),
     'chromium': ('pakpost-interceptor-chrome-v0.3.0.zip', 'pakpost-interceptor-chrome-v0.3.0.zip'),

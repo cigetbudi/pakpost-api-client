@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   preflight:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/v0.1.3-stability'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -122,8 +122,57 @@ jobs:
           path: release-output/*
           if-no-files-found: error
 
+  arch:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Arch build and runtime dependencies
+        run: pacman -Syu --noconfirm --needed git curl nodejs python zstd gtk3 webkit2gtk-4.1 libayatana-appindicator librsvg xdotool openssl dbus hicolor-icon-theme desktop-file-utils
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bun install --frozen-lockfile
+        working-directory: frontend
+      - run: bun install --frozen-lockfile
+        working-directory: desktop
+      - name: Native tests
+        working-directory: desktop/src-tauri
+        run: cargo test --locked --lib
+      - name: Build native Arch package payload
+        working-directory: desktop
+        run: |
+          bun run build --bundles pacman --target x86_64-unknown-linux-gnu --ci --config '{"bundle":{"createUpdaterArtifacts":false,"linux":{"pacman":{"depends":["gtk3","webkit2gtk-4.1","libayatana-appindicator","librsvg","xdotool","openssl","dbus","hicolor-icon-theme","desktop-file-utils"]}}}}'
+      - name: Package with makepkg (non-root)
+        run: |
+          set -euo pipefail
+          bundle="$GITHUB_WORKSPACE/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/pacman"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          cp "$bundle/PKGBUILD" "$bundle/.SRCINFO" "$bundle"/*.tar.gz "$work/"
+          useradd -m pakpostbuilder
+          chown -R pakpostbuilder:pakpostbuilder "$work"
+          (cd "$work" && runuser -u pakpostbuilder -- makepkg --noconfirm)
+          python scripts/release/collect.py "$work" release-output arch-x64
+      - name: Verify and install native Arch package
+        run: |
+          python scripts/release/verify-legal.py arch release-output
+          pacman -U --noconfirm release-output/*.pkg.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pakpost-arch-x86_64
+          path: release-output/*
+          if-no-files-found: error
+
   draft:
-    needs: [build, extensions]
+    needs: [build, extensions, arch]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

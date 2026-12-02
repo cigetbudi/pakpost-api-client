@@ -81,9 +81,20 @@ def appimage(path):
     print(f'PASS: {path.name} legal contents')
 
 
+def arch(path):
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(['tar', '--zstd', '-xf', str(path.resolve()), '-C', folder], check=True)
+        require((Path(folder) / '.PKGINFO').is_file(), f'{path.name}: missing package metadata')
+        for dest, original in DESKTOP.items():
+            matches = list(Path(folder).rglob('legal/' + dest))
+            require(len(matches) == 1 and matches[0].is_file(), f'{path.name}: missing or duplicate {dest}')
+            require(matches[0].read_bytes() == (ROOT / original).read_bytes(), f'{path.name}: stale legal file {dest}')
+    print(f'PASS: {path.name} legal contents')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['source', 'linux', 'extensions'])
+    parser.add_argument('mode', choices=['source', 'linux', 'extensions', 'arch'])
     parser.add_argument('directory', type=Path, nargs='?')
     parser.add_argument('--require-appimage', action='store_true')
     args = parser.parse_args()
@@ -91,6 +102,8 @@ def main():
     if args.mode != 'source':
         require(args.directory is not None and args.directory.is_dir(), 'Artifact directory required')
         checks = [('*.deb', deb), ('*.rpm', rpm)] if args.mode == 'linux' else [('*.zip', extension), ('*.xpi', extension)]
+        if args.mode == 'arch':
+            checks = [('*.pkg.tar.zst', arch)]
         if args.mode == 'linux' and args.require_appimage:
             checks.append(('*.AppImage', appimage))
         for pattern, check in checks:
