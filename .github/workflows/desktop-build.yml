@@ -131,7 +131,7 @@ jobs:
         shell: bash
     steps:
       - name: Arch build and runtime dependencies
-        run: pacman -Syu --noconfirm --needed git curl nodejs python zstd gtk3 webkit2gtk-4.1 libayatana-appindicator librsvg xdotool openssl dbus hicolor-icon-theme desktop-file-utils
+        run: pacman -Syu --noconfirm --needed git curl unzip nodejs python zstd gtk3 webkit2gtk-4.1 libayatana-appindicator librsvg xdotool openssl dbus hicolor-icon-theme desktop-file-utils
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
