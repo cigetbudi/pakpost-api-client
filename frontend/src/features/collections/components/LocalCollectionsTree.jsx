@@ -8,6 +8,7 @@ import {MenuActionItem} from '../../../components/ui/MenuActionItem';
 import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
 import {localFolderMoveTargets,localFolderPaths} from '../services/folderMoveTargets.js';
 import {startFolderDrag,isFolderDrag,readFolderDrag,endFolderDrag} from '../services/folderDrag.js';
+import {isRequestDrag,readRequestDrag,endRequestDrag} from '../services/requestDrag.js';
 import {visibleCollectionNodes,collectionParentChain,startCollectionDrag,isCollectionDrag,readCollectionDrag,endCollectionDrag,collectionDropPosition} from '../services/collectionHierarchy.js';
 
 import '../../../styles/features/collection-settings.css';
@@ -20,7 +21,7 @@ const menus={
 };
 const DRAG_MIME='application/x-pakpost-local-request';
 const FOLDER_DRAG_MIME='application/x-pakpost-local-folder';
-const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||Array.from(transfer?.types||[]).includes(DRAG_MIME);
+const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||isRequestDrag(transfer,DRAG_MIME);
 function popupAt(event,setMenu,context){event.preventDefault();event.stopPropagation();
   const rect=event.currentTarget.getBoundingClientRect();
   const x=event.clientX||rect.right,y=event.clientY||rect.bottom;
@@ -46,7 +47,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     }
     return tree;
   };
-  const toggle=(key,defaultOpen=true)=>setExpanded(old=>({...old,[key]:!(old[key]??defaultOpen)}));
+  const toggle=(key,defaultOpen=false)=>setExpanded(old=>({...old,[key]:!(old[key]??defaultOpen)}));
   useEffect(()=>{
     const reveal=event=>{const id=event.detail?.collectionId;
       if(id)setExpanded(old=>({...old,...Object.fromEntries(collectionParentChain(collections,id)
@@ -59,10 +60,12 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     const {collectionId,folderPath=[]}=revealDraft;
     const keys=[...collectionParentChain(collections,collectionId).map(id=>`collection:${id}`),...folderPath.map((_,index)=>`${collectionId}:${JSON.stringify(folderPath.slice(0,index+1))}`)];
     setExpanded(old=>({...old,...Object.fromEntries(keys.map(key=>[key,true]))}));
-  },[revealDraft,collections]);
+  },[revealDraft]);
   useEffect(()=>{
-    if(!expandAllSignal)return;
-    setExpanded(old=>({...old,...Object.fromEntries(collectLocalExpansionKeys(collections).map(key=>[key,expandAllSignal.open]))}));
+    if(!expandAllSignal || (expandAllSignal.scope && expandAllSignal.scope !== 'local'))return;
+    const ids = expandAllSignal.collectionIds;
+    const targets = ids ? collections.filter(c=>ids.includes(c.id)) : collections;
+    setExpanded(old=>({...old,...Object.fromEntries(collectLocalExpansionKeys(targets).map(key=>[key,expandAllSignal.open]))}));
   },[expandAllSignal]);
   const openMenu=(event,info)=>popupAt(event,setMenu,info);
   useEffect(()=>{if(!menu)return;const close=e=>{if(!e.target.closest?.('.pp-collection-popup'))setMenu(null)};
@@ -79,15 +82,14 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
       return;
     }
     try{
-      const raw=e.dataTransfer.getData(DRAG_MIME);
-      if(!raw)return;
-      const data=JSON.parse(raw);
+      const data=readRequestDrag(e.dataTransfer,DRAG_MIME);
+      if(!data || typeof data.collectionId!=='string' || typeof data.requestId!=='string')return;
       if(data.requestId!==beforeRequestId)onMove({...data,targetCollectionId,targetFolderPath,beforeRequestId,placement});
     }catch{/* Ignore malformed drops from outside the workbench. */}
-    finally{endFolderDrag();}
+    finally{endFolderDrag();endRequestDrag();}
   };
   const collectionNodes=visibleCollectionNodes(collections,{sort:collectionSort,search,
-    isOpen:col=>expanded[`collection:${col.id}`]!==false,
+    isOpen:col=>expanded[`collection:${col.id}`]===true,
     requestMatches:col=>(col.requests||[]).some(r=>`${r.name||r.requestName} ${r.url||''}`.toLowerCase().includes(search.toLowerCase()))});
   const moveCollection=moveDialog?collections.find(c=>c.id===moveDialog.collectionId):null;
   const destinationCollection=moveDialog?collections.find(c=>c.id===moveDialog.targetCollectionId):null;
@@ -111,7 +113,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
       Drop a collection or folder here to move it to root
     </div>}
     {collectionNodes.map(({collection:col,depth})=>{
-      const key=`collection:${col.id}`;const opened=!!search||expanded[key]!==false;
+      const key=`collection:${col.id}`;const opened=!!search||expanded[key]===true;
       // Closed Local collections keep their expansion state, not a hidden DOM subtree.
       const rawTree=opened?cachedTree(col.requests):null;
       const tree=rawTree&&(col.name.toLowerCase().includes(search.toLowerCase())?rawTree:filterCollectionTree(rawTree,search));

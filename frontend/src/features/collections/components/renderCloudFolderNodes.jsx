@@ -6,14 +6,14 @@ import {CloudPagedRequestRows} from './CloudPagedRequestRows.jsx';
 // Render-only recursion; CloudFolderTree owns selection, API requests and drag state.
 // makeCloudFolderTree already disconnects corrupt cycles.
 export function renderCloudFolderNodes(branch,depth,ctx){
-  const {paged,filter,reload,pageProps,expanded,folderKey,dropTarget,canEdit,setDragging,
+  const {paged,filter,reload,pageProps,expanded,folderDefaultOpen,folderKey,dropTarget,canEdit,setDragging,
     startFolderDrag,FOLDER_DRAG,workspaceId,collectionId,requestDrag,isFolderDrag,
     setDropTarget,folderMove,endFolderDrag,selectedKeys,openMenu,choose,setExpanded,
     renderRequest,selection,setSelection,anchorRef,sortByName,renderDraft}=ctx;
     if(paged&&filter)return depth===0?<CloudPagedRequestRows key={`search:${filter}:${reload}`}
       {...pageProps} depth={0} rootOnly={false} virtualize={false}/>:null;
     const children=branch.folders.map(folder=>{
-      const isOpen=filter?true:(paged?expanded[folder.id]===true:expanded[folder.id]!==false);
+      const isOpen=!!filter||(expanded[folder.id]??folderDefaultOpen);
       const key=folderKey(folder.id);
       return <React.Fragment key={folder.id}>
         <div className={`pp-tree-item-container ${dropTarget===folder.id?'pp-folder-drop-target':''}`} style={{'--pp-tree-depth':depth+1}} draggable={canEdit} onDragStart={e=>{

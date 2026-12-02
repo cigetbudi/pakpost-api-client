@@ -1,5 +1,6 @@
 import {Skeleton,EmptyState} from '../../../components/ui/AsyncFeedback.jsx';
-import React, {useRef} from 'react';
+import React, {useEffect,useRef} from 'react';
+import {installExplorerPointerDrag} from '../services/explorerPointerDrag.js';
 import {createPortal} from 'react-dom';
 import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
 import { PanelLeftClose, Layers3, Settings2, LockKeyhole, ChevronRight, History, Plus, Search, ChevronsUpDown, ChevronsDownUp, FileUp, X, ChevronDown, FolderClosed, ArrowRight } from 'lucide-react';
@@ -54,6 +55,8 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
     explorerSearch,expandedCollections,selectedCol,workspaceRequestLists,
     canEditCloud,setExpandedCollections,moveLocalCollection,moveWorkspaceCollection,
   });
+  const explorerRef = useRef(null);
+  useEffect(() => explorerTab === 'collections' ? installExplorerPointerDrag(explorerRef.current) : undefined, [explorerTab,collectionsScope,selectedWs]);
   const requestMetadata = useRef(new WeakMap());
   const readRequestMetadata = request => {
     const cached = requestMetadata.current.get(request);
@@ -65,7 +68,7 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
 
   return (
 <>
-<aside className="pp-explorer">
+<aside ref={explorerRef} className="pp-explorer">
         <div className="pp-explorer-title"><strong>{explorerTab === 'collections' ? 'Collections' : explorerTab === 'history' ? 'History' : explorerTab === 'code' ? 'Generate Code' : explorerTab === 'exchange' ? 'Import / Export' : 'Environments'}</strong><button title="Collapse sidebar" onClick={() => setSidebarCollapsed(true)}><PanelLeftClose size={16}/></button></div>
         {explorerTab === 'environments' ? <>
           {token&&envScope===STORAGE_WORKSPACE&&<div className="pp-compact-workspace"><Layers3 size={15}/><span>Workspace</span><RetroSelect ariaLabel="Switch environment workspace" title="Switch workspace" value={selectedWs} onChange={setSelectedWs} options={workspaces.map(w=>({value:w.id,label:w.name}))}/><button type="button" title="Manage workspace" aria-label="Manage workspace" onClick={()=>navigate('workspace')}><Settings2 size={15}/></button></div>}
@@ -167,6 +170,7 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
                 </div>
                 <div className={`pp-collection-motion ${opened?'is-open':''}`} aria-hidden={!opened} inert={!opened}><div className="pp-collection-motion-inner">
                 <CloudFolderTree workspaceId={selectedWs} collectionId={c.id} token={token} open={opened} requests={requests}
+                  expandAllSignal={localExpandAllSignal}
                   collections={collections} onMoveFolder={moveWorkspaceFolder}
                   baseDepth={depth} paged={paged} virtualize={!Object.entries(expandedWorkspaceExamples).some(([key,value])=>key.startsWith(`${selectedWs}:${c.id}:`)&&value)}
                   activeTabId={activeTabId} activeRequestId={activeCloud.requestId}

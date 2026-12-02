@@ -67,15 +67,32 @@ def rpm(path):
     print(f'PASS: {path.name} legal file paths (contents not checked)')
 
 
+def appimage(path):
+    # Execute only our own just-built native AppImage in CI, not untrusted downloads.
+    with tempfile.TemporaryDirectory() as folder:
+        path = path.resolve()
+        path.chmod(path.stat().st_mode | 0o100)
+        subprocess.run([str(path), '--appimage-extract'], cwd=folder, check=True,
+                       stdout=subprocess.DEVNULL)
+        for dest, original in DESKTOP.items():
+            matches = list(Path(folder).rglob('legal/' + dest))
+            require(len(matches) == 1 and matches[0].is_file(), f'{path.name}: missing or duplicate {dest}')
+            require(matches[0].read_bytes() == (ROOT / original).read_bytes(), f'{path.name}: stale legal file {dest}')
+    print(f'PASS: {path.name} legal contents')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['source', 'linux', 'extensions'])
     parser.add_argument('directory', type=Path, nargs='?')
+    parser.add_argument('--require-appimage', action='store_true')
     args = parser.parse_args()
     source()
     if args.mode != 'source':
         require(args.directory is not None and args.directory.is_dir(), 'Artifact directory required')
         checks = [('*.deb', deb), ('*.rpm', rpm)] if args.mode == 'linux' else [('*.zip', extension), ('*.xpi', extension)]
+        if args.mode == 'linux' and args.require_appimage:
+            checks.append(('*.AppImage', appimage))
         for pattern, check in checks:
             paths = list(args.directory.glob(pattern))
             require(len(paths) == 1, f'Expected exactly one {pattern} in {args.directory}')

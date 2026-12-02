@@ -30,6 +30,16 @@ export function collectLocalExpansionKeys(collections) {
   for (const collection of collections || []) {
     keys.push(`collection:${collection.id}`);
     const seen = new Set();
+    for (const key of Object.keys(collection.folderDocs || {})) {
+      try {
+        const path = JSON.parse(key);
+        if (!Array.isArray(path)) continue;
+        for (let depth=1;depth<=path.length;depth++) {
+          const folderKey = `${collection.id}:${JSON.stringify(path.slice(0,depth))}`;
+          if (!seen.has(folderKey)) { seen.add(folderKey); keys.push(folderKey); }
+        }
+      } catch { /* malformed legacy folder metadata */ }
+    }
     for (const request of collection.requests || []) {
       const path = [];
       for (const segment of request.folderPath || []) {

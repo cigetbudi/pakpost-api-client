@@ -2,17 +2,17 @@ import React from 'react';
 import {ChevronDown,ChevronRight,FolderClosed,Ellipsis} from 'lucide-react';
 import {statusTone} from '../../requests/services/responseExamples.js';
 import {startFolderDrag,isFolderDrag,endFolderDrag} from '../services/folderDrag.js';
-import {dragRowPlacement} from '../services/requestDrag.js';
+import {dragRowPlacement,startRequestDrag,isRequestDrag,endRequestDrag} from '../services/requestDrag.js';
 
 const DRAG_MIME='application/x-pakpost-local-request';
 const FOLDER_DRAG_MIME='application/x-pakpost-local-folder';
-const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||Array.from(transfer?.types||[]).includes(DRAG_MIME);
+const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||isRequestDrag(transfer,DRAG_MIME);
 
 export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,onOpen,onOpenExample,onMenu,expanded,toggle,onMove,pendingTabs,onOpenPending,dropTarget,setDropTarget}){
   return <>
     {node.folders.map(folder=>{
       const folderPath=[...path,folder.name];const key=`${collectionId}:${JSON.stringify(folderPath)}`;
-      const opened=search||expanded[key]!==false;
+      const opened=!!search||expanded[key]===true;
       return <React.Fragment key={key}>
         <div className={`pp-tree-item-container ${dropTarget===key?'pp-folder-drop-target':''}`} style={{'--pp-tree-depth':depth+1}}
           draggable onDragStart={e=>{e.stopPropagation();startFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME,{collectionId,folderPath});}}
@@ -46,9 +46,9 @@ export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,
       const examplesOpen=expanded[exampleKey]??!!search;
       return <React.Fragment key={r.id}>
         <div className={`pp-tree-item-container ${dropTarget===`req:${r.id}:before`?'pp-request-drop-before':''} ${dropTarget===`req:${r.id}:after`?'pp-request-drop-after':''}`}
-          style={{'--pp-tree-depth':depth+1}} draggable onDragStart={e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData(DRAG_MIME,JSON.stringify({collectionId,requestId:r.id}));}}
-          onDragEnd={()=>setDropTarget('')}
-          onDragOver={e=>{if(Array.from(e.dataTransfer.types||[]).includes(DRAG_MIME)){
+          style={{'--pp-tree-depth':depth+1}} draggable onDragStart={e=>{e.stopPropagation();startRequestDrag(e.dataTransfer,DRAG_MIME,{collectionId,requestId:r.id});}}
+          onDragEnd={()=>{endRequestDrag();setDropTarget('');}}
+          onDragOver={e=>{if(isRequestDrag(e.dataTransfer,DRAG_MIME)){
             e.preventDefault();e.stopPropagation();setDropTarget(`req:${r.id}:${dragRowPlacement(e)}`);
           }}}
           onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setDropTarget('');}}

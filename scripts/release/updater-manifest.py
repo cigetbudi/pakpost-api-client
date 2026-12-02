@@ -18,8 +18,12 @@ def generate(folder, version=VERSION):
         'linux-x86_64-deb': f'PakPost-{version}-linux-amd64.deb',
         'linux-x86_64-rpm': f'PakPost-{version}-linux-x86_64.rpm',
         'windows-x86_64-nsis': f'PakPost-{version}-windows-x64.exe',
-        'darwin-x86_64-app': f'PakPost-{version}-macos-universal.app.tar.gz',
-        'darwin-aarch64-app': f'PakPost-{version}-macos-universal.app.tar.gz',
+        'linux-x86_64-appimage': f'PakPost-{version}-linux-x86_64.AppImage',
+        'linux-aarch64-deb': f'PakPost-{version}-linux-arm64.deb',
+        'linux-aarch64-rpm': f'PakPost-{version}-linux-aarch64.rpm',
+        'linux-aarch64-appimage': f'PakPost-{version}-linux-aarch64.AppImage',
+        'darwin-x86_64-app': f'PakPost-{version}-macos-x64.app.tar.gz',
+        'darwin-aarch64-app': f'PakPost-{version}-macos-arm64.app.tar.gz',
     }
     # Generic fallback is intentionally omitted for Linux: never cross-install DEB/RPM.
     targets.update({'windows-x86_64': targets['windows-x86_64-nsis'], 'darwin-x86_64': targets['darwin-x86_64-app'], 'darwin-aarch64': targets['darwin-aarch64-app']})

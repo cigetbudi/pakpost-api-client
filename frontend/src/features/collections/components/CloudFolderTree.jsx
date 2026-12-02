@@ -18,9 +18,16 @@ const FOLDER_DRAG=CLOUD_FOLDER_DRAG;
 /** The Cloud tree owns keyboard selection. No new global key handler affects the request editor. */
 export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[],search='',canEdit=false,activeTabId,activeRequestId,
   requestDrag,renderRequest,renderDraft,onMoveRequest,onCreateDraft,onNotice,onRefreshRequests,onRenameRequest,
-  sortByName=false,paged=false,virtualize=true,baseDepth=0,collections=[],onMoveFolder}){
+  sortByName=false,paged=false,virtualize=true,baseDepth=0,collections=[],onMoveFolder,expandAllSignal}){
   const [folders,setFolders]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [expanded,setExpanded]=useState({}),[editing,setEditing]=useState(null),[selection,setSelection]=useState([]);
+  const [folderDefaultOpen,setFolderDefaultOpen]=useState(false);
+  useEffect(()=>{setExpanded({});setFolderDefaultOpen(false);},[workspaceId,collectionId]);
+  useEffect(()=>{
+    if(expandAllSignal?.scope!=='workspace' || expandAllSignal.workspaceId!==workspaceId ||
+       !expandAllSignal.collectionIds?.includes(collectionId))return;
+    setExpanded({});setFolderDefaultOpen(!!expandAllSignal.open);
+  },[expandAllSignal,workspaceId,collectionId]);
   const [confirmDelete,setConfirmDelete]=useState(null),[menu,setMenu]=useState(null),[dragging,setDragging]=useState(false);
   const [moveDialog,setMoveDialog]=useState(null);
   const targetFolders = useCloudMoveTargetFolders({moveDialog,collectionId,workspaceId,token,onNotice});
@@ -207,7 +214,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     onError:onNotice,onRows:trackPage,refreshKey:reload,virtualize,sortByName};
   // Keep a single rendering context per tree render, with current selection and callbacks.
   const renderNode=(branch,depth=baseDepth)=>renderCloudFolderNodes(branch,depth,{
-    paged,filter,reload,pageProps,expanded,folderKey,dropTarget,canEdit,setDragging,
+    paged,filter,reload,pageProps,expanded,folderDefaultOpen,folderKey,dropTarget,canEdit,setDragging,
     startFolderDrag,FOLDER_DRAG,workspaceId,collectionId,requestDrag,isFolderDrag,
     setDropTarget,folderMove,endFolderDrag,selectedKeys,openMenu,choose,setExpanded,
     renderRequest,selection,setSelection,anchorRef,sortByName,renderDraft,

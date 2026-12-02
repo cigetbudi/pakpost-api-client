@@ -51,7 +51,10 @@ export function createCollectionImportActions(dependencies) {
     let imported;
     try{
       imported=await saveCloudCollections(sources,{workspaceId,token:auth,request:api,onCreated:created=>{
-        if(epoch===workspaceFetchEpoch.current)setCollections(old=>[...old,created]);
+        if(epoch===workspaceFetchEpoch.current){
+          setCollections(old=>[...old,created]);
+          setExpandedCollections(old=>({...old,[workspaceCollectionKey(workspaceId,created.id)]:false}));
+        }
       }});
     }catch(error){
       // A failed remote import can still have successful records: refresh without local fallback.
@@ -66,7 +69,6 @@ export function createCollectionImportActions(dependencies) {
       if(epoch===workspaceFetchEpoch.current)setCollections(latest);
     }catch{}
     if(epoch===workspaceFetchEpoch.current){
-      if(imported.firstId){setSelectedCol(imported.firstId);setExpandedCollections(old=>({...old,[workspaceCollectionKey(workspaceId,imported.firstId)]:true}));}
       setStorageScope(STORAGE_WORKSPACE);
       setExplorerTab('collections');setSidebarCollapsed(false);setPage('tester');
     }

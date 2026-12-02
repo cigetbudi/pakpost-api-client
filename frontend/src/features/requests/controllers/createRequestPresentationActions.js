@@ -1,4 +1,5 @@
-// Request/response formatting and code preview. No React state or global persistence.
+// Request/response formatting and code preview.
+import {beautifyTimer} from '../services/jsonFormatting.js';
 export function createRequestPresentationActions({
   binaryFile, body, buildRedactedCodeRequest, buildRequestCommand,
   buildRequestPreview, currentAuth, formFields, format, formatSource,
@@ -8,12 +9,23 @@ export function createRequestPresentationActions({
 }) {
   const selectFormat=(v)=>{setFormat(v);};
   async function beautifyBody(){
-    try{if(languageFromMime(format)==='json'&&hasJsonComments(body))throw Error('Remove JSON comments before Beautify (to avoid losing them).');setBody(await formatSource(body,languageFromMime(format)));setNotice('Body formatted');}
+    const timer=beautifyTimer('request');
+    try{
+      const lang=languageFromMime(format);
+      if(lang==='json'&&hasJsonComments(body))throw Error('Remove JSON comments before Beautify (to avoid losing them).');
+      const formatted=await formatSource(body,lang), done=performance.now();
+      if(formatted!==body)setBody(formatted);
+      setNotice('Body formatted');timer.finish(done);
+    }
     catch(e){setNotice(`Cannot format: ${getMessage(e)}`)}
   }
   async function beautifyResult(){
     if(!result||result.error)return;
-    try{setPrettyResponse(await formatSource(result.body||'',languageFromMime(result.headers?.['Content-Type']||result.headers?.['content-type']||'')));setResponsePretty(true);}
+    const timer=beautifyTimer('response');
+    try{
+      const formatted=await formatSource(result.body||'',languageFromMime(result.headers?.['Content-Type']||result.headers?.['content-type']||'')), done=performance.now();
+      setPrettyResponse(formatted);setResponsePretty(true);timer.finish(done);
+    }
     catch(e){setNotice(`Cannot format response: ${getMessage(e)}`)}
   }
   const commandRequest = () => ({method,url,rows,params,body,format,formFields,binaryFile,auth:currentAuth()});

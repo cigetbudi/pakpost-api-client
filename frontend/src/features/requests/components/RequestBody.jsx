@@ -1,4 +1,4 @@
-import React from 'react';
+import React,{useMemo} from 'react';
 import { AlertTriangle, FileUp, Plus, WandSparkles, X } from 'lucide-react';
 import { IconButton } from '../../../components/ui/WorkbenchPrimitives.jsx';
 import { RetroSelect } from '../../../components/ui/RetroSelect';
@@ -10,6 +10,7 @@ import { encodeFile } from '../../../utils/workbenchHelpers.js';
 export function RequestBody({ format, selectFormat, beautifyBody, body, setBody,
   theme, variableUi, formFields, setFormFields, binaryFile, setBinaryFile,
   setNotice, TextEditor }) {
+  const bodyIssue=useMemo(()=>bodyFormat(format).mode==='raw'?syntaxProblem(body,languageFromMime(format)):null,[body,format]);
   return (
 <div className="pp-body-composer">
                   <div className="pp-body-toolbar"><div className="pp-body-format-label"><span>Body type</span><RetroSelect ariaLabel="Body type" className="pp-body-format-select" value={format} onChange={selectFormat} options={BODY_FORMATS.map(f=>({value:f.mime,label:f.label,group:f.group}))}/></div>
@@ -19,7 +20,7 @@ export function RequestBody({ format, selectFormat, beautifyBody, body, setBody,
                   {bodyFormat(format).mode==='none'&&<div className="pp-body-empty">This request has no body. Choose a format to start editing.</div>}
                   {bodyFormat(format).mode==='raw'&&<div className="pp-body-code">
                     <TextEditor value={body} onChange={setBody} variableUi={variableUi} lang={languageFromMime(format)==='json'?'jsonc':languageFromMime(format)} theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="100%" placeholder="Write request body here…" allowComments fill/>
-                    {syntaxProblem(body,languageFromMime(format))&&<div className="pp-inline-validation"><AlertTriangle size={14}/><span>{syntaxProblem(body,languageFromMime(format))?.message}</span></div>}
+                    {bodyIssue&&<div className="pp-inline-validation"><AlertTriangle size={14}/><span>{bodyIssue.message}</span></div>}
                   </div>}
                   {(bodyFormat(format).mode==='urlencoded'||bodyFormat(format).mode==='multipart')&&<>
                     <div className="pp-form-caption"><span>{bodyFormat(format).mode==='multipart'?'MULTIPART FORM DATA':'URL ENCODED DATA'}</span><span>Up to 5 MB</span></div>

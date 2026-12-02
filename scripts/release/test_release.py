@@ -25,7 +25,7 @@ class Test(unittest.TestCase):
   spec=importlib.util.spec_from_file_location('updater_manifest',root/'updater-manifest.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
   with tempfile.TemporaryDirectory() as t:
    p=Path(t);v='1.2.3'
-   names=[f'PakPost-{v}-linux-amd64.deb',f'PakPost-{v}-linux-x86_64.rpm',f'PakPost-{v}-windows-x64.exe',f'PakPost-{v}-macos-universal.app.tar.gz']
+   names=[f'PakPost-{v}-linux-amd64.deb',f'PakPost-{v}-linux-x86_64.rpm',f'PakPost-{v}-windows-x64.exe',f'PakPost-{v}-macos-x64.app.tar.gz',f'PakPost-{v}-macos-arm64.app.tar.gz',f'PakPost-{v}-linux-arm64.deb',f'PakPost-{v}-linux-aarch64.rpm',f'PakPost-{v}-linux-x86_64.AppImage',f'PakPost-{v}-linux-aarch64.AppImage']
    for name in names:
     (p/name).write_bytes(b'not-a-real-installer')
     (p/(name+'.sig')).write_bytes(base64.b64encode(b'trusted comment: version:1.2.3'))
@@ -33,7 +33,14 @@ class Test(unittest.TestCase):
    self.assertNotIn('linux-x86_64',targets)
    self.assertTrue(targets['linux-x86_64-deb']['url'].endswith('.deb'))
    self.assertTrue(targets['linux-x86_64-rpm']['url'].endswith('.rpm'))
-   self.assertEqual(targets['darwin-x86_64-app'],targets['darwin-aarch64-app'])
+   self.assertNotEqual(targets['darwin-x86_64-app'],targets['darwin-aarch64-app'])
+   self.assertTrue(targets['darwin-x86_64-app']['url'].endswith('-macos-x64.app.tar.gz'))
+   self.assertTrue(targets['darwin-aarch64-app']['url'].endswith('-macos-arm64.app.tar.gz'))
+   self.assertNotIn('linux-aarch64',targets)
+   self.assertTrue(targets['linux-aarch64-deb']['url'].endswith('-linux-arm64.deb'))
+   self.assertTrue(targets['linux-aarch64-rpm']['url'].endswith('-linux-aarch64.rpm'))
+   self.assertTrue(targets['linux-aarch64-appimage']['url'].endswith('-linux-aarch64.AppImage'))
+   self.assertTrue(targets['linux-x86_64-appimage']['url'].endswith('-linux-x86_64.AppImage'))
    (p/(names[0]+'.sig')).write_bytes(base64.b64encode(b'trusted comment: version:0.1.0'))
    with self.assertRaises(ValueError):m.generate(p,v)
    (p/(names[0]+'.sig')).unlink()

@@ -10,7 +10,12 @@ NAMES = {
     'deb': ('*.deb', f'PakPost-{VERSION}-linux-amd64.deb'),
     'rpm': ('*.rpm', f'PakPost-{VERSION}-linux-x86_64.rpm'),
     'windows': ('*-setup.exe', f'PakPost-{VERSION}-windows-x64.exe'),
-    'mac-universal': ('*.dmg', f'PakPost-{VERSION}-macos-universal.dmg'),
+    'deb-arm64': ('*.deb', f'PakPost-{VERSION}-linux-arm64.deb'),
+    'rpm-arm64': ('*.rpm', f'PakPost-{VERSION}-linux-aarch64.rpm'),
+    'appimage-x64': ('*.AppImage', f'PakPost-{VERSION}-linux-x86_64.AppImage'),
+    'appimage-arm64': ('*.AppImage', f'PakPost-{VERSION}-linux-aarch64.AppImage'),
+    'mac-x64': ('*.dmg', f'PakPost-{VERSION}-macos-x64.dmg'),
+    'mac-arm64': ('*.dmg', f'PakPost-{VERSION}-macos-arm64.dmg'),
     'chromium': ('pakpost-interceptor-chrome-v0.3.0.zip', 'pakpost-interceptor-chrome-v0.3.0.zip'),
     'firefox': ('pakpost-interceptor-firefox-v0.3.0.xpi', 'pakpost-interceptor-firefox-v0.3.0.xpi'),
 }
@@ -28,12 +33,12 @@ def collect(source, output, slots, signed=False):
         selected.append((matches[0], target))
     if signed:
         for slot, (src, dst) in zip(slots, list(selected)):
-            if slot in ('deb', 'rpm', 'windows'):
+            if slot in ('deb', 'rpm', 'windows', 'deb-arm64', 'rpm-arm64', 'appimage-x64', 'appimage-arm64'):
                 signature = Path(str(src) + '.sig')
                 if not signature.is_file() or signature.is_symlink() or not signature.stat().st_size:
                     raise SystemExit(f'Missing signature for {slot}')
                 selected.append((signature, Path(str(dst) + '.sig')))
-            if slot == 'mac-universal':
+            if slot in ('mac-x64', 'mac-arm64'):
                 matches = [p for p in source.rglob('*.app.tar.gz') if p.is_file() and not p.is_symlink()]
                 if len(matches) != 1:
                     raise SystemExit('Expected exactly one macOS updater archive')
@@ -41,7 +46,7 @@ def collect(source, output, slots, signed=False):
                 signature = Path(str(updater) + '.sig')
                 if not signature.is_file() or signature.is_symlink() or not signature.stat().st_size:
                     raise SystemExit('Missing macOS updater signature')
-                target = output / f'PakPost-{VERSION}-macos-universal.app.tar.gz'
+                target = output / f'PakPost-{VERSION}-macos-{slot.removeprefix("mac-")}.app.tar.gz'
                 selected.extend([(updater, target), (signature, Path(str(target) + '.sig'))])
     if any(dst.exists() for _, dst in selected):
         raise SystemExit('Refusing overwrite of release artifact')

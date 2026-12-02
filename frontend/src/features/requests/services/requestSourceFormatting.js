@@ -1,5 +1,6 @@
 /** Syntax validation and on-demand formatting. */
 import {stripJsonComments} from './jsonComments.js';
+import {formatJsonLossless} from './jsonFormatting.js';
 export function syntaxProblem(text, lang) {
   if (!String(text||'').trim()) return null;
   if (lang === 'json') {
@@ -28,7 +29,7 @@ export function syntaxProblem(text, lang) {
 export async function formatSource(text, lang) {
   if (lang === 'json') {
     // Reject malformed JSON instead of silently reformatting it incorrectly.
-    return JSON.stringify(JSON.parse(text), null, 2);
+    return formatJsonLossless(text);
   }
   if (lang === 'xml') {
     const issue = syntaxProblem(text, 'xml'); if (issue) throw new Error(issue.message);

@@ -1,6 +1,6 @@
 import {useWorkbenchPreferences} from '../../settings/services/useWorkbenchPreferences.js';
 import {Search, WrapText} from 'lucide-react';
-import React, {useEffect,useMemo,useRef,useState} from 'react';
+import React, {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import {json} from '@codemirror/lang-json';
 import {xml} from '@codemirror/lang-xml';
@@ -54,6 +54,8 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const [query,setQuery]=useState('');
   const [findStatus,setFindStatus]=useState('');
   const editorView=useRef(null);
+  const captureEditor=useCallback(view=>{editorView.current=view;},[]);
+  const basicSetup=useMemo(()=>({foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly}),[lineNumbers,readOnly]);
   function findNext(backward=false){
     const view=editorView.current;
     if(!view||!query)return;
@@ -148,8 +150,8 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
     {readOnly&&outputTools&&<div className="pp-ux-editor-tools"><button type="button" aria-expanded={findOpen} title="Find in output (case sensitive)" onClick={()=>{setFindOpen(v=>!v);setFindStatus('');}}><Search size={14}/> Find</button><button type="button" aria-pressed={wrap} title="Toggle word wrap" onClick={()=>setLocalWrap(!wrap)}><WrapText size={14}/> Wrap</button></div>}
     {readOnly&&outputTools&&findOpen&&<form className="pp-ux-editor-search" onSubmit={e=>{e.preventDefault();findNext(false);}}><input autoFocus aria-label="Find text in output" placeholder="Find text…" value={query} onChange={e=>{setQuery(e.target.value);setFindStatus('');}} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setFindOpen(false);}}}/><button type="button" disabled={!query} onClick={()=>findNext(true)}>Previous</button><button disabled={!query} type="submit">Next</button><span role="status">{findStatus}</span></form>}
     <CodeMirror value={value} theme={theme === 'dark' ? 'dark' : 'light'}
-    extensions={extensions} onChange={onChange} readOnly={readOnly} onCreateEditor={view=>{editorView.current=view;}}
-    basicSetup={{foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly}}
+    extensions={extensions} onChange={onChange} readOnly={readOnly} onCreateEditor={captureEditor}
+    basicSetup={basicSetup}
     minHeight={fill?'100%':minHeight} height={fill?'100%':undefined} placeholder={placeholder} className={fill?'pp-cm-editor pp-cm-fill':'pp-cm-editor'} />
     {hover&&variableUi&&<VariablePopover item={hover.item} anchor={hover.anchor} source={variableUi.source}
       onEditVariable={variableUi.onEditVariable} onOpenEnvironments={variableUi.onOpenEnvironments}

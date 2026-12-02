@@ -124,7 +124,9 @@ export function createCollectionActions(dependencies) {
     }
 
   function expandOrCollapseAllCollections(open) {
-      setLocalExpandAllSignal(previous => ({open, nonce: (previous?.nonce||0)+1}));
+      setLocalExpandAllSignal(previous => ({open, nonce: (previous?.nonce||0)+1,
+        scope:collectionsScope, workspaceId:selectedWs,
+        collectionIds:(collectionsScope===STORAGE_WORKSPACE?collections:localCollections).map(c=>c.id)}));
       if(token && selectedWs && collectionsScope===STORAGE_WORKSPACE)
         setExpandedCollections(previous => setAllWorkspaceCollections(previous,selectedWs,collections.map(c=>c.id),open));
     }
