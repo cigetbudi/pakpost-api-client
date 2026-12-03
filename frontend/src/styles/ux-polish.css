@@ -74,3 +74,11 @@
   .pp-adaptive-workbench .pp-tabs-actions>.pp-versions-action {gap:0;padding:0 4px;}
   .pp-adaptive-workbench .pp-tabs-actions>.pp-versions-action>span {display:none;}
 }
+
+/* Native page scale is not a CSS transform. All overlays keep native viewport coordinates. */
+.pp-ui-scale-controls{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;gap:8px;align-items:center}
+.pp-ui-scale-controls input[type=range]{min-width:0;width:100%;accent-color:var(--accent)}
+.pp-ui-scale-controls .pp-ux-secondary{min-width:0;padding:0;display:grid;place-items:center;min-height:34px}
+.pp-ui-scale-labels,.pp-ui-scale-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:11px}
+.pp-ui-scale-footer .pp-ux-secondary{display:inline-flex;align-items:center;gap:6px}
+.pp-ui-scale .pp-ui-scale-status{min-height:1.5em;margin:0;line-height:1.5}

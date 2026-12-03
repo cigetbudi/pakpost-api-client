@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 // Rendered in a normal SYSTEM BROWSER at /desktop-connect?request=<public-id>.
 // The desktop secret is deliberately not present in the URL or this page.
@@ -11,6 +11,8 @@ export function DesktopApproval() {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const checkRef = useRef(null);
+  const approvingRef = useRef(false);
 
   const displayName =
     session?.user?.displayName?.trim() ||
@@ -27,28 +29,44 @@ export function DesktopApproval() {
   }, [session]);
 
   async function check() {
+    if (!isValidRequest || done || checkRef.current || approvingRef.current) return;
+    const controller = new AbortController();
+    checkRef.current = controller;
     setChecking(true);
+    setError('');
     try {
       const response = await fetch('/api/auth/session', {
         credentials: 'same-origin',
         cache: 'no-store',
+        signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Session check failed: ${response.status}`);
-      setSession(await response.json());
-      setError('');
+      const nextSession = await response.json();
+      if (!controller.signal.aborted) setSession(nextSession);
     } catch (e) {
-      setError(String(e.message || e));
+      if (!controller.signal.aborted) {
+        setSession(null);
+        setError(String(e.message || e));
+      }
     } finally {
-      setChecking(false);
+      if (checkRef.current === controller) {
+        checkRef.current = null;
+        setChecking(false);
+      }
     }
   }
 
   useEffect(() => {
     check();
+    return () => {
+      checkRef.current?.abort();
+      checkRef.current = null;
+    };
   }, []);
 
   async function approve() {
-    if (!session?.csrfToken) return;
+    if (!isValidRequest || done || !session?.authenticated || !session?.csrfToken || checkRef.current || approvingRef.current) return;
+    approvingRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -70,6 +88,7 @@ export function DesktopApproval() {
     } catch (e) {
       setError(String(e.message || e));
     } finally {
+      approvingRef.current = false;
       setBusy(false);
     }
   }
@@ -91,7 +110,7 @@ export function DesktopApproval() {
               Approval gives that desktop app access to your PakPost workspaces.
             </p>
           </div>
-          <div className="pp-desktop-approval-status">
+          <div className="pp-desktop-approval-status" role="status" aria-live="polite">
             <span
               className={`pp-desktop-approval-pill ${
                 done
@@ -103,9 +122,15 @@ export function DesktopApproval() {
             >
               {done
                 ? 'Approved'
-                : session?.authenticated
-                  ? 'Ready to approve'
-                  : 'Sign-in required'}
+                : !isValidRequest
+                  ? 'Invalid request'
+                  : checking
+                    ? 'Checking sign-in…'
+                    : busy
+                      ? 'Approving…'
+                      : session?.authenticated
+                        ? 'Ready to approve'
+                        : 'Sign-in required'}
             </span>
           </div>
         </header>
@@ -139,7 +164,7 @@ export function DesktopApproval() {
               </div>
               <div className="pp-desktop-approval-actions">
                 <button className="pp-desktop-button is-primary" type="button" onClick={closePage}>
-                  Done — return to desktop
+                  Return to desktop
                 </button>
                 <a className="pp-desktop-button" href="/" target="_blank" rel="noopener noreferrer">
                   Open PakPost home
@@ -175,13 +200,13 @@ export function DesktopApproval() {
                 <button
                   className="pp-desktop-button is-primary"
                   type="button"
-                  disabled={busy}
+                  disabled={busy || checking || !session?.csrfToken}
                   onClick={approve}
                 >
-                  {busy ? 'Approving...' : 'Approve desktop access'}
+                  {busy ? 'Approving…' : 'Approve desktop access'}
                 </button>
-                <button className="pp-desktop-button" type="button" disabled={checking} onClick={check}>
-                  {checking ? 'Refreshing...' : 'Refresh session'}
+                <button className="pp-desktop-button" type="button" disabled={checking || busy} onClick={check}>
+                  {checking ? 'Refreshing…' : 'Refresh session'}
                 </button>
                 <a className="pp-desktop-button" href="/" target="_blank" rel="noopener noreferrer">
                   Open PakPost
@@ -202,6 +227,7 @@ export function DesktopApproval() {
               </div>
 
               <div className="pp-desktop-approval-checklist is-steps">
+                <h3>How to connect</h3>
                 <ol>
                   <li>Open PakPost in a new tab.</li>
                   <li>Sign in with your Google account.</li>
@@ -215,7 +241,7 @@ export function DesktopApproval() {
                   Open PakPost login
                 </a>
                 <button className="pp-desktop-button" type="button" disabled={checking} onClick={check}>
-                  {checking ? 'Checking...' : 'Check sign-in'}
+                  {checking ? 'Checking…' : 'Check sign-in'}
                 </button>
               </div>
             </>

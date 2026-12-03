@@ -64,18 +64,20 @@ export function WorkbenchView({ model }) {
   const {collectionWorkbench,collectionPanelContext}=model;
   const collectionActive=page==='tester'&&!!collectionWorkbench.activeId;
   const [responseMode, setResponseMode] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'collapsed' : 'expanded');
-  const preferences=useWorkbenchPreferences();
+  const density=useWorkbenchPreferences(prefs=>prefs.density);
+  const motion=useWorkbenchPreferences(prefs=>prefs.motion);
+  const autoExpandResponse=useWorkbenchPreferences(prefs=>prefs.autoExpandResponse);
   useEffect(()=>{
     const root=document.documentElement;
-    root.dataset.ppDensity=preferences.density;
-    root.dataset.ppMotion=preferences.motion?'on':'off';
+    root.dataset.ppDensity=density;
+    root.dataset.ppMotion=motion?'on':'off';
     return()=>{delete root.dataset.ppDensity;delete root.dataset.ppMotion;};
-  },[preferences.density,preferences.motion]);
+  },[density,motion]);
   useEffect(()=>{
-    if(loading&&preferences.autoExpandResponse){
+    if(loading&&autoExpandResponse){
       setResponseMode(previous=>window.matchMedia('(max-width: 760px)').matches?'maximized':previous==='collapsed'?'expanded':previous);
     }
-  },[loading,preferences.autoExpandResponse]);
+  },[loading,autoExpandResponse]);
   const [wideLayout, setWideLayout] = useState(() => window.matchMedia('(min-width: 981px)').matches);
   useEffect(() => {
     const query = window.matchMedia('(min-width: 981px)');

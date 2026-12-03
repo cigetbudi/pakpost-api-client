@@ -15,5 +15,8 @@ test('desktop capability does not authorize remote pages or filesystem/shell plu
   const cap=JSON.parse(read('desktop/src-tauri/capabilities/default.json'));
   assert.deepEqual(cap.windows,['main']);
   assert.equal(cap.remote,undefined);
-  assert.deepEqual(cap.permissions,['core:default']);
+  assert.deepEqual(cap.permissions,[
+    'core:default',
+    'core:webview:allow-set-webview-zoom'
+  ]);
 });
