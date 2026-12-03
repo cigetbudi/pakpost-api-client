@@ -91,6 +91,33 @@ jobs:
         run: |
           test -n "$TAURI_SIGNING_PRIVATE_KEY"
           bun run build --bundles "${{ matrix.bundles }}" --target "${{ matrix.target }}" --config '{"bundle":{"createUpdaterArtifacts":true}}' 
+      - name: Verify macOS application signature and architecture
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APP="desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/PakPost.app"
+          BIN="$APP/Contents/MacOS/pakpost-desktop"
+
+          test -d "$APP"
+          test -f "$BIN"
+
+          codesign --verify --deep --strict --verbose=4 "$APP"
+          codesign -dv --verbose=4 "$APP"
+
+          file "$BIN"
+
+          case "${{ matrix.target }}" in
+            aarch64-apple-darwin) EXPECTED=arm64 ;;
+            x86_64-apple-darwin) EXPECTED=x86_64 ;;
+            *) exit 1 ;;
+          esac
+
+          ACTUAL=$(lipo -archs "$BIN")
+          test "$ACTUAL" = "$EXPECTED"
+
+          echo "PASS: macOS signature and architecture ($ACTUAL)"
       - name: Collect exact release filenames
         shell: bash
         run: python scripts/release/collect.py desktop/src-tauri/target/${{ matrix.target }}/release/bundle release-output ${{ matrix.slots }} --signed
