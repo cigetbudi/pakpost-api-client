@@ -1,4 +1,5 @@
 import React from 'react';
+import {ExplorerRequestWindow} from './ExplorerRequestWindow.jsx';
 import {ChevronDown,ChevronRight,FolderClosed,Ellipsis} from 'lucide-react';
 import {statusTone} from '../../requests/services/responseExamples.js';
 import {startFolderDrag,isFolderDrag,endFolderDrag} from '../services/folderDrag.js';
@@ -8,7 +9,10 @@ const DRAG_MIME='application/x-pakpost-local-request';
 const FOLDER_DRAG_MIME='application/x-pakpost-local-folder';
 const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||isRequestDrag(transfer,DRAG_MIME);
 
-export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,onOpen,onOpenExample,onMenu,expanded,toggle,onMove,pendingTabs,onOpenPending,dropTarget,setDropTarget}){
+export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,onOpen,onOpenExample,onMenu,expanded,toggle,onMove,pendingTabs,onOpenPending,dropTarget,setDropTarget,virtualize=false}){
+  // Response examples have variable geometry. Preserve the original rendering
+  // for only that branch until all its examples are closed again.
+  const windowRequests=virtualize&&!search&&!node.requests.some(r=>r.responseExamples?.length&&expanded[`examples:${collectionId}:${r.id}`]);
   return <>
     {node.folders.map(folder=>{
       const folderPath=[...path,folder.name];const key=`${collectionId}:${JSON.stringify(folderPath)}`;
@@ -30,7 +34,7 @@ export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,
           <button type="button" className="pp-tree-action" aria-label={`Actions for folder ${folder.name}`} onClick={e=>onMenu(e,{type:'folder',collectionId,folderPath,name:folder.name})}><Ellipsis size={15}/></button>
         </div>
         <div className={`pp-collection-motion ${opened?'is-open':''}`} aria-hidden={!opened} inert={!opened}>
-          <div className="pp-collection-motion-inner">{opened&&<LocalCollectionBranch node={folder} collectionId={collectionId} path={folderPath} depth={depth+1} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={onMenu} expanded={expanded} toggle={toggle} onMove={onMove} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
+          <div className="pp-collection-motion-inner">{opened&&<LocalCollectionBranch node={folder} virtualize={virtualize} collectionId={collectionId} path={folderPath} depth={depth+1} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={onMenu} expanded={expanded} toggle={toggle} onMove={onMove} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
         </div>
       </React.Fragment>;
     })}
@@ -38,7 +42,7 @@ export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,
       <button key={t.id} type="button" className="pp-tree-request pp-draft-request pp-explorer-tree-request" style={{'--pp-tree-depth':depth+1}} title="Unsaved draft — click to edit" onClick={()=>onOpenPending(t.id)}>
         <span className="pp-tree-disclosure-slot" aria-hidden="true"/><span className={`pp-http-label ${(t.method||'GET').toLowerCase()}`}>{t.method||'GET'}</span><span className="pp-tree-name">{t.name}</span><span className="pp-unsaved-dot" title="Not saved"/>
       </button>)}
-    {node.requests.map(r=>{
+    <ExplorerRequestWindow rows={node.requests} enabled={windowRequests} renderRow={r=>{
       const term=String(search||'').trim().toLowerCase();
       const requestLabel=String(r.requestName||r.name||'').toLowerCase();
       const examples=(r.responseExamples||[]).filter(example=>!term||requestLabel.includes(term)||`${example.name} ${example.statusCode} ${example.reasonPhrase||''}`.toLowerCase().includes(term));
@@ -66,6 +70,6 @@ export function LocalCollectionBranch({node,collectionId,path=[],depth=0,search,
           <button type="button" className="pp-tree-action" aria-label={`Actions for example ${example.name}`} onClick={e=>onMenu(e,{type:'example',collectionId,requestId:r.id,exampleId:example.id,name:example.name})}><Ellipsis size={15}/></button>
         </div>)}</div></div>}
       </React.Fragment>;
-    })}
+    }}/>
   </>;
 }

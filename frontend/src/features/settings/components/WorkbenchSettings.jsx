@@ -1,4 +1,5 @@
 import {WorkbenchExperience} from './WorkbenchExperience.jsx';
+import {PerformanceRendering} from './PerformanceRendering.jsx';
 import {InterfaceScale} from './InterfaceScale.jsx';
 import {DesktopConnections} from '../../desktop/components/DesktopConnections.jsx';
 import {isTauriDesktop} from '../../collections/services/desktopLocalRepository.js';
@@ -17,7 +18,7 @@ export function WorkbenchSettings({theme,onThemeChange,split,onSplitChange,inter
   const category=categoryProp??localCategory;
   const chooseCategory=onCategoryChange??setLocalCategory;
   const categories=[
-    ['appearance','Appearance',Palette],['layout','Request layout',LayoutPanelTop],
+    ['appearance','Appearance',Palette],['performance','Performance & rendering',Server],['layout','Request layout',LayoutPanelTop],
     ['interceptor','Interceptor',Puzzle],
     ...(isTauriDesktop() ? [['connections','Desktop connections',Server]] : []),['shortcuts','Keyboard shortcuts',Keyboard],
     ['environments','Environments',Variable],['exchange','Import / Export',FileUp],
@@ -30,6 +31,7 @@ export function WorkbenchSettings({theme,onThemeChange,split,onSplitChange,inter
     <div className="pp-settings-inner"><nav aria-label="Settings categories" className="pp-settings-categories">
       {categories.map(([id,name,Icon])=><button key={id} className={category===id?'selected':''} aria-current={category===id?'page':undefined} onClick={()=>chooseCategory(id)}><Icon size={17}/><span>{name}</span></button>)}
     </nav><section key={category} className="pp-settings-details" aria-label="Settings details">
+      {category==='performance'&&<PerformanceRendering/>}
       {category==='connections'&&isTauriDesktop()&&<DesktopConnections/>}
       {category==='appearance'&&<><h2>Appearance</h2><p>Choose a theme for the entire workbench, including code editors.</p><AppearanceSidebar value={theme} onChange={onThemeChange}/><InterfaceScale/><WorkbenchExperience/></>}
       {category==='layout'&&<><h2>Request layout</h2><p>Choose how request and response share the available space.</p><div className="pp-settings-layouts"><button className={split==='horizontal'?'chosen':''} onClick={()=>onSplitChange('horizontal')}><LayoutPanelTop size={22}/>Stacked <small>Request above response</small></button><button className={split==='vertical'?'chosen':''} onClick={()=>onSplitChange('vertical')}><Code2 size={22}/>Side by side<small>Request left of response</small></button></div></>}

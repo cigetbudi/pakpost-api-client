@@ -1,4 +1,5 @@
 import {useWorkbenchPreferences} from '../../features/settings/services/useWorkbenchPreferences.js';
+import {applyExplorerRendering,readExplorerRendering} from '../../features/settings/services/explorerRendering.js';
 import {Spinner} from '../../components/ui/AsyncFeedback.jsx';
 import { WorkbenchOverlays } from './WorkbenchOverlays.jsx';
 import React, { useEffect, useState } from 'react';
@@ -64,6 +65,7 @@ export function WorkbenchView({ model }) {
   const {collectionWorkbench,collectionPanelContext}=model;
   const collectionActive=page==='tester'&&!!collectionWorkbench.activeId;
   const [responseMode, setResponseMode] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'collapsed' : 'expanded');
+  useEffect(()=>{applyExplorerRendering(readExplorerRendering());},[]);
   const density=useWorkbenchPreferences(prefs=>prefs.density);
   const motion=useWorkbenchPreferences(prefs=>prefs.motion);
   const autoExpandResponse=useWorkbenchPreferences(prefs=>prefs.autoExpandResponse);

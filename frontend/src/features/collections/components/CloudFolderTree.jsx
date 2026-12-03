@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {visibleCloudKeys} from '../services/cloudVirtualSelection.js';
 import {createPortal} from 'react-dom';
 import {FolderPlus,Plus,X,Check,RefreshCw,Trash2} from 'lucide-react';
 import {renderCloudFolderNodes} from './renderCloudFolderNodes.jsx';
@@ -18,7 +19,7 @@ const FOLDER_DRAG=CLOUD_FOLDER_DRAG;
 /** The Cloud tree owns keyboard selection. No new global key handler affects the request editor. */
 export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[],search='',canEdit=false,activeTabId,activeRequestId,
   requestDrag,renderRequest,renderDraft,onMoveRequest,onCreateDraft,onNotice,onRefreshRequests,onRenameRequest,
-  sortByName=false,paged=false,virtualize=true,baseDepth=0,collections=[],onMoveFolder,expandAllSignal,onExportFolder}){
+  sortByName=false,paged=false,virtualize=true,windowNonPaged=false,baseDepth=0,collections=[],onMoveFolder,expandAllSignal,onExportFolder}){
   const [folders,setFolders]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [expanded,setExpanded]=useState({}),[editing,setEditing]=useState(null),[selection,setSelection]=useState([]);
   const [folderDefaultOpen,setFolderDefaultOpen]=useState(false);
@@ -147,8 +148,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     window.addEventListener('pakpost:cloud-folder-drop-root',onRootDrop);
     return()=>window.removeEventListener('pakpost:cloud-folder-drop-root',onRootDrop);
   },[collectionId,folders,canEdit,busy,token,base]);
-  const visibleKeys=()=>Array.from(rootRef.current?.querySelectorAll('[data-cloud-select-key]')||[])
-    .map(el=>el.dataset.cloudSelectKey);
+  const visibleKeys=()=>visibleCloudKeys(rootRef.current);
   const choose=(event,key)=>{
     const result=selectCloudItem(selection,anchorRef.current,key,visibleKeys(),{
       toggle:event.ctrlKey||event.metaKey,range:event.shiftKey
@@ -212,7 +212,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   },[workspaceId,collectionId,paged,refresh]);
   const pageProps={workspaceId,collectionId,token,search:filter,renderRequest,
     selection,choose,onContextMenu:(event,key)=>{setSelection([key]);anchorRef.current=key;},
-    onError:onNotice,onRows:trackPage,refreshKey:reload,virtualize,sortByName};
+    onError:onNotice,onRows:trackPage,refreshKey:reload,virtualize,windowNonPaged,sortByName};
   // Keep a single rendering context per tree render, with current selection and callbacks.
   const renderNode=(branch,depth=baseDepth)=>renderCloudFolderNodes(branch,depth,{
     paged,filter,reload,pageProps,expanded,folderDefaultOpen,folderKey,dropTarget,canEdit,setDragging,

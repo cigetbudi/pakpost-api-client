@@ -1,7 +1,8 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,ChevronRight,FolderClosed,Ellipsis,Plus} from 'lucide-react';
 import {LocalCollectionBranch} from './LocalCollectionBranch.jsx';
+import {readExplorerRendering} from '../../settings/services/explorerRendering.js';
 import {filterCollectionTree,makeCollectionTree} from '../services/localCollections';
 import {collectLocalExpansionKeys} from '../services/collectionExpansion';
 import {MenuActionItem} from '../../../components/ui/MenuActionItem';
@@ -89,9 +90,11 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     }catch{/* Ignore malformed drops from outside the workbench. */}
     finally{endFolderDrag();endRequestDrag();}
   };
-  const collectionNodes=visibleCollectionNodes(collections,{sort:collectionSort,search,
+  const collectionNodes=useMemo(()=>visibleCollectionNodes(collections,{sort:collectionSort,search,
     isOpen:col=>expanded[`collection:${col.id}`]===true,
-    requestMatches:col=>(col.requests||[]).some(r=>`${r.name||r.requestName} ${r.url||''}`.toLowerCase().includes(search.toLowerCase()))});
+    requestMatches:col=>(col.requests||[]).some(r=>`${r.name||r.requestName} ${r.url||''}`.toLowerCase().includes(search.toLowerCase()))}),[collections,collectionSort,search,expanded]);
+  const denseTree=useMemo(()=>collectionNodes.reduce((count,{collection:col})=>
+    count+(search||expanded[`collection:${col.id}`]===true?(col.requests||[]).length:0),0)>=400,[collectionNodes,search,expanded]);
   const moveCollection=moveDialog?collections.find(c=>c.id===moveDialog.collectionId):null;
   const destinationCollection=moveDialog?collections.find(c=>c.id===moveDialog.targetCollectionId):null;
   const sourcePaths=moveDialog?localFolderPaths(moveCollection):[];
@@ -99,7 +102,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     (moveDialog.targetCollectionId===moveDialog.collectionId?
       localFolderMoveTargets(moveCollection,moveDialog.folderPath):
       [[],...localFolderPaths(destinationCollection)]):[];
-  return <div className="pp-local-collections" aria-label="Local collections">
+  return <div className={`pp-local-collections${denseTree?' pp-dense-tree':''}`} aria-label="Local collections">
     {dragging&&<div className="pp-collection-root-zone" role="region" aria-label="Move collection or folder to Local root"
       onDragOver={e=>{if(isCollectionDrag(e.dataTransfer)||isFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME)){
         e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
@@ -144,7 +147,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
           </div>
         </div>
         <div className={`pp-collection-motion ${opened?'is-open':''}`} aria-hidden={!opened} inert={!opened}>
-          <div className="pp-collection-motion-inner">{opened&&tree&&<LocalCollectionBranch node={tree} collectionId={col.id} depth={depth} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={openMenu} expanded={expanded} toggle={toggle} onMove={drop} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
+          <div className="pp-collection-motion-inner">{opened&&tree&&<LocalCollectionBranch node={tree} virtualize={denseTree&&readExplorerRendering()==='optimized'} collectionId={col.id} depth={depth} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={openMenu} expanded={expanded} toggle={toggle} onMove={drop} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
         </div>
       </div>;
     })}

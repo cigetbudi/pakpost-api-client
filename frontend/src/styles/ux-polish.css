@@ -149,3 +149,41 @@
   white-space: normal;
 }
 .pp-exchange-panel .pp-side-actions button > svg { flex: none; }
+
+/* Explorer scalability: browser-managed offscreen rendering.
+ * Scope containment to individual rows, never an entire scroll surface or tree.
+ * Keep DnD insertion indicators and keyboard focus outside paint containment. */
+:root:not([data-pp-explorer-rendering=standard]) .pp-explorer.pp-dense-tree .pp-collection-motion,
+:root:not([data-pp-explorer-rendering=standard]) .pp-explorer .pp-dense-tree .pp-collection-motion {
+  transition:none !important;
+  animation:none !important;
+}
+:root:not([data-pp-explorer-rendering=standard]) .pp-explorer.pp-dense-tree .pp-collection-motion.is-open,
+:root:not([data-pp-explorer-rendering=standard]) .pp-explorer .pp-dense-tree .pp-collection-motion.is-open {display:block;}
+:root:not([data-pp-explorer-rendering=standard]) .pp-explorer.pp-dense-tree .pp-collection-motion:not(.is-open),
+:root:not([data-pp-explorer-rendering=standard]) .pp-explorer .pp-dense-tree .pp-collection-motion:not(.is-open) {display:none;}
+/* Existing paginated virtualizer requires uniform row geometry. */
+.pp-explorer .pp-cloud-windowed-list[data-windowed=true] {--pp-windowed-row-height:28px;}
+.pp-explorer .pp-cloud-windowed-list[data-windowed=true] > .pp-tree-item-container {
+  block-size:var(--pp-windowed-row-height);min-block-size:var(--pp-windowed-row-height);
+  contain-intrinsic-block-size:var(--pp-windowed-row-height);
+}
+.pp-explorer .pp-cloud-windowed-list[data-windowed=true] > .pp-tree-item-container > .pp-tree-request {height:100%;min-height:0;}
+.pp-explorer .pp-cloud-windowed-list[data-windowed=true] > .pp-example-motion:not(.is-open) {display:none;}
+@media (max-width:760px) and (pointer:coarse) {
+  .pp-explorer .pp-cloud-windowed-list[data-windowed=true] {--pp-windowed-row-height:40px;}
+}
+
+/* Real request windows: fixed geometry, native scrolling, no GPU layer per row. */
+.pp-explorer .pp-explorer-request-window {display:block;min-width:0;overflow-anchor:none;}
+.pp-explorer .pp-explorer-request-window > .pp-request-window-row {
+  box-sizing:border-box;display:block;height:var(--pp-request-window-height);min-height:var(--pp-request-window-height);max-height:var(--pp-request-window-height);
+}
+.pp-explorer .pp-request-window-row > .pp-tree-item-container {
+  box-sizing:border-box;height:100%;min-height:0;max-height:100%;
+}
+.pp-explorer .pp-request-window-row > .pp-tree-item-container > .pp-tree-request {
+  box-sizing:border-box;height:100%;min-height:0;max-height:100%;
+}
+.pp-explorer .pp-request-window-row > .pp-example-motion:not(.is-open) {display:none;}
+.pp-explorer .pp-explorer-request-window > [data-pp-window-spacer] {pointer-events:none;flex:none;}

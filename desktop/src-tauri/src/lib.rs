@@ -2,6 +2,7 @@ mod credential_vault;
 mod database;
 mod http;
 mod profiles;
+mod rendering;
 mod remote;
 mod updates;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -41,7 +42,8 @@ pub fn run() {
             http::cancel_native_http,
             http::send_cancelable_native_http,
             profiles::load_connection_profiles,
-            profiles::save_connection_profiles
+            profiles::save_connection_profiles,
+            rendering::desktop_rendering_policy
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

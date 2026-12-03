@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {requestKey} from '../services/cloudSelection.js';
+import {ExplorerRequestWindow} from './ExplorerRequestWindow.jsx';
 import {
   CLOUD_REQUEST_INITIAL_ROWS,
   filterCloudRequests,
@@ -7,9 +8,9 @@ import {
   visibleCloudRequestCount,
 } from '../services/cloudRenderBudget.js';
 
-// Large branches mount progressively. The already-mounted rows remain in the DOM,
-// preserving Ctrl/Shift selection, browser focus, drag/drop and example disclosure.
-export function CloudRequestRows({requests, search, sortByName, depth, renderRequest, selection, choose, onContextMenu}) {
+// Large branches load progressively. Dense simple branches window loaded rows;
+// selection remains based on all loaded keys, not only mounted buttons.
+export function CloudRequestRows({requests, search, sortByName, depth, renderRequest, selection, choose, onContextMenu, virtualize=false}) {
   const rows = useMemo(() => filterCloudRequests(requests, search, sortByName), [requests, search, sortByName]);
   const selectedKeys = useMemo(() => new Set(selection), [selection]);
   const [requested, setRequested] = useState(CLOUD_REQUEST_INITIAL_ROWS);
@@ -29,8 +30,10 @@ export function CloudRequestRows({requests, search, sortByName, depth, renderReq
     return () => observer.disconnect();
   }, [count, rows.length]);
 
+  const loaded=useMemo(()=>rows.slice(0,count),[rows,count]);
+  const keys=useMemo(()=>loaded.map(request=>requestKey(request.id)),[loaded]);
   return <>
-    {rows.slice(0, count).map(request => {
+    <ExplorerRequestWindow rows={loaded} enabled={virtualize} cloudKeys={keys} renderRow={request => {
       const key = requestKey(request.id);
       const selected = selectedKeys.has(key);
       return <React.Fragment key={request.id}>{renderRequest(request, depth, {
@@ -40,7 +43,7 @@ export function CloudRequestRows({requests, search, sortByName, depth, renderReq
         onClick: event => choose(event, key),
         onContextMenu: event => onContextMenu(event, key),
       })}</React.Fragment>;
-    })}
+    }}/>
     {count < rows.length && <div ref={sentinelRef} className="pp-cloud-more-requests">
       <button type="button" onClick={() => setRequested(current => nextCloudRequestCount(rows.length, current))}
         aria-label={`Show more requests, ${rows.length - count} remaining`}>

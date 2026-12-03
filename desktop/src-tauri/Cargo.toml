@@ -36,6 +36,7 @@ tokio-tungstenite = { version = "=0.28.0", default-features = false, features = 
 
 # Explicit native backends: no in-memory mock fallback on supported platforms.
 [target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=3.1.0", features = ["v2_16"] }
 keyring = { version = "=3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

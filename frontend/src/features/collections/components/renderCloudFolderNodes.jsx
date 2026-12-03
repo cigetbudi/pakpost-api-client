@@ -47,7 +47,7 @@ export function renderCloudFolderNodes(branch,depth,ctx){
       {paged?<CloudPagedRequestRows key={`paged:${branch.id||'root'}:${reload}`} {...pageProps}
         folderId={branch.id||null} rootOnly={!branch.id} sortByName={branchSort==='name'} depth={depth} />:
       <CloudRequestRows key={`${branch.id||'root'}:${filter}:${sortByName}`}
-        requests={branch.requests} search={filter} sortByName={branchSort==='name'||branchSort==='method'?branchSort:false} depth={depth}
+        requests={branch.requests} search={filter} virtualize={pageProps.windowNonPaged&&pageProps.virtualize&&!filter} sortByName={branchSort==='name'||branchSort==='method'?branchSort:false} depth={depth}
         renderRequest={renderRequest} selection={selection} choose={choose}
         onContextMenu={(event,key)=>{setSelection([key]);anchorRef.current=key;}} />}
       {renderDraft?.(branch.id,depth)}

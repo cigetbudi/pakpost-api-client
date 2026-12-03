@@ -1,33 +1,43 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {requestKey} from '../services/cloudSelection.js';
 import {getWorkspaceRequestIndexPage} from '../services/workspaceRequestRepository.js';
-import {CLOUD_SERVER_PAGE_SIZE,cloudVirtualWindow} from '../services/cloudRenderBudget.js';
+import {CLOUD_SERVER_PAGE_SIZE,cloudViewportWindow} from '../services/cloudRenderBudget.js';
+import {subscribeExplorerScroll} from '../services/explorerScrollScheduler.js';
+import {registerCloudVirtualKeys} from '../services/cloudVirtualSelection.js';
 
 function VirtualRequestRows({rows,renderRow,enabled}){
   const anchorRef=useRef(null);
-  const [windowRange,setWindowRange]=useState({start:0,end:100,top:0,bottom:0});
-  useEffect(()=>{
+  const [windowRange,setWindowRange]=useState(null);
+  const scheduledRef=useRef(null);
+  useLayoutEffect(()=>{
     if(!enabled)return;
     const anchor=anchorRef.current;
     const scroll=anchor?.closest('.pp-side-scroll');
     if(!scroll)return;
-    let raf=0;
-    const update=()=>{
-      const viewport=scroll.getBoundingClientRect();
+    const measure=viewport=>{
       const bounds=anchor.getBoundingClientRect();
-      const offset=Math.max(0,viewport.top-bounds.top);
-      const next=cloudVirtualWindow(rows.length,offset,viewport.height);
-      setWindowRange(current=>current.start===next.start&&current.end===next.end?current:next);
+      const rowHeight=anchor.ownerDocument.defaultView.matchMedia('(max-width:760px) and (pointer:coarse)').matches?40:28;
+      const next=cloudViewportWindow(rows.length,viewport.top-bounds.top,viewport.height,rowHeight);
+      return ()=>setWindowRange(current=>current&&current.start===next.start&&current.end===next.end&&
+        current.top===next.top&&current.bottom===next.bottom?current:next);
     };
-    const schedule=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;update();});};
-    update();
-    scroll.addEventListener('scroll',schedule,{passive:true});
-    const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;
-    resize?.observe(scroll);
-    return()=>{scroll.removeEventListener('scroll',schedule);resize?.disconnect();if(raf)cancelAnimationFrame(raf);};
+    // Correct the first window before paint, not after a blank frame.
+    measure(scroll.getBoundingClientRect())();
+    const subscription=subscribeExplorerScroll(scroll,measure);
+    subscription.observe(anchor);scheduledRef.current=subscription.schedule;
+    // A branch can move due to another branch expanding without scrolling.
+    const intersection=typeof IntersectionObserver==='function'?new IntersectionObserver(subscription.schedule,
+      {root:scroll,rootMargin:'300px'}):null;
+    intersection?.observe(anchor);
+    return()=>{scheduledRef.current=null;intersection?.disconnect();subscription.unsubscribe(anchor);};
   },[enabled,rows.length]);
-  const range=enabled?windowRange:{start:0,end:rows.length,top:0,bottom:0};
-  return <div ref={anchorRef} className="pp-cloud-windowed-list">
+  useLayoutEffect(()=>{scheduledRef.current?.();});
+  useLayoutEffect(()=>{
+    if(!enabled||!anchorRef.current)return;
+    return registerCloudVirtualKeys(anchorRef.current,rows.map(row=>requestKey(row.id)));
+  },[enabled,rows]);
+  const range=enabled?(windowRange||cloudViewportWindow(rows.length,0,600)):{start:0,end:rows.length,top:0,bottom:0};
+  return <div ref={anchorRef} className="pp-cloud-windowed-list" data-windowed={enabled?'true':undefined}>
     {range.top>0&&<div aria-hidden="true" style={{height:range.top}}/>}
     {rows.slice(range.start,range.end).map(renderRow)}
     {range.bottom>0&&<div aria-hidden="true" style={{height:range.bottom}}/>}

@@ -45,7 +45,7 @@ test('progressive view preserves existing interaction paths and renders closed c
   assert.match(cloud,/<CloudRequestRows/);
   assert.match(rows,/IntersectionObserver/);
   assert.match(rows,/root: scrollRoot \|\| null/);
-  assert.match(rows,/rows\.slice\(0, count\)/);
+  assert.match(rows,/rows\.slice\(0,\s*count\)/);
   assert.match(rows,/onClick: event => choose\(event, key\)/);
   assert.match(rows,/onContextMenu: event => onContextMenu\(event, key\)/);
   assert.match(explorer,/examplesOpen&&\(meta\.responseExamples\|\|\[\]\)\.map/);

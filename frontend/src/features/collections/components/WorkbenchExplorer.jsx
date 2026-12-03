@@ -1,5 +1,5 @@
 import {Skeleton,EmptyState} from '../../../components/ui/AsyncFeedback.jsx';
-import React, {useEffect,useRef} from 'react';
+import React, {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
 import {installExplorerPointerDrag} from '../services/explorerPointerDrag.js';
 import {createPortal} from 'react-dom';
 import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
@@ -15,6 +15,7 @@ import { STORAGE_LOCAL, STORAGE_WORKSPACE, cloudEndpointCount } from '../../impo
 import { isWorkspaceCollectionOpen, workspaceCollectionKey } from '../services/collectionExpansion.js';
 import { decodeStoredHeaders } from '../../requests/services/requestMetadata.js';
 import {CLOUD_SERVER_PAGING_THRESHOLD} from '../services/cloudRenderBudget.js';
+import {readExplorerRendering} from '../../settings/services/explorerRendering.js';
 import {isFolderDrag,readFolderDrag,endFolderDrag} from '../services/folderDrag.js';
 import {startRequestDrag,peekRequestDrag,isRequestDrag,readRequestDrag,endRequestDrag,dragRowPlacement} from '../services/requestDrag.js';
 import {startCollectionDrag,isCollectionDrag,readCollectionDrag,endCollectionDrag,collectionDropPosition} from '../services/collectionHierarchy.js';
@@ -23,7 +24,7 @@ import {useCollectionExplorerOrganizer} from '../hooks/useCollectionExplorerOrga
 
 // Only the visible explorer mounts. Code generator and import/export panels are
 // still supplied lazily by the workbench; this module never fetches user data.
-export function WorkbenchExplorer({ data, actions, refs, deferred }) {
+function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
   const { explorerTab, token, envScope, selectedWs, workspaces, environmentContext } = data;
   const { currentEnvironments, activeEnvId, activeWorkspace, selfMember, theme, openTabs } = data;
   const { activeTabId, localEnvironments, localCollections, recent } = data;
@@ -55,6 +56,9 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
     explorerSearch,expandedCollections,selectedCol,workspaceRequestLists,
     canEditCloud,setExpandedCollections,moveLocalCollection,moveWorkspaceCollection,
   });
+  const denseCloudTree=collectionsScope===STORAGE_WORKSPACE&&cloudNodes.reduce((count,{collection:col})=>
+    count+(isWorkspaceCollectionOpen(expandedCollections,selectedWs,col.id,selectedCol)
+      ? (Number(col.requestCount)||workspaceRequestLists[workspaceCollectionKey(selectedWs,col.id)]?.length||0):0),0)>=400;
   const explorerRef = useRef(null);
   useEffect(() => explorerTab === 'collections' ? installExplorerPointerDrag(explorerRef.current) : undefined, [explorerTab,collectionsScope,selectedWs]);
   const requestMetadata = useRef(new WeakMap());
@@ -68,7 +72,7 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
 
   return (
 <>
-<aside ref={explorerRef} className="pp-explorer">
+<aside ref={explorerRef} className={`pp-explorer${denseCloudTree?' pp-dense-tree':''}`}>
         <div className="pp-explorer-title"><strong>{explorerTab === 'collections' ? 'Collections' : explorerTab === 'history' ? 'History' : explorerTab === 'code' ? 'Generate Code' : explorerTab === 'exchange' ? 'Import / Export' : 'Environments'}</strong><button title="Collapse sidebar" onClick={() => setSidebarCollapsed(true)}><PanelLeftClose size={16}/></button></div>
         {explorerTab === 'environments' ? <>
           {token&&envScope===STORAGE_WORKSPACE&&<div className="pp-compact-workspace"><Layers3 size={15}/><span>Workspace</span><RetroSelect ariaLabel="Switch environment workspace" title="Switch workspace" value={selectedWs} onChange={setSelectedWs} options={workspaces.map(w=>({value:w.id,label:w.name}))}/><button type="button" title="Manage workspace" aria-label="Manage workspace" onClick={()=>navigate('workspace')}><Settings2 size={15}/></button></div>}
@@ -173,7 +177,7 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
                   expandAllSignal={localExpandAllSignal}
                   collections={collections} onMoveFolder={moveWorkspaceFolder}
                   onExportFolder={folder=>handleWorkspaceMenu('exportFolder',{type:'folder',collectionId:c.id,folderId:folder.id,name:folder.name})}
-                  baseDepth={depth} paged={paged} virtualize={!Object.entries(expandedWorkspaceExamples).some(([key,value])=>key.startsWith(`${selectedWs}:${c.id}:`)&&value)}
+                  baseDepth={depth} paged={paged} windowNonPaged={denseCloudTree&&readExplorerRendering()==='optimized'} virtualize={!Object.entries(expandedWorkspaceExamples).some(([key,value])=>key.startsWith(`${selectedWs}:${c.id}:`)&&value)}
                   activeTabId={activeTabId} activeRequestId={activeCloud.requestId}
                   search={explorerSearch} canEdit={canEditCloud} requestDrag={WORKSPACE_DRAG} sortByName={workspaceSorted[c.id]==='name'}
                   onNotice={setNotice} onCreateDraft={folderId=>createCollectionDraft('workspace',c.id,[],folderId)}
@@ -254,3 +258,35 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
 </>
   );
 }
+
+// Explorer render boundary (scalability).
+// Action factories close over the current request draft and account permissions.
+// Stable forwarding keeps the latest committed action, not the first render's closure.
+// Never memoize away render-time code/export snapshots.
+const sameFields=(a,b)=>Object.keys(a).length===Object.keys(b).length&&
+  Object.keys(a).every(key=>Object.is(a[key],b[key]));
+const collectionDataKeys=[
+  'explorerTab','token','envScope','selectedWs','workspaces','environmentContext',
+  'activeEnvId','activeWorkspace','selfMember','theme','openTabs','activeTabId',
+  'localCollections','collectionsScope','explorerSearch','collectionSort','busyAction',
+  'canEditCloud','creatingLocalCollection','localCollectionName','storageScope','collections',
+  'visibleLocalCollections','localExpandAllSignal','revealLocalDraft','visibleCollections',
+  'expandedCollections','selectedCol','workspaceRequestLists','WORKSPACE_DRAG',
+  'workspaceSorted','expandedWorkspaceExamples',
+];
+export function WorkbenchExplorer(props){
+  const latest=useRef(props.actions);
+  useLayoutEffect(()=>{latest.current=props.actions;},[props.actions]);
+  // All actions are functions. Include the key list in the dependency so newly
+  // introduced actions cannot silently disappear from the forwarding object.
+  const actionKeys=Object.keys(props.actions).sort().join('|');
+  const stableActions=useMemo(()=>Object.fromEntries(actionKeys.split('|').filter(Boolean)
+    .map(key=>[key,(...args)=>latest.current[key](...args)])),[actionKeys]);
+  // Keep the same component instance across panels (organizer, refs, etc.).
+  // Only skip parent renders while both old/new views are Collections.
+  return <MemoExplorer {...props} actions={props.data.explorerTab==='collections'?stableActions:props.actions}/>;
+}
+const MemoExplorer=React.memo(WorkbenchExplorerContent,(a,b)=>
+  a.data.explorerTab==='collections'&&b.data.explorerTab==='collections'&&
+  collectionDataKeys.every(key=>Object.is(a.data[key],b.data[key]))&&
+  sameFields(a.refs,b.refs)&&sameFields(a.deferred,b.deferred)&&a.actions===b.actions);

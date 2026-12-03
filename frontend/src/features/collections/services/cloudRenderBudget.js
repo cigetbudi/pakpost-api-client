@@ -34,3 +34,13 @@ export function cloudVirtualWindow(total,scrollOffset,viewportHeight,
   const end=Math.min(count,Math.max(start,Math.ceil((Math.max(0,scrollOffset)+Math.max(1,viewportHeight))/rowHeight)+overscan));
   return {start,end,top:start*rowHeight,bottom:(count-end)*rowHeight};
 }
+
+// Signed viewport offset for a branch within the shared explorer scroll area.
+// A branch below the viewport must not render its first screen of rows.
+export function cloudViewportWindow(total,offset,viewportHeight,
+  rowHeight=CLOUD_VIRTUAL_ROW_HEIGHT,overscan=CLOUD_VIRTUAL_OVERSCAN){
+  const count=Math.max(0,Math.floor(total)||0);
+  const start=Math.min(count,Math.max(0,Math.floor(offset/rowHeight)-overscan));
+  const end=Math.min(count,Math.max(start,Math.ceil((offset+Math.max(1,viewportHeight))/rowHeight)+overscan));
+  return {start,end,top:start*rowHeight,bottom:(count-end)*rowHeight};
+}
