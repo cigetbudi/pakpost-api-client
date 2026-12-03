@@ -9,7 +9,8 @@ export function renderCloudFolderNodes(branch,depth,ctx){
   const {paged,filter,reload,pageProps,expanded,folderDefaultOpen,folderKey,dropTarget,canEdit,setDragging,
     startFolderDrag,FOLDER_DRAG,workspaceId,collectionId,requestDrag,isFolderDrag,
     setDropTarget,folderMove,endFolderDrag,selectedKeys,openMenu,choose,setExpanded,
-    renderRequest,selection,setSelection,anchorRef,sortByName,renderDraft}=ctx;
+    renderRequest,selection,setSelection,anchorRef,sortByName,folderSort={},renderDraft}=ctx;
+    const branchSort=folderSort[branch.id]??(sortByName?'name':'manual');
     if(paged&&filter)return depth===0?<CloudPagedRequestRows key={`search:${filter}:${reload}`}
       {...pageProps} depth={0} rootOnly={false} virtualize={false}/>:null;
     const children=branch.folders.map(folder=>{
@@ -44,9 +45,9 @@ export function renderCloudFolderNodes(branch,depth,ctx){
     });
     return <>{children}
       {paged?<CloudPagedRequestRows key={`paged:${branch.id||'root'}:${reload}`} {...pageProps}
-        folderId={branch.id||null} rootOnly={!branch.id} depth={depth} />:
+        folderId={branch.id||null} rootOnly={!branch.id} sortByName={branchSort==='name'} depth={depth} />:
       <CloudRequestRows key={`${branch.id||'root'}:${filter}:${sortByName}`}
-        requests={branch.requests} search={filter} sortByName={sortByName} depth={depth}
+        requests={branch.requests} search={filter} sortByName={branchSort==='name'||branchSort==='method'?branchSort:false} depth={depth}
         renderRequest={renderRequest} selection={selection} choose={choose}
         onContextMenu={(event,key)=>{setSelection([key]);anchorRef.current=key;}} />}
       {renderDraft?.(branch.id,depth)}

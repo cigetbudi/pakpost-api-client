@@ -14,9 +14,16 @@ function pmBody(body,draft){if(!body)return;
 export function parsePostmanCollection(doc){
   if(!doc||!Array.isArray(doc.item)||!doc.info)throw Error('Not a Postman Collection (requires info and item).');
   const result=[];
-  const walk=(items,folder='',parentAuth=doc.auth,folderPath=[])=>{
+  // Preserve execution order of folder events in existing per-request script fields.
+  // Each level has its own function scope, like an independent Postman event.
+  const wrap=code=>';(function(){\n'+code+'\n}).call(this);';
+  const merge=(ancestors,own)=>ancestors.length?[...ancestors,...(own.trim()?[own]:[])].map(wrap).join('\n'):own;
+  const walk=(items,folder='',parentAuth=doc.auth,folderPath=[],parentPre=[],parentPost=[])=>{
     for(const item of items){
-      if(item.item){const name=safeString(item.name);walk(item.item,folder?folder+' / '+name:name,item.auth??parentAuth,[...folderPath,name]);continue;}
+      if(item.item){const name=safeString(item.name);
+        const pre=pmScript(item.event,'prerequest'),post=pmScript(item.event,'test');
+        walk(item.item,folder?folder+' / '+name:name,item.auth??parentAuth,[...folderPath,name],
+          pre.trim()?[...parentPre,pre]:parentPre,post.trim()?[...parentPost,post]:parentPost);continue;}
       if(!item.request)continue;
       const req=typeof item.request==='string'?{url:item.request,method:'GET'}:item.request;
       const draft=blankDraft();draft.name=(folder?folder+' / ':'')+safeString(item.name||'Imported request');
@@ -29,7 +36,7 @@ export function parsePostmanCollection(doc){
       let headerArr=Array.isArray(req.header)?req.header:typeof req.header==='string'?req.header.split(/\r?\n/).filter(Boolean).map(x=>({key:x.split(':')[0],value:x.slice(x.indexOf(':')+1)})):[];
       draft.rows=[...sanitizeRows(headerArr.map(x=>({...x,enabled:x.disabled!==true}))),EMPTY()];
       pmBody(req.body,draft);
-      const auth=req.auth===undefined?parentAuth:req.auth;
+      const auth=req.auth==null?parentAuth:req.auth;
       if(auth?.type==='bearer'){
         draft.authType='bearer';draft.bearerToken=safeString((auth.bearer||[]).find?.(x=>x.key==='token')?.value||auth.bearer?.token||'');
       }else if(auth?.type==='basic'){
@@ -41,7 +48,7 @@ export function parsePostmanCollection(doc){
         draft.apiKeyValue=safeString(items.find?.(x=>x.key==='value')?.value||'');
         draft.apiKeyIn=String(items.find?.(x=>x.key==='in')?.value||'header').toLowerCase()==='query'?'query':'header';
       }
-      draft.preScript=pmScript(item.event,'prerequest');draft.postScript=pmScript(item.event,'test');draft.documentation=safeString(req.description||item.description);draft.responseExamples=parsePmResponses(item.response);
+      draft.preScript=merge(parentPre,pmScript(item.event,'prerequest'));draft.postScript=merge(parentPost,pmScript(item.event,'test'));draft.documentation=safeString(req.description||item.description);draft.responseExamples=parsePmResponses(item.response);
       result.push(draft);
       if(result.length>200)throw Error('Import limit: maximum 200 requests.');
     }
@@ -71,7 +78,7 @@ export function postmanFolderDocs(items,base=[],out={}){
   for(const node of items||[]){
     if(!Array.isArray(node?.item))continue;
     const path=[...base,safeString(node.name)];
-    if(node.description)out[JSON.stringify(path)]=safeString(node.description);
+    if(node.description||!node.item.length)out[JSON.stringify(path)]=safeString(node.description);
     postmanFolderDocs(node.item,path,out);
   }
   return out;

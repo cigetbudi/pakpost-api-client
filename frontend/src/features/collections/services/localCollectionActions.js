@@ -37,6 +37,13 @@ export function applyLocalAction(collections,action,idFactory=uid){
       else col.documentation=documentation;
       break;
     }
+    case 'newFolder': {
+      const name=String(action.name||'').trim(),path=[...(action.folderPath||[]),name];
+      if(!name||name.length>120||path.length>24)throw Error('Invalid folder name or nesting depth');
+      const key=JSON.stringify(path);
+      if(Object.keys(col.folderDocs).some(k=>{try{return pathEquals(JSON.parse(k).slice(0,path.length),path)}catch{return false}})||col.requests.some(r=>pathEquals((r.folderPath||[]).slice(0,path.length),path)))throw Error('Folder already exists');
+      col.folderDocs[key]='';break;
+    }
     case 'renameCollection': {
       const name=String(action.name||'').trim();if(!name)throw Error('Collection name required');
       col.name=name;break;

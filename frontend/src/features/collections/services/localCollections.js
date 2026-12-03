@@ -47,17 +47,21 @@ export function validateLibrary(collections){
   return collections;
 }
 
-export function makeCollectionTree(requests){
+export function makeCollectionTree(requests,folderDocs={}){
   const root={folders:[],requests:[]};
-  for(const request of requests||[]){
+  const ensure=path=>{
     let node=root;
-    for(const segment of request.folderPath||[]){
+    for(const segment of path){
       let folder=node.folders.find(f=>f.name===segment);
       if(!folder){folder={name:segment,folders:[],requests:[]};node.folders.push(folder);}
       node=folder;
     }
-    node.requests.push(request);
+    return node;
+  };
+  for(const key of Object.keys(folderDocs||{})){
+    try{const path=JSON.parse(key);if(Array.isArray(path)&&path.length<=24&&path.every(s=>typeof s==='string'&&s.length))ensure(path);}catch{}
   }
+  for(const request of requests||[])ensure(request.folderPath||[]).requests.push(request);
   return root;
 }
 

@@ -1,4 +1,5 @@
 import {folderPathForId} from '../../collections/services/cloudFolderTree.js';
+import {selectFolderExport} from '../../collections/services/folderExport.js';
 // Feature controller. Actions execute with the current Workbench context supplied
 // by App; no global state, persistence middleware or extra network requests.
 export function createEnvironmentActions(dependencies) {
@@ -48,7 +49,7 @@ export function createEnvironmentActions(dependencies) {
       // Export formats (Postman/OpenAPI/Insomnia) are not required to open
       // PakPost or send a request; load the converters only when exporting.
       const {exportCollectionByFormat,exportEnvironmentByFormat,exportFileName}=await import('../../import-export/services/exportFormats.js');
-      const {kind,scope,collectionId,environment,name}=exportChoice;
+      const {kind,scope,collectionId,environment,name,folderPath,folderId}=exportChoice;
       if(kind==='environment'){
         downloadJson(exportEnvironmentByFormat(environment,{format:exportFormat,includeSecrets:exportIncludeSecrets}),exportFileName(name,exportFormat,'environment'));
       }else{
@@ -56,6 +57,7 @@ export function createEnvironmentActions(dependencies) {
         if(scope==='local'){
           localCollection=localCollections.find(c=>c.id===collectionId);
           if(!localCollection)throw new Error('Collection no longer exists');
+          if(folderPath?.length)localCollection=selectFolderExport(localCollection,folderPath);
           drafts=localCollection.requests||[];
         }else{
           const list=await api(`/api/workspaces/${selectedWs}/collections/${collectionId}/requests`,'GET',undefined,token);
@@ -63,6 +65,7 @@ export function createEnvironmentActions(dependencies) {
           drafts=list.map(r=>({...workspaceDraft(r),requestName:r.name,folderPath:folderPathForId(folders,r.folderId)}));
           localCollection={name,documentation:workspaceCollectionDocs[workspaceDocKey(selectedWs,collectionId)]||'',
             folderPaths:folders.map(folder=>folderPathForId(folders,folder.id)),folderDocs:{},requests:drafts};
+          if(folderId){localCollection=selectFolderExport(localCollection,folderPathForId(folders,folderId));drafts=localCollection.requests;}
         }
         const documentation=scope==='workspace'?workspaceCollectionDocs[workspaceDocKey(selectedWs,collectionId)]||'':'';
         const output=exportCollectionByFormat(drafts,{name,format:exportFormat,includeSecrets:exportIncludeSecrets,localCollection,documentation});

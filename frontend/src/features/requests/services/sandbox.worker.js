@@ -1,16 +1,28 @@
 import {parseScriptOutput,validateScriptInput,SANDBOX_LIMITS} from './sandboxLimits.js';
 import {scriptDiagnostic, formatScriptDiagnostic} from './scriptDiagnostics.js';
-import {newQuickJSWASMModuleFromVariant} from 'quickjs-emscripten-core';
-import releaseVariant from '@jitl/quickjs-singlefile-browser-release-sync';
+// Static imports avoid the variant factory's runtime imports inside WebKit workers.
+import {QuickJSWASMModule} from 'quickjs-emscripten-core';
+import {QuickJSFFI} from '@jitl/quickjs-singlefile-browser-release-sync/ffi';
+import loadQuickJSModule from '@jitl/quickjs-singlefile-browser-release-sync/emscripten-module';
 import {installSandboxRandom} from './sandboxRandom.js';
+// Bundle the text with the worker module graph; never execute CryptoJS on the host.
+import cryptoJsSource from 'crypto-js/crypto-js.js?raw';
 
 self.onmessage = async ({data}) => {
-  const {id, code, phase, variables, collectionVariables, localVariables, request, response, iterationData, iterationInfo}=data;
+  const {id, code, phase, variables, collectionVariables, localVariables, request, response, iterationData, iterationInfo, legacyHelpers}=data;
   let runtime, vm;
   let sourceStartLine=1;
   try {
-    validateScriptInput({code,phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo});
-    const QuickJS = await newQuickJSWASMModuleFromVariant(releaseVariant);
+    validateScriptInput({code,phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers});
+    let QuickJS;
+    try {
+      // Same construction sequence as QuickJS 0.32.0 from-variant.ts, using its
+      // exported modules. Each worker still owns an isolated WASM instance.
+      const wasmModule = await loadQuickJSModule();
+      wasmModule.type = 'sync';
+      QuickJS = new QuickJSWASMModule(wasmModule, new QuickJSFFI(wasmModule));
+    }
+    catch (error) { throw Error('Cannot initialize QuickJS runtime: '+(error?.message||String(error))); }
     runtime = QuickJS.newRuntime();
     runtime.setMemoryLimit(48 * 1024 * 1024);
     runtime.setMaxStackSize(1024 * 1024);
@@ -19,10 +31,9 @@ self.onmessage = async ({data}) => {
     vm = runtime.newContext();
 
     // Load only an allowlisted, locally installed package. No remote imports or host require().
-    if (/\bcrypto-js\b/.test(code)) {
+    if (/\b(?:crypto-js|CryptoJS|Buffer)\b/.test(code+'\n'+Object.values(legacyHelpers||{}).join('\n'))) {
       // CryptoJS captures native crypto when its UMD bundle initializes.
       installSandboxRandom(vm);
-      const {default: cryptoJsSource} = await import('crypto-js/crypto-js.js?raw');
       const libraryResult = vm.evalCode(cryptoJsSource, 'crypto-js.js');
       if (libraryResult.error) {
         const error = vm.dump(libraryResult.error);
@@ -32,10 +43,10 @@ self.onmessage = async ({data}) => {
       libraryResult.value.dispose();
     }
 
-    const initial=JSON.stringify({phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo});
+    const initial=JSON.stringify({phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers});
     // Code executes inside QuickJS, not the JS worker's host/global context.
     const prefix=String.raw`(function(){
-      'use strict';
+      // Legacy Postman scripts may assign implicit globals inside this isolated VM.
       const input=JSON.parse(${JSON.stringify(initial)});
       const __environment=Object.assign(Object.create(null),input.variables||{});
       const __collection=Object.assign(Object.create(null),input.collectionVariables||{});
@@ -45,6 +56,9 @@ self.onmessage = async ({data}) => {
       const __record=(list,value)=>{if(list.length>=${SANDBOX_LIMITS.records})throw Error('Script record limit exceeded');list.push(value)};
       const __line=value=>String(value).slice(0,${SANDBOX_LIMITS.line});
       const __request=input.request ? {...input.request,headers:Object.assign(Object.create(null),input.request.headers||{})} : null;
+      if(__request?.body && typeof __request.body==='object' && __request.body.mode==='raw'){
+        Object.defineProperty(__request.body,'toString',{value(){return String(this.raw??'');},enumerable:false});
+      }
       const __headerOverrides=Object.create(null);
       const __has=(o,k)=>Object.prototype.hasOwnProperty.call(o,String(k));
       const __allVars=()=>({...__collection,...__environment,...__data,...__local});
@@ -78,6 +92,9 @@ self.onmessage = async ({data}) => {
         add:({key,value})=>__headerMethods.upsert({key,value})
       };
       if(__request)__request.headers=Object.assign(__request.headers,__headerMethods);
+      // Legacy Postman responseBody is the same raw text as pm.response.text().
+      // Keep the alias in this guest phase only, never on the worker host.
+      const responseBody=String(input.response?.body??'');
       const __status=input.response?.statusCode;
       const pm={
         iterationData:{get:k=>__data[String(k)],has:k=>__has(__data,k),toObject:()=>({...__data})},
@@ -149,7 +166,34 @@ self.onmessage = async ({data}) => {
         require:(name)=>require(name)
       };
       pm.expect.fail=(message)=>{throw Error(String(message||"Assertion failed"));};
+      // Compatibility for legacy scripts that attach helpers to Object.prototype.
+      // This is NOT a full Lodash implementation. Only guest-owned helper access
+      // is provided; unsupported npm packages still fail closed.
+      const _={};
+      const postman={setEnvironmentVariable:__envScope.set,getEnvironmentVariable:__envScope.get,
+        clearEnvironmentVariable:__envScope.unset,clearEnvironmentVariables:__envScope.clear};
+      // The subset used by legacy CryptoJS AES envelopes (guest bytes only).
+      class Buffer extends Uint8Array {
+        static from(value,encoding='utf8'){
+          if(typeof value!=='string')return new Buffer(value);
+          if(!globalThis.CryptoJS)throw Error('Buffer encoding requires CryptoJS');
+          const codec={base64:CryptoJS.enc.Base64,hex:CryptoJS.enc.Hex,utf8:CryptoJS.enc.Utf8}[String(encoding).toLowerCase()];
+          if(!codec)throw Error('Unsupported Buffer encoding: '+encoding);
+          const words=codec.parse(value),result=new Buffer(words.sigBytes);
+          for(let i=0;i<result.length;i++)result[i]=(words.words[i>>>2] >>> (24-(i%4)*8))&255;
+          return result;
+        }
+        toString(encoding='utf8'){
+          const hex=Array.from(this,b=>b.toString(16).padStart(2,'0')).join('');
+          if(encoding==='hex')return hex;
+          const codec={base64:CryptoJS.enc.Base64,utf8:CryptoJS.enc.Utf8}[String(encoding).toLowerCase()];
+          if(!codec)throw Error('Unsupported Buffer encoding: '+encoding);
+          return codec.stringify(CryptoJS.enc.Hex.parse(hex));
+        }
+      }
       const require=(name)=>{
+        if(name==='lodash')return _;
+        if(name==='buffer')return {Buffer};
         if(name==='crypto-js') {
           if(!globalThis.CryptoJS)throw Error('crypto-js is not loaded');
           return globalThis.CryptoJS;
@@ -162,13 +206,33 @@ self.onmessage = async ({data}) => {
         warn:(...args)=>__record(__logs,__line('WARN: '+args.join(' '))),
         error:(...args)=>__record(__logs,__line('ERROR: '+args.join(' ')))
       };
+      const __initialPrototypeKeys=new Set(Object.getOwnPropertyNames(Object.prototype));
+      const __functionSource=Function.prototype.toString;
       let __scriptError=null;
-      try{(function(){
+      try{
+        // Recreate only added helper functions, inside the *new* QuickJS VM.
+        // Do not replay pre-request scripts, their side effects or host code.
+        for(const [name,source] of Object.entries(input.legacyHelpers||{})){
+          if(__initialPrototypeKeys.has(name))throw Error('Reserved legacy helper name');
+          const helper=eval('('+source+')');
+          if(typeof helper!=='function')throw Error('Invalid legacy helper');
+          Object.defineProperty(Object.prototype,name,{value:helper,writable:true,configurable:true,enumerable:false});
+        }
+        (function(){
 `;
     sourceStartLine=prefix.split('\n').length;
     const suffix=String.raw`
 })();}catch(e){__scriptError={name:__line(e?.name||'Error'),message:__line(e?.message||e),stack:__line(e?.stack||'')}}
+      const __legacyHelpers=Object.create(null);
+      if(input.phase==='pre'&&!__scriptError){
+        for(const name of Object.getOwnPropertyNames(Object.prototype)){
+          if(__initialPrototypeKeys.has(name))continue;
+          const desc=Object.getOwnPropertyDescriptor(Object.prototype,name);
+          if(typeof desc?.value==='function')__legacyHelpers[name]=__functionSource.call(desc.value);
+        }
+      }
       return JSON.stringify({
+        legacyHelpers:__legacyHelpers,
         variables:__allVars(),
         environmentVariables:__environment,
         collectionVariables:__collection,

@@ -35,6 +35,9 @@ export function createWorkspaceCollectionMenuActions({
       if(action==='renameCollection'||action==='deleteCollection'||action==='renameRequest'||action==='deleteRequest'){
         setActionName(item.name||'');setActionDialog({scope:'workspace',action,...item});return;
       }
+      if(action==='exportFolder'){
+        openExportChoice({kind:'collection',scope:'workspace',collectionId:item.collectionId,folderId:item.folderId,name:item.name});return;
+      }
       if(action==='exportCollection'){
         openExportChoice({kind:'collection',scope:'workspace',collectionId:item.collectionId,name:collections.find(c=>c.id===item.collectionId)?.name||'Workspace collection'});return;
       }

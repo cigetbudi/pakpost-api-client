@@ -172,6 +172,7 @@ export function WorkbenchExplorer({ data, actions, refs, deferred }) {
                 <CloudFolderTree workspaceId={selectedWs} collectionId={c.id} token={token} open={opened} requests={requests}
                   expandAllSignal={localExpandAllSignal}
                   collections={collections} onMoveFolder={moveWorkspaceFolder}
+                  onExportFolder={folder=>handleWorkspaceMenu('exportFolder',{type:'folder',collectionId:c.id,folderId:folder.id,name:folder.name})}
                   baseDepth={depth} paged={paged} virtualize={!Object.entries(expandedWorkspaceExamples).some(([key,value])=>key.startsWith(`${selectedWs}:${c.id}:`)&&value)}
                   activeTabId={activeTabId} activeRequestId={activeCloud.requestId}
                   search={explorerSearch} canEdit={canEditCloud} requestDrag={WORKSPACE_DRAG} sortByName={workspaceSorted[c.id]==='name'}

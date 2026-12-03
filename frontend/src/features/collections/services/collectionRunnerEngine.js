@@ -106,7 +106,7 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
         const response=await send(command);
         row.status=response.statusCode;
         row.elapsedMs=Number.isFinite(response.elapsedMs)?response.elapsedMs:Date.now()-started;
-        const post=await runCollectionPhase(script,collectionPostScript,request.postScript||'','post',env,command,response,local,collection,data,{iteration:iteration-1,iterationCount:iterations});
+        const post=await runCollectionPhase(script,collectionPostScript,request.postScript||'','post',env,command,response,local,collection,data,{iteration:iteration-1,iterationCount:iterations},pre.legacyHelpers||{});
         logs.push(...(post.logs||[]));
         row.logs=logs.slice(-MAX_VISIBLE_LOGS).map(safeText);
         row.tests=[...(pre.tests||[]),...(post.tests||[])].slice(0,100).map(test=>({

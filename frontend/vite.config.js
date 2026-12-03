@@ -10,7 +10,8 @@ export default defineConfig({
   optimizeDeps: {
     include: [
       'quickjs-emscripten-core',
-      '@jitl/quickjs-singlefile-browser-release-sync',
+      '@jitl/quickjs-singlefile-browser-release-sync/ffi',
+      '@jitl/quickjs-singlefile-browser-release-sync/emscripten-module',
     ],
   },
   server: {

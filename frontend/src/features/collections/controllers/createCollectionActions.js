@@ -109,8 +109,13 @@ export function createCollectionActions(dependencies) {
       }
       if(action==='variables'){openCollectionVariables({scope:'local',collectionId,name:collection.name});return;}
       if(action==='runCollection'){openCollectionRunner({scope:'local',collectionId,name:collection.name});return;}
+      if(action==='exportFolder'){openExportChoice({kind:'collection',scope:'local',collectionId,folderPath,name:item.name});return;}
       if(action==='exportCollection'){openExportChoice({kind:'collection',scope:'local',collectionId,name:collection.name});return;}
       if(action==='documentation'){openDocumentation({scope:'local',type:requestId?'request':folderPath?.length?'folder':'collection',collectionId,requestId,folderPath,name:item.name||collection.name});return;}
+      if(action==='newFolder'){
+        updateLocal({...item,type:'newFolder'});
+        setRevealLocalDraft({collectionId,folderPath:[...(folderPath||[]),item.name],nonce:Date.now()});return;
+      }
       if(action==='newRequest'){
         createCollectionDraft('local',collectionId,folderPath||[]);
         return;
@@ -118,8 +123,8 @@ export function createCollectionActions(dependencies) {
       if(action==='renameExample'){
         setActionName(item.name||'');setActionDialog({scope:'local',...item});return;
       }
-      const immediate={duplicateCollection:'duplicateCollection',duplicateFolder:'duplicateFolder',duplicateRequest:'duplicateRequest',sortCollection:'sortCollection',sortMethod:'sortCollection',sortFolder:'sortFolder',deleteExample:'deleteExample'};
-      if(immediate[action]){updateLocal({...item,type:immediate[action],sort:action==='sortMethod'?'method':'name'});return;}
+      const immediate={duplicateCollection:'duplicateCollection',duplicateFolder:'duplicateFolder',duplicateRequest:'duplicateRequest',sortCollection:'sortCollection',sortMethod:'sortCollection',sortFolder:'sortFolder',sortFolderMethod:'sortFolder',deleteExample:'deleteExample'};
+      if(immediate[action]){updateLocal({...item,type:immediate[action],sort:action==='sortMethod'||action==='sortFolderMethod'?'method':'name'});return;}
       setActionName(item.name||'');setActionDialog({scope:'local',...item});
     }
 

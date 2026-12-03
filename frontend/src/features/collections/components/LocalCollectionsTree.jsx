@@ -15,7 +15,7 @@ import '../../../styles/features/collection-settings.css';
 
 const menus={
   collection:[['newRequest','New request'],['organizeFolders','Move folder…'],['organizeCollection','Move collection…'],['runCollection','Run collection'],['variables','Variables'],['documentation','Documentation'],['renameCollection','Rename'],['duplicateCollection','Duplicate collection'],['sortCollection','Sort by name'],['sortMethod','Sort by method'],['exportCollection','Export collection'],['deleteCollection','Delete collection']],
-  folder:[['newRequest','New request here'],['moveFolder','Move to…'],['documentation','Documentation'],['renameFolder','Rename folder'],['duplicateFolder','Duplicate folder'],['sortFolder','Sort folder'],['deleteFolder','Delete folder']],
+  folder:[['newFolder','New subfolder'],['newRequest','New request'],['moveFolder','Move to…'],['documentation','Documentation'],['renameFolder','Rename folder'],['duplicateFolder','Duplicate folder'],['sortFolder','Sort by name'],['sortFolderMethod','Sort by method'],['exportFolder','Export folder'],['deleteFolder','Delete folder']],
   request:[['documentation','Documentation'],['renameRequest','Rename'],['duplicateRequest','Duplicate'],['deleteRequest','Delete']],
   example:[['renameExample','Rename example'],['deleteExample','Delete example']]
 };
@@ -25,11 +25,12 @@ const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||isRequestDr
 function popupAt(event,setMenu,context){event.preventDefault();event.stopPropagation();
   const rect=event.currentTarget.getBoundingClientRect();
   const x=event.clientX||rect.right,y=event.clientY||rect.bottom;
-  setMenu({...context,x:Math.min(x,window.innerWidth-245),y:Math.min(y,window.innerHeight-345)});
+  setMenu({...context,x:Math.max(8,Math.min(x,window.innerWidth-252)),y:Math.max(8,Math.min(y,window.innerHeight-440))});
 }
 export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample,onAction,onMove,onMoveFolder,onMoveCollection,onOrganizeCollection,collectionSort='manual',expandAllSignal,revealDraft,pendingTabs=[],onOpenPending=()=>{}}){
   const [expanded,setExpanded]=useState({}),[menu,setMenu]=useState(null),[dropTarget,setDropTarget]=useState('');
   const [moveDialog,setMoveDialog]=useState(null);
+  const [newFolder,setNewFolder]=useState(null);
   const [dragging,setDragging]=useState(null);
   useEffect(()=>{
     const change=e=>setDragging(e.detail?.kind&&e.detail?.scope==='local'?e.detail:null);
@@ -39,13 +40,13 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   // Only opened collections build trees. Reuse each immutable Local request
   // array's tree until it changes, instead of rebuilding on every UI keystroke.
   const treeCache = useRef(new WeakMap());
-  const cachedTree = requests => {
-    let tree = treeCache.current.get(requests);
-    if (!tree) {
-      tree = makeCollectionTree(requests);
-      treeCache.current.set(requests,tree);
+  const cachedTree = (requests,folderDocs) => {
+    let cached = treeCache.current.get(requests);
+    if (!cached||cached.folderDocs!==folderDocs) {
+      cached={folderDocs,tree:makeCollectionTree(requests,folderDocs)};
+      treeCache.current.set(requests,cached);
     }
-    return tree;
+    return cached.tree;
   };
   const toggle=(key,defaultOpen=false)=>setExpanded(old=>({...old,[key]:!(old[key]??defaultOpen)}));
   useEffect(()=>{
@@ -115,7 +116,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     {collectionNodes.map(({collection:col,depth})=>{
       const key=`collection:${col.id}`;const opened=!!search||expanded[key]===true;
       // Closed Local collections keep their expansion state, not a hidden DOM subtree.
-      const rawTree=opened?cachedTree(col.requests):null;
+      const rawTree=opened?cachedTree(col.requests,col.folderDocs):null;
       const tree=rawTree&&(col.name.toLowerCase().includes(search.toLowerCase())?rawTree:filterCollectionTree(rawTree,search));
       return <div key={col.id} className="pp-local-collection" onDragOver={e=>{if(isLocalDrag(e.dataTransfer))e.preventDefault()}} onDrop={e=>{
         if(isCollectionDrag(e.dataTransfer))return;
@@ -176,8 +177,19 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
           <button type="submit" disabled={!moveDialog.folderPath.length} className="pp-modal-submit">Move folder</button></div>
       </form>
     </Dialog>,document.body)}
+    {newFolder&&createPortal(<Dialog title="New subfolder" subtitle="Create a folder inside the selected Local folder." onClose={()=>setNewFolder(null)}>
+      <form onSubmit={e=>{e.preventDefault();const name=newFolder.name.trim();if(!name)return;
+        const col=collections.find(c=>c.id===newFolder.collectionId);
+        const path=[...newFolder.folderPath,name];
+        if(localFolderPaths(col).some(p=>JSON.stringify(p)===JSON.stringify(path))){setNewFolder(old=>({...old,error:'A folder with this name already exists.'}));return;}
+        onAction({...newFolder,action:'newFolder',name});setNewFolder(null);}}>
+        <label>Folder name<input autoFocus aria-label="New subfolder name" maxLength={120} value={newFolder.name} onChange={e=>setNewFolder(old=>({...old,name:e.target.value,error:''}))}/></label>
+        {newFolder.error&&<p role="alert">{newFolder.error}</p>}
+        <div className="pp-action-dialog-buttons"><button type="button" onClick={()=>setNewFolder(null)}>Cancel</button><button type="submit" className="pp-modal-submit" disabled={!newFolder.name.trim()}>Create folder</button></div>
+      </form>
+    </Dialog>,document.body)}
     {menu&&createPortal(<div role="menu" className="pp-collection-popup" style={{left:Math.max(8,menu.x),top:Math.max(8,menu.y)}}>
-      {menus[menu.type].map(([action,label])=><MenuActionItem key={action} action={action} danger={action.startsWith('delete')} onClick={()=>{if(action==='organizeCollection'){onOrganizeCollection?.(menu.collectionId);}else if(action==='moveFolder'||action==='organizeFolders'){setMoveDialog({collectionId:menu.collectionId,targetCollectionId:menu.collectionId,folderPath:action==='moveFolder'?menu.folderPath:[],targetFolderPath:[]});}else onAction({...menu,action});setMenu(null);}}>{label}</MenuActionItem>)}
+      {menus[menu.type].map(([action,label])=><MenuActionItem key={action} action={action} danger={action.startsWith('delete')} onClick={()=>{if(action==='newFolder'){setNewFolder({...menu,name:''});}else if(action==='organizeCollection'){onOrganizeCollection?.(menu.collectionId);}else if(action==='moveFolder'||action==='organizeFolders'){setMoveDialog({collectionId:menu.collectionId,targetCollectionId:menu.collectionId,folderPath:action==='moveFolder'?menu.folderPath:[],targetFolderPath:[]});}else onAction({...menu,action});setMenu(null);}}>{label}</MenuActionItem>)}
     </div>,document.body)}
   </div>;
 }

@@ -81,7 +81,7 @@ export async function executeWorkbenchRequest({
     try {
       if (!isCurrent()) throw new Error('Request cancelled: account changed');
       const post = await runCollectionPhase(sandbox,collectionPost,postScript, 'post', pre.environmentVariables || environmentValues,
-        command, response, pre.localVariables || {}, collectionVars);
+        command, response, pre.localVariables || {}, collectionVars, {}, {}, pre.legacyHelpers || {});
       logs.push(...post.logs.map(line => 'POST: ' + line));
       tests.push(...post.tests);
       post.logs.forEach(line => trace(scriptConsoleLevel(line), 'post-script', line));
@@ -104,8 +104,18 @@ export async function executeWorkbenchRequest({
     }
     return { response, command, logs, tests, scriptError, scriptDiagnostic };
   } catch (error) {
-    if (!error.executionLogs) error.executionLogs = logs;
-    if (!error.executionTests) error.executionTests = tests;
-    throw error;
+    // Tauri Result<_, String> rejects with a primitive string. DOM/host errors
+    // can also be immutable. Never mutate an exception owned by another layer.
+    const message = typeof error === 'string' ? error : error?.message;
+    const fault = new Error(typeof message === 'string' && message.trim()
+      ? message : 'Request failed without an error message.', {cause: error});
+    if (typeof error?.name === 'string') fault.name = error.name;
+    fault.executionLogs = Array.isArray(error?.executionLogs) ? error.executionLogs : logs;
+    fault.executionTests = Array.isArray(error?.executionTests) ? error.executionTests : tests;
+    fault.scriptDiagnostic = error?.scriptDiagnostic ?? null;
+    for (const key of ['status', 'code', 'requestId', 'retryAfter']) {
+      if (error?.[key] !== undefined) fault[key] = error[key];
+    }
+    throw fault;
   }
 }

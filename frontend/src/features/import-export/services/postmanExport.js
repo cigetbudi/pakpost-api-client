@@ -13,9 +13,13 @@ function pmResponse(example){
     _postman_previewlanguage:String(example.contentType||'').includes('json')?'json':'text'
   };
 }
+const safeReference=value=>/^(?:Bearer\s+)?\{\{\s*[A-Za-z_]\w*\s*\}\}$/i.test(String(value||''));
 export function safeExportDraft(draft,includeSecrets=false){
   const copy={...blankDraft(),...draft,rows:sanitizeRows(draft.rows),params:sanitizeRows(draft.params),formFields:sanitizeRows(draft.formFields),binaryFile:{name:draft.binaryFile?.name||'',base64:''},responseExamples:sanitizeResponseExamples(draft.responseExamples),result:null,scriptLog:[],scriptTests:[],scriptError:''};
-  if(!includeSecrets){copy.rows=copy.rows.map(r=>({...r,value:named(r.key)?'{{REDACTED}}':r.value}));copy.bearerToken=copy.bearerToken?'{{REDACTED}}':'';copy.basicPassword=copy.basicPassword?'{{REDACTED}}':'';copy.apiKeyValue=copy.apiKeyValue?'{{REDACTED}}':'';}
+  if(!includeSecrets){
+    copy.rows=copy.rows.map(r=>({...r,value:named(r.key)&&!safeReference(r.value)?'{{REDACTED}}':r.value}));
+    for(const key of ['bearerToken','basicPassword','apiKeyValue'])if(copy[key]&&!safeReference(copy[key]))copy[key]='{{REDACTED}}';
+  }
   return copy;
 }
 export function createPostmanCollection(drafts,{includeSecrets=false,name='Pakpost requests'}={}){
@@ -40,11 +44,12 @@ export function createLocalPostmanExport(collections,{includeSecrets=false}={}){
   for(const col of collections||[]){
     const parent={name:col.name,description:col.documentation||'',item:[],event:collectionPostmanEvents(col),variable:(col.variables||[]).map(v=>({key:v.key,value:v.isSecret&&!includeSecrets?'':v.value,type:v.isSecret?'secret':'string'}))};root.item.push(parent);
     // Create explicit empty folders as well as folders populated by requests.
-    for(const path of col.folderPaths||[]){
-      let target=parent;
+    for(const path of [...(col.folderPaths||[]),...Object.keys(col.folderDocs||{}).flatMap(key=>{try{const path=JSON.parse(key);return Array.isArray(path)?[path]:[];}catch{return [];}})]){
+      let target=parent;const segments=[];
       for(const segment of path){
+        segments.push(segment);
         let folder=target.item.find(x=>Array.isArray(x.item)&&x.name===segment);
-        if(!folder){folder={name:segment,item:[]};target.item.push(folder);}
+        if(!folder){folder={name:segment,item:[],description:col.folderDocs?.[JSON.stringify(segments)]||''};target.item.push(folder);}
         target=folder;
       }
     }

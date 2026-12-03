@@ -45,7 +45,7 @@ export function parseEnvironmentDocument(data){
   // Postman Environment v2.1 (disabled values are intentionally not imported).
   if(Array.isArray(doc.values)&&doc.values.every(variable=>variable&&typeof variable==='object')){
     return prepared([{name:doc.name||'Postman environment',variables:doc.values.filter(v=>v.enabled!==false).map(v=>({
-      key:v.key,value:v.value??'',isSecret:v.type==='secret'||v.isSecret===true
+      key:v.key,value:v.value??'',isSecret:v.type==='secret'||v.isSecret===true||v.secret===true
     }))}]);
   }
   // Pakpost's OpenAPI environment export uses a vendor extension, not standard OpenAPI.

@@ -18,11 +18,12 @@ const FOLDER_DRAG=CLOUD_FOLDER_DRAG;
 /** The Cloud tree owns keyboard selection. No new global key handler affects the request editor. */
 export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[],search='',canEdit=false,activeTabId,activeRequestId,
   requestDrag,renderRequest,renderDraft,onMoveRequest,onCreateDraft,onNotice,onRefreshRequests,onRenameRequest,
-  sortByName=false,paged=false,virtualize=true,baseDepth=0,collections=[],onMoveFolder,expandAllSignal}){
+  sortByName=false,paged=false,virtualize=true,baseDepth=0,collections=[],onMoveFolder,expandAllSignal,onExportFolder}){
   const [folders,setFolders]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [expanded,setExpanded]=useState({}),[editing,setEditing]=useState(null),[selection,setSelection]=useState([]);
   const [folderDefaultOpen,setFolderDefaultOpen]=useState(false);
-  useEffect(()=>{setExpanded({});setFolderDefaultOpen(false);},[workspaceId,collectionId]);
+  const [folderSort,setFolderSort]=useState({});
+  useEffect(()=>{setExpanded({});setFolderDefaultOpen(false);setFolderSort({});},[workspaceId,collectionId]);
   useEffect(()=>{
     if(expandAllSignal?.scope!=='workspace' || expandAllSignal.workspaceId!==workspaceId ||
        !expandAllSignal.collectionIds?.includes(collectionId))return;
@@ -158,8 +159,8 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   const openMenu=(event,folder)=>{
     event.preventDefault();event.stopPropagation();
     const rect=event.currentTarget.getBoundingClientRect();
-    setMenu({folder,x:Math.min(window.innerWidth-225,Math.max(8,event.clientX||rect.right)),
-      y:Math.min(window.innerHeight-210,Math.max(8,event.clientY||rect.bottom))});
+    setMenu({folder,x:Math.max(8,Math.min(window.innerWidth-252,event.clientX||rect.right)),
+      y:Math.max(8,Math.min(window.innerHeight-400,event.clientY||rect.bottom))});
   };
   const requestDelete=keys=>{if(!canEdit||!keys.length)return;setMenu(null);setConfirmDelete([...keys]);};
   const rename=key=>{
@@ -217,7 +218,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     paged,filter,reload,pageProps,expanded,folderDefaultOpen,folderKey,dropTarget,canEdit,setDragging,
     startFolderDrag,FOLDER_DRAG,workspaceId,collectionId,requestDrag,isFolderDrag,
     setDropTarget,folderMove,endFolderDrag,selectedKeys,openMenu,choose,setExpanded,
-    renderRequest,selection,setSelection,anchorRef,sortByName,renderDraft,
+    renderRequest,selection,setSelection,anchorRef,sortByName,folderSort,renderDraft,
   });
   return <div ref={rootRef} className="pp-cloud-folders" onKeyDown={onKeys}
     onDragOver={e=>{if(canEdit&&isFolderDrag(e.dataTransfer,FOLDER_DRAG))setDragging(true);}}>
@@ -249,11 +250,15 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     {paged&&filter&&<div className="pp-tree-hint">Server search by request name (encrypted URLs are not indexed)</div>}
     {open && node && renderNode(node)}
     {menu&&createPortal(<div className="pp-collection-popup" role="menu" style={{left:Math.max(8,menu.x),top:Math.max(8,menu.y)}}>
-      <MenuActionItem action="newFolder" onClick={()=>{setEditing({mode:'create',parentId:menu.folder.id,name:''});setMenu(null);}}>New subfolder</MenuActionItem>
-      <MenuActionItem action="newRequest" onClick={()=>{onCreateDraft(menu.folder.id);setMenu(null);}}>New request</MenuActionItem>
+      <MenuActionItem action="newFolder" disabled={!canEdit||busy} onClick={()=>{setEditing({mode:'create',parentId:menu.folder.id,name:''});setMenu(null);}}>New subfolder</MenuActionItem>
+      <MenuActionItem action="newRequest" disabled={!canEdit||busy} onClick={()=>{onCreateDraft(menu.folder.id);setMenu(null);}}>New request</MenuActionItem>
       {canEdit&&<MenuActionItem action="moveFolder" onClick={()=>{setError('');setMoveDialog({folderId:menu.folder.id,targetCollectionId:collectionId,targetParentId:null});setMenu(null);}}>Move to…</MenuActionItem>}
-      <MenuActionItem action="renameFolder" onClick={()=>{rename(folderKey(menu.folder.id));setMenu(null);}}>Rename (F2)</MenuActionItem>
-      <MenuActionItem action="deleteFolder" danger onClick={()=>requestDelete(selectedKeys.has(folderKey(menu.folder.id))?selection:[folderKey(menu.folder.id)])}>Delete folder and contents</MenuActionItem>
+      <MenuActionItem action="renameFolder" disabled={!canEdit||busy} onClick={()=>{rename(folderKey(menu.folder.id));setMenu(null);}}>Rename (F2)</MenuActionItem>
+      <MenuActionItem action="sortFolder" onClick={()=>{setFolderSort(old=>({...old,[menu.folder.id]:'name'}));setMenu(null);}}>Sort by name</MenuActionItem>
+      {!paged&&<MenuActionItem action="sortMethod" onClick={()=>{setFolderSort(old=>({...old,[menu.folder.id]:'method'}));setMenu(null);}}>Sort by method</MenuActionItem>}
+      <MenuActionItem action="sortFolder" onClick={()=>{setFolderSort(old=>({...old,[menu.folder.id]:'manual'}));setMenu(null);}}>Reset folder sort</MenuActionItem>
+      <MenuActionItem action="exportCollection" onClick={()=>{onExportFolder?.(menu.folder);setMenu(null);}}>Export folder</MenuActionItem>
+      <MenuActionItem action="deleteFolder" disabled={!canEdit||busy} danger onClick={()=>requestDelete(selectedKeys.has(folderKey(menu.folder.id))?selection:[folderKey(menu.folder.id)])}>Delete folder and contents</MenuActionItem>
     </div>,document.body)}
     {moveDialog&&<CloudFolderMoveDialog
       moveDialog={moveDialog} setMoveDialog={setMoveDialog} busy={busy} loading={loading}

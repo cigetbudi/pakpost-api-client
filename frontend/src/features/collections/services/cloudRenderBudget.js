@@ -16,7 +16,7 @@ export function filterCloudRequests(requests, search, sortByName = false) {
     ? requests.filter(request => `${request.name || ''} ${request.url || ''}`.toLowerCase().includes(term))
     : requests;
   return sortByName
-    ? [...matching].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+    ? [...matching].sort((a, b) => (sortByName==='method'?String(a.method||'').localeCompare(String(b.method||'')):0)||String(a.name || '').localeCompare(String(b.name || '')))
     : matching;
 }
 

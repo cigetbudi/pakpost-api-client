@@ -8,14 +8,23 @@ export function boundedScriptJson(value, limit, label) {
 }
 export function validateScriptInput(input) {
   if (typeof input.code !== 'string' || input.code.length > SANDBOX_LIMITS.code || bytes(input.code) > SANDBOX_LIMITS.code) throw new Error('Script exceeds sandbox source size limit.');
+  validateLegacyHelpers(input.legacyHelpers);
   boundedScriptJson(input, SANDBOX_LIMITS.input, 'Script input');
 }
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const reserved = new Set(['__proto__', 'prototype', 'constructor']);
+function validateLegacyHelpers(helpers){
+  if(helpers===undefined)return;
+  if(!isRecord(helpers)||Object.keys(helpers).length>32||Object.entries(helpers).some(([name,source])=>
+    reserved.has(name)||! /^[A-Za-z_$][A-Za-z0-9_$]{0,119}$/.test(name)||typeof source!=='string'||source.length>16000))
+    throw Error('Invalid legacy script helpers.');
+  boundedScriptJson(helpers,64000,'Legacy script helpers');
+}
 export function parseScriptOutput(json) {
   if (typeof json !== 'string' || json.length > SANDBOX_LIMITS.output || bytes(json) > SANDBOX_LIMITS.output) throw new Error('Script output exceeds sandbox size limit.');
   const data = JSON.parse(json);
   if (!isRecord(data)) throw new Error('Invalid script output.');
+  validateLegacyHelpers(data.legacyHelpers);
   for (const key of ['variables','environmentVariables','collectionVariables','localVariables','requestHeaderOverrides']) {
     if (!isRecord(data[key]) || Object.keys(data[key]).some(name => reserved.has(name))) throw new Error('Invalid or reserved script variable/header key.');
   }

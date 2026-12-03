@@ -65,7 +65,7 @@ export function sanitizeResponseExamples(list){
     contentType:String(example?.contentType||example?.headers?.['content-type']||example?.headers?.['Content-Type']||'text/plain').slice(0,200),
     elapsedMs:Math.max(0,Number(example?.elapsedMs||0)||0),
     isBinary:!!example?.isBinary,
-    truncated:!!example?.truncated,
+    truncated:!!example?.truncated||String(example?.body||'').length>MAX_BODY,
     createdAt:String(example?.createdAt||new Date().toISOString()),
   }));
 }

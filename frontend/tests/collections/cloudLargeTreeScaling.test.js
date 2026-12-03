@@ -44,6 +44,6 @@ test('Cloud and Local Explorer avoid repeated tree work when toggling UI', () =>
   const explorer = read('../../src/features/collections/components/WorkbenchExplorer.jsx');
   assert.match(cloud,/selectedKeys\.has\(key\)/);
   assert.match(cloudRows,/selectedKeys\.has\(key\)/);
-  assert.match(local,/cachedTree\(col\.requests\)/);
+  assert.match(local,/cachedTree\(col\.requests,\s*col\.folderDocs\)/);
   assert.match(explorer,/new WeakMap\(\)/);
 });
