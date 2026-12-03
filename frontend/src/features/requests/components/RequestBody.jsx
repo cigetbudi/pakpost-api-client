@@ -1,4 +1,4 @@
-import React,{useMemo} from 'react';
+import React,{useEffect,useState} from 'react';
 import { AlertTriangle, FileUp, Plus, WandSparkles, X } from 'lucide-react';
 import { IconButton } from '../../../components/ui/WorkbenchPrimitives.jsx';
 import { RetroSelect } from '../../../components/ui/RetroSelect';
@@ -10,7 +10,18 @@ import { encodeFile } from '../../../utils/workbenchHelpers.js';
 export function RequestBody({ format, selectFormat, beautifyBody, body, setBody,
   theme, variableUi, formFields, setFormFields, binaryFile, setBinaryFile,
   setNotice, TextEditor }) {
-  const bodyIssue=useMemo(()=>bodyFormat(format).mode==='raw'?syntaxProblem(body,languageFromMime(format)):null,[body,format]);
+  const [validation,setValidation]=useState(null);
+  useEffect(()=>{
+    if(bodyFormat(format).mode!=='raw')return;
+    // Do not parse a potentially large JSON/XML payload inside a keystroke render.
+    const timer=setTimeout(()=>{
+      const issue=syntaxProblem(body,languageFromMime(format));
+      setValidation(issue?{body,format,issue}:null);
+    },250);
+    return()=>clearTimeout(timer);
+  },[body,format]);
+  // A stale diagnostic must never appear against the current edited document.
+  const bodyIssue=validation?.body===body&&validation?.format===format?validation.issue:null;
   return (
 <div className="pp-body-composer">
                   <div className="pp-body-toolbar"><div className="pp-body-format-label"><span>Body type</span><RetroSelect ariaLabel="Body type" className="pp-body-format-select" value={format} onChange={selectFormat} options={BODY_FORMATS.map(f=>({value:f.mime,label:f.label,group:f.group}))}/></div>

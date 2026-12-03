@@ -11,7 +11,8 @@ export function mixedTabOrder(requests,collections,previous=[]) {
   const requestIds=requests.map(t=>t.id),collectionIds=collections.map(t=>t.id);
   const known=new Set([...requestIds,...collectionIds]);
   const retained=[...new Set(previous.filter(id=>known.has(id)))];
-  for(const id of known)if(!retained.includes(id))retained.push(id);
+  const retainedSet=new Set(retained);
+  for(const id of known)if(!retainedSet.has(id)){retained.push(id);retainedSet.add(id);}
   const requestSet=new Set(requestIds);let next=0;
   return retained.map(id=>requestSet.has(id)?requestIds[next++]:id);
 }

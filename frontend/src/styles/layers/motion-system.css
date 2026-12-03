@@ -146,3 +146,59 @@
     transform: none !important;
   }
 }
+
+/* Immediate interaction surfaces */
+/* Frequent pointer targets must appear at their final position and opacity.
+ * Keep deliberate dialog/overlay animation and collection expand/collapse motion.
+ * Do not change menu coordinates, scroll limits, or tab/editor lifecycle. */
+:is(.pp-collection-popup, .pp-env-editor-menu, .pp-tab-context,
+    .pp-account-menu, .pp-select-popover, .pp-url-suggestions,
+    .pp-fade-content, .pp-side-tool, .pp-appearance,
+    .pp-panel-body > .pp-body-composer, .pp-response-empty) {
+  animation: none !important;
+}
+:is(.pp-collection-popup, .pp-env-editor-menu, .pp-tab-context,
+    .pp-account-menu, .pp-select-popover, .pp-url-suggestions) :is(button, [role='menuitem'], [role='option']),
+.pp-app :is(.pp-open-tab, .pp-context-rail > button, .pp-module-rail > button,
+    .pp-panel-tabs > button, .pp-tree-row, .pp-tree-request, .pp-local-folder,
+    .pp-local-request, .pp-explorer-tree-row, .pp-explorer-tree-request) {
+  transition: none !important;
+}
+
+/* Snappy settings controls */
+/* No screen-wide entrance or hover translation: the hit target stays still. */
+.pp-settings-screen .pp-settings-heading { animation: none; }
+.pp-settings-screen :is(.pp-theme-option,.pp-settings-layouts button,
+    .pp-desktop-control,.pp-settings-heading > button):hover:not(:disabled),
+.pp-settings-screen :is(.pp-theme-option,.pp-settings-layouts button,
+    .pp-desktop-control,.pp-settings-heading > button):active:not(:disabled) {
+  transform: none;
+}
+.pp-settings-screen :is(.pp-settings-categories button,.pp-settings-layouts button,
+    .pp-theme-option,.pp-extension-options button,.pp-ux-density-options button,
+    .pp-ux-secondary,.pp-desktop-control,.pp-settings-export-link,
+    .pp-settings-heading > button,.pp-desktop-profile) {
+  transition: background-color 65ms ease-out, border-color 65ms ease-out,
+    color 65ms ease-out;
+}
+/* Selection and focus must appear immediately, not after hover easing. */
+.pp-settings-screen :is(.pp-settings-categories button.selected,
+    .pp-settings-layouts button.chosen,.pp-theme-option.active,
+    .pp-extension-options button.active,.pp-ux-density-options button[aria-pressed=true],
+    .pp-desktop-profile.is-selected,button:focus-visible) {
+  transition-duration: 0s;
+}
+.pp-settings-screen .pp-desktop-field {
+  transition: border-color 65ms ease-out;
+}
+.pp-settings-screen .pp-desktop-field:focus-within {
+  transition-duration: 0s;
+}
+/* A near-opaque heading cue only, never a fade of the entire settings panel.
+ * Category changes remount this heading; typing does not restart it. */
+@keyframes pp-settings-title-in { from { opacity: .94; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-pp-motion=off]) .pp-settings-details > h2 {
+    animation: pp-settings-title-in 80ms ease-out;
+  }
+}

@@ -63,7 +63,7 @@ import { executeWorkbenchRequest } from '../../features/requests/services/execut
 import { buildRequestCommand, buildRedactedCodeRequest, buildRequestPreview } from '../../features/requests/services/requestCommand.js';
 import { useWorkspaceRealtimeLifecycle } from '../../features/realtime/hooks/useWorkspaceRealtimeLifecycle.js';
 import { pollDesktopWorkspace } from '../../features/realtime/services/desktopWorkspacePolling.js';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {createPortal} from 'react-dom';
 import {api} from '../../services/httpClient.js';
 import { prettyJson, initialLocalEnvs } from '../../utils/workbenchHelpers.js';
@@ -768,7 +768,11 @@ export function useWorkbenchController() {
   const {visibleCollections,visibleLocalCollections}=useVisibleWorkbenchCollections({
     collections,workspaceRequestLists,explorerSearch,collectionSort,selectedWs,localCollections,
   });
-  const {responseType,responseText}=requestResponseView(result,resTab,responsePretty,prettyResponse);
+  // Typing in a request must not parse/pretty-print an unchanged response again.
+  const {responseType,responseText}=useMemo(
+    ()=>requestResponseView(result,resTab,responsePretty,prettyResponse),
+    [result,resTab,responsePretty,prettyResponse]
+  );
   function undoDeletedLocalRequest(){
     const entry=undoLocalDelete;setUndoLocalDelete(null);
     if(!entry||entry.expires<Date.now())return;

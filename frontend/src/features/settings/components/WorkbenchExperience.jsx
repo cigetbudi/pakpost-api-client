@@ -2,7 +2,12 @@ import React from 'react';
 import {useWorkbenchPreferences,updateWorkbenchPreferences} from '../services/useWorkbenchPreferences.js';
 import {DEFAULT_WORKBENCH_PREFERENCES} from '../services/workbenchPreferences.js';
 export function WorkbenchExperience(){
-  const prefs=useWorkbenchPreferences();
+  const density=useWorkbenchPreferences(prefs=>prefs.density);
+  const editorFontSize=useWorkbenchPreferences(prefs=>prefs.editorFontSize);
+  const wordWrap=useWorkbenchPreferences(prefs=>prefs.wordWrap);
+  const motion=useWorkbenchPreferences(prefs=>prefs.motion);
+  const autoExpandResponse=useWorkbenchPreferences(prefs=>prefs.autoExpandResponse);
+  const prefs={density,editorFontSize,wordWrap,motion,autoExpandResponse};
   return <section className="pp-ux-preferences" aria-label="Workbench preferences">
     <h3>Workbench experience</h3><p>These preferences stay on this device.</p>
     <fieldset><legend>Interface density</legend><div className="pp-ux-density-options">{['adaptive','compact','comfortable'].map(density=><button type="button" key={density} aria-pressed={prefs.density===density} onClick={()=>updateWorkbenchPreferences({density})}>{density[0].toUpperCase()+density.slice(1)}</button>)}</div></fieldset>

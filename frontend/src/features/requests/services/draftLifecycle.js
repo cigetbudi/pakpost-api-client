@@ -36,7 +36,9 @@ export function hasUnsavedChanges(tab,draft){
   if(!tab)return false;
   if(tab.source?.pending||tab.pendingCopy)return true;
   if(tab.name !== (tab.savedName ?? tab.name))return true;
-  return tab.savedFingerprint != null && tab.savedFingerprint!==requestFingerprint(draft,tab.name);
+  // The tab strip can supply a lazy snapshot. Only evaluate it when a saved
+  // fingerprint must actually be compared; close/save still use their live draft.
+  return tab.savedFingerprint != null && tab.savedFingerprint!==requestFingerprint(typeof draft==='function'?draft():draft,tab.name);
 }
 export function needsCloseConfirmation(tab,draft){return hasUnsavedChanges(tab,draft);}
 export function hasUnsavedMarker(tab,draft){return !!tab && (!!tab.source?.pending||!tab.source||hasUnsavedChanges(tab,draft));}

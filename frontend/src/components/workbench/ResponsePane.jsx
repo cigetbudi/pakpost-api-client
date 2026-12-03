@@ -1,5 +1,5 @@
 import {ResponseAnalysis} from './ResponseAnalysis.jsx';
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {Spinner} from '../ui/AsyncFeedback.jsx';
 import React from 'react';
 import {
@@ -52,7 +52,9 @@ export function ResponsePane({
   },[loading]);
   const hasResponse = !!result && !result.error;
   const headerCount = hasResponse ? Object.keys(result.headers || {}).length : 0;
-  const bodySize = hasResponse ? new Blob([result.body || '']).size : 0;
+  // UTF-8 byte counting allocates a Blob; avoid repeating it on request edits.
+  const responseBody = hasResponse ? result.body || '' : '';
+  const bodySize = useMemo(()=>responseBody ? new Blob([responseBody]).size : 0,[responseBody]);
 
   return (
     <section className="pp-response-pane">

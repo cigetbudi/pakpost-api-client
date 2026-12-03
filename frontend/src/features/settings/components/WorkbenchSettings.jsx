@@ -28,8 +28,8 @@ export function WorkbenchSettings({theme,onThemeChange,split,onSplitChange,inter
   return <div className="pp-settings-screen pp-settings-export">
     <header className="pp-settings-heading"><div><span>PAKPOST / PREFERENCES</span><h1>Settings</h1><p>Configure your API workbench. Preferences are stored in this browser.</p></div><button onClick={onBack}><ArrowRight size={15}/> Return to REST</button></header>
     <div className="pp-settings-inner"><nav aria-label="Settings categories" className="pp-settings-categories">
-      {categories.map(([id,name,Icon])=><button key={id} className={category===id?'selected':''} onClick={()=>chooseCategory(id)}><Icon size={17}/><span>{name}</span></button>)}
-    </nav><section className="pp-settings-details">
+      {categories.map(([id,name,Icon])=><button key={id} className={category===id?'selected':''} aria-current={category===id?'page':undefined} onClick={()=>chooseCategory(id)}><Icon size={17}/><span>{name}</span></button>)}
+    </nav><section key={category} className="pp-settings-details" aria-label="Settings details">
       {category==='connections'&&isTauriDesktop()&&<DesktopConnections/>}
       {category==='appearance'&&<><h2>Appearance</h2><p>Choose a theme for the entire workbench, including code editors.</p><AppearanceSidebar value={theme} onChange={onThemeChange}/><InterfaceScale/><WorkbenchExperience/></>}
       {category==='layout'&&<><h2>Request layout</h2><p>Choose how request and response share the available space.</p><div className="pp-settings-layouts"><button className={split==='horizontal'?'chosen':''} onClick={()=>onSplitChange('horizontal')}><LayoutPanelTop size={22}/>Stacked <small>Request above response</small></button><button className={split==='vertical'?'chosen':''} onClick={()=>onSplitChange('vertical')}><Code2 size={22}/>Side by side<small>Request left of response</small></button></div></>}
