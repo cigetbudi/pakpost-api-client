@@ -188,7 +188,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
         <div className="pp-action-dialog-buttons"><button type="button" onClick={()=>setNewFolder(null)}>Cancel</button><button type="submit" className="pp-modal-submit" disabled={!newFolder.name.trim()}>Create folder</button></div>
       </form>
     </Dialog>,document.body)}
-    {menu&&createPortal(<div role="menu" className="pp-collection-popup" style={{left:Math.max(8,menu.x),top:Math.max(8,menu.y)}}>
+    {menu&&createPortal(<div role="menu" className="pp-collection-popup" style={{'--pp-menu-x':`${menu.x}px`,'--pp-menu-y':`${menu.y}px`}}>
       {menus[menu.type].map(([action,label])=><MenuActionItem key={action} action={action} danger={action.startsWith('delete')} onClick={()=>{if(action==='newFolder'){setNewFolder({...menu,name:''});}else if(action==='organizeCollection'){onOrganizeCollection?.(menu.collectionId);}else if(action==='moveFolder'||action==='organizeFolders'){setMoveDialog({collectionId:menu.collectionId,targetCollectionId:menu.collectionId,folderPath:action==='moveFolder'?menu.folderPath:[],targetFolderPath:[]});}else onAction({...menu,action});setMenu(null);}}>{label}</MenuActionItem>)}
     </div>,document.body)}
   </div>;

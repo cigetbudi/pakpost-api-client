@@ -57,3 +57,32 @@
 @media(prefers-reduced-motion:reduce){
   .pp-collection-popup .pp-action-menu-item,.pp-env-editor-menu .pp-action-menu-item{transition:none}
 }
+
+/* Viewport-bounded context menus. The anchor is already expressed in CSS pixels
+   (including native WebView zoom). Cap the actual remaining space, not the
+   full viewport height; retain an accessible scroll area after a resize. */
+.pp-collection-popup,.pp-env-editor-menu,.pp-tab-context {
+  --pp-menu-width:236px;
+  --pp-menu-edge:8px;
+  --pp-menu-top:clamp(var(--pp-menu-edge),var(--pp-menu-y,8px),max(var(--pp-menu-edge),calc(100dvh - 160px)));
+  position:fixed;
+  box-sizing:border-box;
+  width:min(var(--pp-menu-width),calc(100dvw - var(--pp-menu-edge) - var(--pp-menu-edge)));
+  min-width:0;
+  max-width:calc(100dvw - var(--pp-menu-edge) - var(--pp-menu-edge));
+  left:clamp(var(--pp-menu-edge),var(--pp-menu-x,8px),max(var(--pp-menu-edge),calc(100dvw - var(--pp-menu-width) - var(--pp-menu-edge))));
+  top:var(--pp-menu-top);
+  right:auto;
+  bottom:auto;
+  max-height:max(0px,calc(100dvh - var(--pp-menu-top) - var(--pp-menu-edge)));
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--border) transparent;
+}
+.pp-tab-context {--pp-menu-width:214px;}
+.pp-collection-popup > *, .pp-env-editor-menu > *, .pp-tab-context > * {
+  flex:0 0 auto;
+}

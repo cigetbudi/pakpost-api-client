@@ -58,7 +58,7 @@ export function ImportExportSidebar({requests,environments,localCollections=[],o
     <div className="pp-side-section-title">IMPORT</div>
     <p className="pp-side-hint">Import Postman v2.1, OpenAPI 3.0/3.1 JSON, Insomnia v4 JSON, environments or cURL. Pakpost session backups restore tabs.</p>
     <ImportDestinationPicker authenticated={authenticated} workspaceName={workspaceName} value={importDestination} onChange={setDestination} onLogin={onLogin}/>
-    <div className="pp-import-text pp-highlighted-import" aria-label="Paste cURL or JSON export"><TextEditor value={text} onChange={setText} theme={theme} lint={false} lang={text.length > 80000 ? 'text' : /^[\s]*[\[{]/.test(text) ? 'json' : 'shell'} minHeight="155px" placeholder={IMPORT_PLACEHOLDER}/></div>
+    <div className="pp-import-text pp-highlighted-import" aria-label="Paste cURL or JSON export"><TextEditor value={text} onChange={setText} theme={theme} lint={false} lang={text.length > 80000 ? 'text' : /^[\s]*[\[{]/.test(text) ? 'json' : 'shell'} minHeight="0px" placeholder={IMPORT_PLACEHOLDER}/></div>
     <div className="pp-side-actions"><button onClick={()=>doImport(text)} disabled={!text.trim()||busy}><ClipboardPaste size={14}/> Import pasted</button><button onClick={()=>fileInput.current?.click()} disabled={busy}><Upload size={14}/> Choose file</button><input ref={fileInput} type="file" hidden accept=".json,.txt,.sh,.curl,application/json,text/plain" onChange={pickFile}/></div>
     <div className="pp-side-divider"/>
     <div className="pp-side-section-title">EXPORT</div>

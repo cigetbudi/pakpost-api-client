@@ -249,7 +249,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     {loading&&<div className="pp-tree-hint">Loading Cloud folders…</div>}
     {paged&&filter&&<div className="pp-tree-hint">Server search by request name (encrypted URLs are not indexed)</div>}
     {open && node && renderNode(node)}
-    {menu&&createPortal(<div className="pp-collection-popup" role="menu" style={{left:Math.max(8,menu.x),top:Math.max(8,menu.y)}}>
+    {menu&&createPortal(<div className="pp-collection-popup" role="menu" style={{'--pp-menu-x':`${menu.x}px`,'--pp-menu-y':`${menu.y}px`}}>
       <MenuActionItem action="newFolder" disabled={!canEdit||busy} onClick={()=>{setEditing({mode:'create',parentId:menu.folder.id,name:''});setMenu(null);}}>New subfolder</MenuActionItem>
       <MenuActionItem action="newRequest" disabled={!canEdit||busy} onClick={()=>{onCreateDraft(menu.folder.id);setMenu(null);}}>New request</MenuActionItem>
       {canEdit&&<MenuActionItem action="moveFolder" onClick={()=>{setError('');setMoveDialog({folderId:menu.folder.id,targetCollectionId:collectionId,targetParentId:null});setMenu(null);}}>Move to…</MenuActionItem>}

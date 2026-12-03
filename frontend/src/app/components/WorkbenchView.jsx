@@ -146,7 +146,7 @@ export function WorkbenchView({ model }) {
       <main className="pp-content">
         {page==='settings'&&<WorkbenchSettings category={settingsCategory} onCategoryChange={setSettingsCategory} theme={theme} onThemeChange={setTheme} token={token} me={me} split={split} onSplitChange={setSplit} interceptorMode={interceptorMode} onInterceptorChange={setInterceptorMode} extensionStatus={extensionStatus} onCheckExtension={refreshExtensionStatus} onBack={()=>setPage('tester')} onOpenEnvironments={()=>{setPage('tester');openContext('environments')}} onOpenImportExport={()=>{setPage('tester');openContext('exchange')}}/>}
         <RequestTabs collectionWorkbench={collectionWorkbench} onActivateCollection={id=>{collectionWorkbench.activate(id);setPage('tester');}} store={requestWorkbenchStore} page={page} remoteAlerts={remoteAlerts} snapshot={snapshot} draftsRef={draftsRef} tabDragRef={tabDragRef} selectTab={selectTab} closeTab={closeTab} showTabContext={showTabContext} setTabMenu={setTabMenu} addTab={addTab} navigate={navigate} token={token} collectionsScope={collectionsScope} realtimeStatus={realtimeStatus} openRequestHistory={openRequestHistory}/>
-        {workspaceMenu&&<div className="pp-collection-popup" role="menu" style={{left:workspaceMenu.x,top:workspaceMenu.y}}>
+        {workspaceMenu&&<div className="pp-collection-popup" role="menu" style={{'--pp-menu-x':`${workspaceMenu.x}px`,'--pp-menu-y':`${workspaceMenu.y}px`}}>
           {(workspaceMenu.type==='collection'?[
             ['newRequest','New request'],['newFolder','New folder'],['organizeFolders','Move folder…'],['organizeCollection','Move collection…'],['runCollection','Run collection'],['variables','Variables'],['documentation','Documentation'],['renameCollection','Rename'],['duplicateCollection','Duplicate collection'],['sortCollection','Sort by name'],['exportCollection','Export collection'],['deleteCollection','Delete collection']
           ]:workspaceMenu.type==='example'?[
@@ -162,7 +162,7 @@ export function WorkbenchView({ model }) {
               setWorkspaceMenu(null);
             }else handleWorkspaceMenu(id,workspaceMenu);}}>{label}</MenuActionItem>)}
         </div>}
-        {tabMenu&&<div className="pp-tab-context" role="menu" style={{left:tabMenu.x,top:tabMenu.y}} onContextMenu={e=>e.preventDefault()}>
+        {tabMenu&&<div className="pp-tab-context" role="menu" style={{'--pp-menu-x':`${tabMenu.x}px`,'--pp-menu-y':`${tabMenu.y}px`}} onContextMenu={e=>e.preventDefault()}>
           <button role="menuitem" onClick={()=>performTabAction('pin',tabMenu.id)}>{openTabs.find(t=>t.id===tabMenu.id)?.pinned?'Unpin tab':'Pin tab'}</button>
           <button role="menuitem" onClick={()=>performTabAction('duplicate',tabMenu.id)}><Copy size={14}/> Duplicate tab</button>
           <button role="menuitem" onClick={()=>{selectTab(tabMenu.id);setTabMenu(null);setTimeout(()=>openSaveAs(),0);}}><Save size={14}/> Save as new request</button>

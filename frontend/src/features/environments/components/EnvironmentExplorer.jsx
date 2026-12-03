@@ -92,7 +92,7 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
         </button>
         <div className="pp-env-editor-actions" ref={menu?.id===env.id?menuRef:undefined}>
           <button aria-label={`Actions for ${env.name}`} title="Environment actions" className="pp-env-more" aria-expanded={menu?.id===env.id} onClick={e=>{if(menu?.id===env.id){setMenu(null);return;}const box=e.currentTarget.getBoundingClientRect();setMenu({id:env.id,x:Math.max(10,Math.min(window.innerWidth-245,box.right-230)),y:Math.max(10,Math.min(window.innerHeight-255,box.bottom+3))});}}><MoreHorizontal size={16}/></button>
-          {menu?.id===env.id&&createPortal(<div ref={popupRef} className="pp-env-editor-menu" role="menu" style={{left:menu.x,top:menu.y}}>
+          {menu?.id===env.id&&createPortal(<div ref={popupRef} className="pp-env-editor-menu" role="menu" style={{'--pp-menu-x':`${menu.x}px`,'--pp-menu-y':`${menu.y}px`}}>
             <MenuActionItem action="compare" disabled={items.length<2} onClick={()=>openCompare(env.id)}>Compare with...</MenuActionItem>
             <MenuActionItem action="editVariables" disabled={readOnly} onClick={()=>openEditor(env)}>Edit variables</MenuActionItem>
             <MenuActionItem action="rename" disabled={readOnly} onClick={()=>openEditor(env,'rename')}>Rename</MenuActionItem>
