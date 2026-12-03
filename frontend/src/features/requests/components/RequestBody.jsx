@@ -19,7 +19,7 @@ export function RequestBody({ format, selectFormat, beautifyBody, body, setBody,
                   </div>
                   {bodyFormat(format).mode==='none'&&<div className="pp-body-empty">This request has no body. Choose a format to start editing.</div>}
                   {bodyFormat(format).mode==='raw'&&<div className="pp-body-code">
-                    <TextEditor value={body} onChange={setBody} variableUi={variableUi} lang={languageFromMime(format)==='json'?'jsonc':languageFromMime(format)} theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="100%" placeholder="Write request body here…" allowComments fill/>
+                    <TextEditor value={body} onChange={setBody} variableUi={variableUi} lang={languageFromMime(format)==='json'?'jsonc':languageFromMime(format)} theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="100%" placeholder="Write request body here…" allowComments fill syncExternalValueImmediately/>
                     {bodyIssue&&<div className="pp-inline-validation"><AlertTriangle size={14}/><span>{bodyIssue.message}</span></div>}
                   </div>}
                   {(bodyFormat(format).mode==='urlencoded'||bodyFormat(format).mode==='multipart')&&<>

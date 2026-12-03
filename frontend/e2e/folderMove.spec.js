@@ -11,6 +11,9 @@ async function seedLocalFolders(page){
     sessionStorage.setItem('pakpost_v5_collections_live',JSON.stringify({version:1,collections:[collection]}));
   });
   await page.reload();
+  await page.getByRole('button',{
+    name:'Expand all collections and folders'
+  }).click();
   await expect(page.getByRole('button',{name:'Actions for folder A'})).toBeVisible();
 }
 const currentPath=page=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('pakpost_v5_collections_live'))
@@ -61,6 +64,7 @@ test('Settings shows Preferences without Workspace Management mounted below',asy
 // Inserting the transient root target must not displace the folder under the
 // pointer, otherwise HTML5 drop can land in empty space instead of B.
 test('showing Local root drop target does not shift folder rows',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
   await seedLocalFolders(page);
   const a=page.getByRole('button',{name:'A',exact:true});
   const b=page.getByRole('button',{name:'B',exact:true});

@@ -1,7 +1,7 @@
 import {useWorkbenchPreferences} from '../../settings/services/useWorkbenchPreferences.js';
 import {Search, WrapText} from 'lucide-react';
-import React, {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import CodeMirror from '@uiw/react-codemirror';
+import React, {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import CodeMirror, {ExternalChange} from '@uiw/react-codemirror';
 import {json} from '@codemirror/lang-json';
 import {xml} from '@codemirror/lang-xml';
 import {html} from '@codemirror/lang-html';
@@ -46,7 +46,7 @@ const jsoncCommentHighlight=ViewPlugin.fromClass(class {
   }
 },{decorations:plugin=>plugin.decorations});
 
-export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false}) {
+export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,syncExternalValueImmediately=false}) {
   const preferences=useWorkbenchPreferences();
   const [localWrap,setLocalWrap]=useState(null);
   const wrap=localWrap??preferences.wordWrap;
@@ -55,6 +55,18 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const [findStatus,setFindStatus]=useState('');
   const editorView=useRef(null);
   const captureEditor=useCallback(view=>{editorView.current=view;},[]);
+  // Apply explicit external document changes before UIW's typing latch.
+  useLayoutEffect(()=>{
+    const view=editorView.current;
+    if(!syncExternalValueImmediately||!view)return;
+    const current=view.state.doc.toString();
+    if(current===value)return;
+    view.dispatch({
+      changes:{from:0,to:view.state.doc.length,insert:value},
+      annotations:ExternalChange.of(true),
+    });
+  },[value,syncExternalValueImmediately]);
+
   const basicSetup=useMemo(()=>({foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly}),[lineNumbers,readOnly]);
   function findNext(backward=false){
     const view=editorView.current;
