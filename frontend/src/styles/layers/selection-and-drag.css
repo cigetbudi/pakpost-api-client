@@ -43,3 +43,37 @@ html.pp-pointer-dragging [role="tooltip"] { display: none !important; }
   outline: 1px solid var(--pp-accent, #3b82f6);
   outline-offset: -1px;
 }
+
+/* Drop feedback must remain visible over selected/active rows in every theme. */
+.pp-explorer .pp-tree-item-container.pp-folder-drop-target,
+.pp-explorer .pp-tree-item-container.pp-collection-drop-target,
+.pp-explorer .pp-collection-root-zone.pp-folder-drop-target,
+.pp-explorer .pp-cloud-root-drop.pp-folder-drop-target {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 22%, var(--surface));
+  outline: 2px solid var(--accent, #3b82f6);
+  outline-offset: -2px;
+}
+.pp-explorer .pp-tree-item-container.pp-folder-drop-target > .pp-tree-row,
+.pp-explorer .pp-tree-item-container.pp-collection-drop-target > .pp-tree-row {
+  background: transparent;
+  box-shadow: none;
+}
+.pp-explorer .pp-tree-item-container.pp-collection-drop-before,
+.pp-explorer .pp-tree-item-container.pp-collection-drop-after {position:relative;}
+.pp-explorer .pp-tree-item-container.pp-collection-drop-before::before,
+.pp-explorer .pp-tree-item-container.pp-collection-drop-after::after {
+  content: '';position:absolute;left:4px;right:4px;height:2px;
+  background:var(--accent, #3b82f6);z-index:4;pointer-events:none;border-radius:2px;
+}
+.pp-explorer .pp-tree-item-container.pp-collection-drop-before::before {top:0;}
+.pp-explorer .pp-tree-item-container.pp-collection-drop-after::after {bottom:0;}
+
+/* Bounded group ghost: show multiple selected rows even when virtualized. */
+.pp-pointer-drag-preview.pp-pointer-drag-group {
+  flex-direction: column; align-items: stretch; height: auto; gap: 4px;
+  min-width: 150px; max-width: min(290px, calc(100vw - 24px)); padding: 7px 10px;
+}
+.pp-drag-group-row {display:flex; align-items:center; gap:8px; min-width:0; min-height:22px;}
+.pp-drag-group-row .pp-drag-label {overflow:hidden; text-overflow:ellipsis; min-width:0;}
+.pp-drag-group-heading {font-size:11px; color:var(--accent); border-bottom:1px solid var(--border); padding-bottom:4px;}
+.pp-drag-group-more {font-size:11px; opacity:.8; padding-top:2px;}

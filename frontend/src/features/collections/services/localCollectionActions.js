@@ -25,7 +25,7 @@ function cloneCollection(c){
 const compare=(a,b,sort)=>sort==='method'?(a.method||'').localeCompare(b.method||'')||nameOf(a).localeCompare(nameOf(b)):nameOf(a).localeCompare(nameOf(b));
 
 export function applyLocalAction(collections,action,idFactory=uid){
-  let next=collections.map(cloneCollection);
+  let next=collections.map(c=>c.id===action.collectionId||c.id===action.targetCollectionId?cloneCollection(c):c);
   const col=next.find(c=>c.id===action.collectionId);
   if(!col)throw Error('Collection not found');
   const request=col.requests.find(r=>r.id===action.requestId);
@@ -194,7 +194,7 @@ export function exportLocalCollection(collection){
 export function getNewRequestDraft(name,path,idFactory=uid){return newRequest(name,path,idFactory)}
 
 export function updateLocalRequest(collections,collectionId,requestId,draft){
-  const next=collections.map(cloneCollection);
+  const next=collections.map(c=>c.id===collectionId?cloneCollection(c):c);
   const col=next.find(c=>c.id===collectionId);
   const index=col?.requests.findIndex(r=>r.id===requestId)??-1;
   if(index<0)throw Error('Saved request not found');
@@ -207,7 +207,7 @@ export function updateLocalRequest(collections,collectionId,requestId,draft){
   return validateLibrary(next);
 }
 export function createLocalSavedRequest(collections,collectionId,draft,idFactory=uid){
-  const next=collections.map(cloneCollection);
+  const next=collections.map(c=>c.id===collectionId?cloneCollection(c):c);
   const col=next.find(c=>c.id===collectionId);
   if(!col)throw Error('Collection not found');
   const r={...newRequest(draft.name||'New Request',[],idFactory),...draft,

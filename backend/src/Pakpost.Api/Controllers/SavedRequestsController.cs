@@ -46,6 +46,16 @@ public sealed class SavedRequestsController(ISender sender,IWorkspaceChangePubli
         await realtime.PublishAsync(workspaceId,"request.reordered",collectionId,null,null,Instance,ct);
         return NoContent();
     }
+    public sealed record ReorderItemsBody(Guid[] RequestIds, Guid TargetRequestId, string Placement);
+    [HttpPatch("reorder-items")]
+    public async Task<IActionResult> ReorderItems(Guid workspaceId, Guid collectionId,
+        [FromBody] ReorderItemsBody body, CancellationToken ct)
+    {
+        await sender.Send(new ReorderSavedRequestCommand(User.GetUserId(), workspaceId, collectionId,
+            Guid.Empty, body.TargetRequestId, body.Placement, body.RequestIds ?? []), ct);
+        await realtime.PublishAsync(workspaceId,"request.reordered",collectionId,null,null,Instance,ct);
+        return NoContent();
+    }
     public sealed record MoveRequestBody(Guid TargetCollectionId,Guid? TargetFolderId=null);
     [HttpPatch("{requestId:guid}/move")]
     public async Task<IActionResult> Move(Guid workspaceId,Guid collectionId,Guid requestId,[FromBody] MoveRequestBody body,CancellationToken ct)

@@ -72,3 +72,37 @@ test('drag transfer has a fallback and relative drop positions',()=>{
     currentTarget:{getBoundingClientRect:()=>({top:0,height:100})},clientY:y*100})));
   endCollectionDrag();
 });
+
+
+test('nested siblings reorder in the main row without accidentally nesting',()=>{
+  const items=[{id:'parent',name:'Parent',requests:[]},...make().map(c=>({...c,parentCollectionId:'parent'}))];
+  const event=(x,y)=>({clientX:x,clientY:y,currentTarget:{getBoundingClientRect:()=>({left:0,top:0,width:300,height:28})}});
+  const context={collections:items,targetId:'a',sourceId:'c'};
+  assert.equal(collectionDropPosition(event(120,11),context),'before');
+  assert.equal(collectionDropPosition(event(120,17),context),'after');
+  assert.equal(collectionDropPosition(event(270,14),context),'inside');
+  assert.equal(collectionDropPosition(event(270,2),context),'before');
+  assert.equal(collectionDropPosition(event(270,26),context),'after');
+  const reordered=arrangeCollections(items,'c','a',collectionDropPosition(event(120,11),context));
+  assert.deepEqual(visibleCollectionNodes(reordered).filter(node=>node.depth===1).map(node=>node.collection.id),['c','a','b']);
+  assert.equal(find(reordered,'c').parentCollectionId,'parent');
+  const restored=arrangeCollections(reordered,'c','b',collectionDropPosition(event(120,17),{...context,targetId:'b'}));
+  assert.deepEqual(visibleCollectionNodes(restored).filter(node=>node.depth===1).map(node=>node.collection.id),['a','b','c']);
+  assert.deepEqual(find(restored,'a').requests,find(items,'a').requests);
+  assert.equal(collectionDropPosition(event(120,14),{...context,targetId:'parent'}),'inside');
+  const root=make();
+  assert.equal(collectionDropPosition(event(120,14),{collections:root,sourceId:'c',targetId:'a'}),'inside');
+});
+
+test('collection hover uses the same active source as the final drop',()=>{
+  const items=[{id:'parent',name:'Parent'},...make().map(c=>({...c,parentCollectionId:'parent'}))];
+  const data=new Map();
+  const transfer={types:[],setData(type,value){data.set(type,value);this.types.push(type);},getData(type){return data.get(type)||'';}};
+  const event={clientX:100,clientY:11,currentTarget:{getBoundingClientRect:()=>({left:0,top:0,width:300,height:28})}};
+  startCollectionDrag(transfer,{scope:'local',collectionId:'c'});
+  try{
+    const hover=collectionDropPosition(event,{collections:items,targetId:'a'});
+    const drop=collectionDropPosition(event,{collections:items,targetId:'a',sourceId:readCollectionDrag(transfer).collectionId});
+    assert.equal(hover,'before');assert.equal(drop,hover);
+  }finally{endCollectionDrag();}
+});

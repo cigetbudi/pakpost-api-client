@@ -2,6 +2,7 @@
 import {EMPTY,safeString,sanitizeRows,blankDraft,mimeFromHeaders} from './draftFormat.js';
 import {splitQuery} from './curlImport.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
+import {boundedImportLimit} from './importLimits.js';
 function pmUrl(url){if(typeof url==='string')return url;if(!url||typeof url!=='object')return '';return safeString(url.raw||([url.protocol||'https',':','//',(Array.isArray(url.host)?url.host.join('.'):url.host||''),'/',(Array.isArray(url.path)?url.path.join('/'):url.path||'')].join('')));}
 export function pmScript(events,listen){return (Array.isArray(events)?events:[]).filter(e=>e?.listen===listen&&e.disabled!==true).map(e=>Array.isArray(e.script?.exec)?e.script.exec.join('\n'):safeString(e.script?.exec)).filter(Boolean).join('\n\n');}
 function pmBody(body,draft){if(!body)return;
@@ -11,7 +12,8 @@ function pmBody(body,draft){if(!body)return;
     draft.formFields=(body[body.mode]||[]).filter(v=>!v.disabled).map(v=>({key:safeString(v.key),value:safeString(v.value),...(v.type==='file'?{fileName:Array.isArray(v.src)?v.src[0]:safeString(v.src)}:{})}));
   }else if(body.mode==='file'){draft.format='application/octet-stream';draft.binaryFile={name:safeString(body.file?.src),base64:''};}
 }
-export function parsePostmanCollection(doc){
+export function parsePostmanCollection(doc,{maxRequests}={}){
+  const limit=boundedImportLimit(maxRequests);
   if(!doc||!Array.isArray(doc.item)||!doc.info)throw Error('Not a Postman Collection (requires info and item).');
   const result=[];
   // Preserve execution order of folder events in existing per-request script fields.
@@ -50,7 +52,7 @@ export function parsePostmanCollection(doc){
       }
       draft.preScript=merge(parentPre,pmScript(item.event,'prerequest'));draft.postScript=merge(parentPost,pmScript(item.event,'test'));draft.documentation=safeString(req.description||item.description);draft.responseExamples=parsePmResponses(item.response);
       result.push(draft);
-      if(result.length>200)throw Error('Import limit: maximum 200 requests.');
+      if(result.length>limit)throw Error(`Import limit: maximum ${limit} requests.`);
     }
   };
   walk(doc.item);

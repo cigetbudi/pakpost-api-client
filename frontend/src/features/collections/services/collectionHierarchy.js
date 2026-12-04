@@ -130,8 +130,18 @@ export function endCollectionDrag(){
   if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('pakpost:explorer-drag',
     {detail:{kind:null}}));
 }
-export function collectionDropPosition(event){
+/** Nested siblings should reorder across the main body of the row. The far-right
+ * middle region remains an intentional nesting target; root and cross-parent
+ * drags keep their existing three vertical drop zones. */
+export function collectionDropPosition(event,{collections=[],targetId,sourceId=active?.collectionId}={}){
   const rect=event.currentTarget.getBoundingClientRect();
   const ratio=rect.height>0?(event.clientY-rect.top)/rect.height:0.5;
+  const source=collections.find(item=>item.id===sourceId);
+  const target=collections.find(item=>item.id===targetId);
+  if(source&&target&&source.id!==target.id&&parentOf(source)&&parentOf(source)===parentOf(target)){
+    const horizontal=rect.width>0?(event.clientX-rect.left)/rect.width:0;
+    if(horizontal>=0.75&&ratio>=0.25&&ratio<=0.75)return 'inside';
+    return ratio<0.5?'before':'after';
+  }
   return ratio<0.25?'before':ratio>0.75?'after':'inside';
 }

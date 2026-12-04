@@ -4,7 +4,7 @@ import {bodyFormat} from '../../requests/services/requestTools.js';
 import {validateCollectionVariableRows} from '../../collections/services/collectionVariableSession.js';
 import {collectionScripts} from '../../collections/services/collectionScripts.js';
 
-const CLOUD_IMPORT_MAX_REQUESTS = 200;
+import {MAX_CLOUD_IMPORT_REQUESTS as CLOUD_IMPORT_MAX_REQUESTS} from './importLimits.js';
 const CLOUD_REQUEST_METHODS = new Set(['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']);
 
 export const STORAGE_LOCAL='local';

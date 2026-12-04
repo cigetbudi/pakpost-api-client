@@ -12,14 +12,14 @@ export function ExplorerRequestWindow({rows,enabled,renderRow,cloudKeys=null}){
 }
 function WindowedRows({rows,renderRow,cloudKeys}){
   const anchorRef=useRef(null),scheduleRef=useRef(null),pointerPin=useRef(null);
-  const keyIndex=useMemo(()=>new Map(rows.map((row,index)=>[String(row.id),index])),[rows]);
+  const keyIndex=useMemo(()=>new Map(rows.map((row,index)=>[String(row.windowKey??row.id),index])),[rows]);
   const [windowState,setWindowState]=useState({height:28,segments:[]});
   const measured=useRef(windowState);
   useLayoutEffect(()=>{
     const anchor=anchorRef.current,root=anchor?.closest('.pp-side-scroll');
     if(!root)return;
     const doc=anchor.ownerDocument,win=doc.defaultView;
-    const rowKey=target=>{const row=target?.closest?.('[data-pp-request-window-key]');return row&&row.parentElement===anchor?row.dataset.ppRequestWindowKey:null;};
+    const rowKey=target=>{const row=target?.closest?.('[data-pp-request-window-key]');return row&&row.parentElement===anchor?row.dataset.ppWindowIdentity:null;};
     const measure=viewport=>{
       const bounds=anchor.getBoundingClientRect();
       const height=win.matchMedia('(max-width:760px) and (pointer:coarse)').matches?40:28;
@@ -61,7 +61,7 @@ function WindowedRows({rows,renderRow,cloudKeys}){
     const start=Math.min(rows.length,rawStart),end=Math.min(rows.length,rawEnd);
     spacer(cursor,start);
     for(let i=start;i<end;i++){
-      const row=rows[i];children.push(<div className="pp-request-window-row" key={row.id} data-pp-request-window-key={String(row.id)}>{renderRow(row,i)}</div>);
+      const row=rows[i];children.push(<div className="pp-request-window-row" key={row.windowKey??row.id} data-pp-window-identity={String(row.windowKey??row.id)} data-pp-request-window-key={String(row.id)}>{renderRow(row,i)}</div>);
     }
     cursor=end;
   }

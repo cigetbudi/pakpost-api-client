@@ -2,6 +2,7 @@
  * checks remain authoritative. No native OS drag image or external file handling.
  * Synthetic bubbling events are scoped to this explorer and carry in-memory data.
  */
+import {readGroupDragPreview} from './groupDrag.js';
 import {endCollectionDrag} from './collectionHierarchy.js';
 import {endFolderDrag} from './folderDrag.js';
 import {endRequestDrag} from './requestDrag.js';
@@ -35,12 +36,25 @@ export function installExplorerPointerDrag(root) {
     target.dispatchEvent(event);
     return event.defaultPrevented;
   }
-  function makePreview(source) {
+  function makePreview(source,transfer) {
     const row = source.matches('.pp-tree-row,.pp-tree-request') ? source :
       source.querySelector('.pp-tree-row,.pp-tree-request') || source;
     const node = doc.createElement('div');
     node.className = 'pp-pointer-drag-preview';
     node.setAttribute('aria-hidden', 'true');
+    const group=readGroupDragPreview(transfer);
+    if(group){
+      node.classList.add('pp-pointer-drag-group');
+      const heading=doc.createElement('div');heading.className='pp-drag-group-heading';
+      heading.textContent=`${group.count} items`;node.append(heading);
+      for(const item of group.rows){
+        const entry=doc.createElement('div');entry.className='pp-drag-group-row';
+        if(item.method){const method=doc.createElement('span');method.className='pp-http-label';method.textContent=item.method;entry.append(method);}
+        const label=doc.createElement('span');label.className='pp-drag-label';label.textContent=item.label;entry.append(label);node.append(entry);
+      }
+      if(group.count>group.rows.length){const more=doc.createElement('div');more.className='pp-drag-group-more';more.textContent=`+${group.count-group.rows.length} more`;node.append(more);}
+      doc.body.append(node);return node;
+    }
     const badge = row.querySelector('.pp-http-label');
     if (badge) {
       const copy = doc.createElement('span');
@@ -131,7 +145,7 @@ export function installExplorerPointerDrag(root) {
       s.started = true;
       try { root.setPointerCapture?.(s.id); } catch {}
       doc.documentElement.classList.add('pp-pointer-dragging');
-      preview = makePreview(s.source);
+      preview = makePreview(s.source,s.transfer);
       win.getSelection()?.removeAllRanges();
       frame = win.requestAnimationFrame(scrollTick);
     }

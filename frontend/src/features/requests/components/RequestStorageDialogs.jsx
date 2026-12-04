@@ -1,3 +1,4 @@
+import {validateImportFileSize} from '../../import-export/services/importLimits.js';
 import {LoadingButton} from '../../../components/ui/AsyncFeedback.jsx';
 import {renameActionError} from '../../collections/services/renameValidation.js';
 import {workspaceCollectionKey} from '../../collections/services/collectionExpansion.js';
@@ -8,7 +9,7 @@ export function RequestStorageDialogs(props) {
   function chooseImportFile(file){
     if(!file||collectionImportBusy)return;
     setCollectionImportError('');
-    if(file.size>3*1024*1024){setCollectionImportError('Maximum collection import size is 3 MB.');return;}
+    try{validateImportFileSize(file.size,collectionImportDestination);}catch(error){setCollectionImportError(error.message);return;}
     setCollectionImportFile(file);
   }
   return <>

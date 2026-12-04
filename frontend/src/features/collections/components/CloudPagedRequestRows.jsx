@@ -1,48 +1,8 @@
-import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {requestKey} from '../services/cloudSelection.js';
 import {getWorkspaceRequestIndexPage} from '../services/workspaceRequestRepository.js';
-import {CLOUD_SERVER_PAGE_SIZE,cloudViewportWindow} from '../services/cloudRenderBudget.js';
-import {subscribeExplorerScroll} from '../services/explorerScrollScheduler.js';
-import {registerCloudVirtualKeys} from '../services/cloudVirtualSelection.js';
-
-function VirtualRequestRows({rows,renderRow,enabled}){
-  const anchorRef=useRef(null);
-  const [windowRange,setWindowRange]=useState(null);
-  const scheduledRef=useRef(null);
-  useLayoutEffect(()=>{
-    if(!enabled)return;
-    const anchor=anchorRef.current;
-    const scroll=anchor?.closest('.pp-side-scroll');
-    if(!scroll)return;
-    const measure=viewport=>{
-      const bounds=anchor.getBoundingClientRect();
-      const rowHeight=anchor.ownerDocument.defaultView.matchMedia('(max-width:760px) and (pointer:coarse)').matches?40:28;
-      const next=cloudViewportWindow(rows.length,viewport.top-bounds.top,viewport.height,rowHeight);
-      return ()=>setWindowRange(current=>current&&current.start===next.start&&current.end===next.end&&
-        current.top===next.top&&current.bottom===next.bottom?current:next);
-    };
-    // Correct the first window before paint, not after a blank frame.
-    measure(scroll.getBoundingClientRect())();
-    const subscription=subscribeExplorerScroll(scroll,measure);
-    subscription.observe(anchor);scheduledRef.current=subscription.schedule;
-    // A branch can move due to another branch expanding without scrolling.
-    const intersection=typeof IntersectionObserver==='function'?new IntersectionObserver(subscription.schedule,
-      {root:scroll,rootMargin:'300px'}):null;
-    intersection?.observe(anchor);
-    return()=>{scheduledRef.current=null;intersection?.disconnect();subscription.unsubscribe(anchor);};
-  },[enabled,rows.length]);
-  useLayoutEffect(()=>{scheduledRef.current?.();});
-  useLayoutEffect(()=>{
-    if(!enabled||!anchorRef.current)return;
-    return registerCloudVirtualKeys(anchorRef.current,rows.map(row=>requestKey(row.id)));
-  },[enabled,rows]);
-  const range=enabled?(windowRange||cloudViewportWindow(rows.length,0,600)):{start:0,end:rows.length,top:0,bottom:0};
-  return <div ref={anchorRef} className="pp-cloud-windowed-list" data-windowed={enabled?'true':undefined}>
-    {range.top>0&&<div aria-hidden="true" style={{height:range.top}}/>}
-    {rows.slice(range.start,range.end).map(renderRow)}
-    {range.bottom>0&&<div aria-hidden="true" style={{height:range.bottom}}/>}
-  </div>;
-}
+import {CLOUD_SERVER_PAGE_SIZE} from '../services/cloudRenderBudget.js';
+import {ExplorerRequestWindow} from './ExplorerRequestWindow.jsx';
 
 export function CloudPagedRequestRows({workspaceId,collectionId,token,folderId=null,rootOnly=false,
   search='',depth,renderRequest,selection,choose,onContextMenu,onError,onRows,sortByName=false,
@@ -103,6 +63,7 @@ export function CloudPagedRequestRows({workspaceId,collectionId,token,folderId=n
     },{root:root||null,rootMargin:'180px'});
     observer.observe(node);return()=>observer.disconnect();
   },[rows.length,hasMore,loading,next]);
+  const loadedKeys=useMemo(()=>rows.map(row=>requestKey(row.id)),[rows]);
   const selected=useMemo(()=>new Set(selection),[selection]);
   const renderRow=useCallback(item=>{
     const key=requestKey(item.id);
@@ -116,7 +77,7 @@ export function CloudPagedRequestRows({workspaceId,collectionId,token,folderId=n
     })}</React.Fragment>;
   },[renderRequest,depth,selected,selection,choose,onContextMenu]);
   return <>
-    <VirtualRequestRows rows={rows} renderRow={renderRow} enabled={virtualize&&!query&&rows.length>200}/>
+    <ExplorerRequestWindow rows={rows} cloudKeys={loadedKeys} renderRow={renderRow} enabled={virtualize&&!query&&rows.length>200}/>
     {loading&&<div className="pp-tree-hint">Loading request page…</div>}
     {!loading&&!error&&rows.length===0&&<div className="pp-tree-hint">No requests in this view</div>}
     {!!error&&<div className="pp-tree-hint" role="alert">{error} <button type="button"

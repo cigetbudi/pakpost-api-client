@@ -187,3 +187,10 @@
 }
 .pp-explorer .pp-request-window-row > .pp-example-motion:not(.is-open) {display:none;}
 .pp-explorer .pp-explorer-request-window > [data-pp-window-spacer] {pointer-events:none;flex:none;}
+
+/* Flat Explorer rows share fixed geometry across folder, request, draft and example. */
+.pp-explorer .pp-request-window-row > .pp-tree-item-container > .pp-tree-row,
+.pp-explorer .pp-request-window-row > .pp-tree-item-container > .pp-tree-example,
+.pp-explorer .pp-request-window-row > .pp-draft-request {
+  box-sizing:border-box;height:100%;min-height:0;max-height:100%;
+}

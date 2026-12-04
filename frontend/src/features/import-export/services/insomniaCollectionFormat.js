@@ -1,7 +1,8 @@
 /** Insomnia v4 JSON import/export, without plugin or script execution. */
 import {blankDraft} from './draftFormat.js';
 import {safeExportDraft} from './postmanExport.js';
-import {s,obj,list,row,MAX_REQUESTS,trimName,toText,uniqueId} from './portableFormatPrimitives.js';
+import {s,obj,list,row,trimName,toText,uniqueId} from './portableFormatPrimitives.js';
+import {boundedImportLimit} from './importLimits.js';
 
 const INSOMNIA_VAR=/\{\{\s*_\.([A-Za-z0-9_.-]+)\s*\}\}/g;
 function toPakpostVariable(value){return s(value).replace(INSOMNIA_VAR,'{{$1}}');}
@@ -15,14 +16,17 @@ function insomniaBody(input,request){
     if(!body.mime)request.format='multipart/form-data';
   }else request.body=toPakpostVariable(body.text||'');
 }
-export function parseInsomniaV4(doc){
+export function parseInsomniaV4(doc,{maxRequests}={}){
+  const limit=boundedImportLimit(maxRequests);
   if(doc?.__export_format!==4||!Array.isArray(doc.resources))throw Error('Expected Insomnia v4 JSON export. Insomnia v5 YAML is not supported yet.');
-  const resources=doc.resources.slice(0,2000);
+  const maxResources=Math.max(2000,limit*3+200);
+  if(doc.resources.length>maxResources)throw Error(`Import limit: maximum ${maxResources} Insomnia resources`);
+  const resources=doc.resources;
   const index=new Map(resources.map(item=>[item._id,item]));
   const workspaces=resources.filter(x=>x._type==='workspace');
   const groups=resources.filter(x=>x._type==='request_group');
   const requests=resources.filter(x=>x._type==='request');
-  if(requests.length>MAX_REQUESTS)throw Error(`Import limit: maximum ${MAX_REQUESTS} requests`);
+  if(requests.length>limit)throw Error(`Import limit: maximum ${limit} requests`);
   const pathFor=parentId=>{
     const names=[];const seen=new Set();let node=index.get(parentId);
     while(node?._type==='request_group'&&names.length<16&&!seen.has(node._id)){

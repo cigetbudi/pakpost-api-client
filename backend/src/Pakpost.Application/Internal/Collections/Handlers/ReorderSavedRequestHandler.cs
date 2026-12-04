@@ -16,24 +16,18 @@ public sealed class ReorderSavedRequestHandler(
 {
     public async ValueTask<Unit> Handle(ReorderSavedRequestCommand command, CancellationToken ct)
     {
-        if (command.RequestId == command.TargetRequestId ||
-            (command.Placement != "before" && command.Placement != "after"))
-            throw AppException.BadRequest("Choose a different request and before/after placement");
+        var ids = command.RequestIds ?? [command.RequestId];
+        RequestGroupOrder.Validate(ids, command.TargetRequestId, command.Placement);
         await using var transaction = await transactions.BeginSerializableAsync(ct);
         await SavedRequestsAccess.Check(command.ActorId, command.WorkspaceId,
             command.CollectionId, workspaces, collections, ct, destructive: true);
-        var moving = await requests.FindInCollectionAsync(command.RequestId, command.CollectionId, ct);
         var target = await requests.FindInCollectionAsync(command.TargetRequestId, command.CollectionId, ct);
-        if (moving is null || target is null || moving.FolderId != target.FolderId)
-            throw AppException.BadRequest("Requests must be in the same folder");
-        var ordered = (await requests.ListForReorderAsync(command.CollectionId, moving.FolderId, ct)).ToList();
-        var item = ordered.SingleOrDefault(row => row.Id == command.RequestId);
-        var reference = ordered.SingleOrDefault(row => row.Id == command.TargetRequestId);
-        if (item is null || reference is null) throw AppException.Conflict("Request list changed");
-        ordered.Remove(item);
-        var position = ordered.IndexOf(reference) + (command.Placement == "after" ? 1 : 0);
-        ordered.Insert(position, item);
-        for (var index = 0; index < ordered.Count; index++) ordered[index].Reorder(index + 1);
+        if (target is null) throw AppException.BadRequest("Target request not found");
+        var ordered = await requests.ListForReorderAsync(command.CollectionId, target.FolderId, ct);
+        var order = RequestGroupOrder.Plan(ordered.Select(row => row.Id).ToArray(), ids,
+            command.TargetRequestId, command.Placement);
+        var byId = ordered.ToDictionary(row => row.Id);
+        for (var index = 0; index < order.Count; index++) byId[order[index]].Reorder(index + 1);
         await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Unit.Value;

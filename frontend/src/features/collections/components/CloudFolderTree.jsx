@@ -12,6 +12,8 @@ import {cloudFolderNameError} from '../services/renameValidation.js';
 import {restoreCloudFolderFocus} from '../services/cloudFocus.js';
 import {CloudFolderMoveDialog} from './CloudFolderMoveDialog.jsx';
 import {CloudBulkMoveDialog} from './CloudBulkMoveDialog.jsx';
+import {cloudRequestDragDetails} from '../services/groupDrag.js';
+import {planCloudBulkMove} from '../services/cloudBulkMove.js';
 import {useCloudMoveTargetFolders} from '../hooks/useCloudMoveTargetFolders.js';
 import {startFolderDrag,isFolderDrag,readFolderDrag,endFolderDrag} from '../services/folderDrag.js';
 
@@ -152,6 +154,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   },[collectionId,folders,canEdit,busy,token,base]);
   const visibleKeys=()=>visibleCloudKeys(rootRef.current);
   const choose=(event,key)=>{
+    event.currentTarget.focus({preventScroll:true});
     const result=selectCloudItem(selection,anchorRef.current,key,visibleKeys(),{
       toggle:event.ctrlKey||event.metaKey,range:event.shiftKey
     });
@@ -163,6 +166,10 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     const rect=event.currentTarget.getBoundingClientRect();
     setMenu({folder,x:Math.max(8,Math.min(window.innerWidth-252,event.clientX||rect.right)),
       y:Math.max(8,Math.min(window.innerHeight-400,event.clientY||rect.bottom))});
+  };
+  const openBulkMove=()=>{
+    try{setBulkMove(planCloudBulkMove(selection,folders,paged?[...pagedRecordsRef.current.values()]:requests));setMenu(null);}
+    catch(error){onNotice?.(error.message);}
   };
   const requestDelete=keys=>{if(!canEdit||!keys.length)return;setMenu(null);setConfirmDelete([...keys]);};
   const rename=key=>{
@@ -221,15 +228,25 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     window.addEventListener('pakpost:cloud-paged-refresh',listener);
     return()=>window.removeEventListener('pakpost:cloud-paged-refresh',listener);
   },[workspaceId,collectionId,paged,refresh]);
-  const pageProps={workspaceId,collectionId,token,search:filter,renderRequest,
-    selection,choose,onContextMenu:(event,key)=>{setSelection([key]);anchorRef.current=key;},
+  useEffect(()=>{
+    const ordered=event=>{
+      if(event.detail?.workspaceId!==workspaceId||event.detail?.collectionId!==collectionId)return;
+      setFolderSort(old=>({...old,[event.detail.folderId??null]:'manual'}));
+    };
+    window.addEventListener('pakpost:cloud-request-order-saved',ordered);
+    return()=>window.removeEventListener('pakpost:cloud-request-order-saved',ordered);
+  },[workspaceId,collectionId]);
+  const renderRequestWithDrag=(row,depth,props={})=>renderRequest(row,depth,{...props,
+    getDragDetails:ids=>cloudRequestDragDetails(ids,paged?pagedRecordsRef.current:requests)});
+  const pageProps={workspaceId,collectionId,token,search:filter,renderRequest:renderRequestWithDrag,
+    selection,choose,onContextMenu:(event,key)=>{if(!selectedKeys.has(key)){setSelection([key]);anchorRef.current=key;}},
     onError:onNotice,onRows:trackPage,refreshKey:reload,virtualize,windowNonPaged,sortByName};
   // Keep a single rendering context per tree render, with current selection and callbacks.
   const renderNode=(branch,depth=baseDepth)=>renderCloudFolderNodes(branch,depth,{
     paged,filter,reload,pageProps,expanded,folderDefaultOpen,folderKey,dropTarget,canEdit,setDragging,
     startFolderDrag,FOLDER_DRAG,workspaceId,collectionId,requestDrag,isFolderDrag,
     setDropTarget,folderMove,endFolderDrag,selectedKeys,openMenu,choose,setExpanded,
-    renderRequest,selection,setSelection,anchorRef,sortByName,folderSort,renderDraft,
+    renderRequest:renderRequestWithDrag,selection,setSelection,anchorRef,sortByName,folderSort,renderDraft,onNotice,
   });
   return <div ref={rootRef} className="pp-cloud-folders" onKeyDown={onKeys}
     onDragOver={e=>{if(canEdit&&isFolderDrag(e.dataTransfer,FOLDER_DRAG))setDragging(true);}}>
@@ -253,7 +270,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
       {visibleFolderNameError&&<span className="pp-cloud-folder-validation" role="status">{visibleFolderNameError}</span>}
     </form>}
     {selection.length>1&&canEdit&&<div className="pp-cloud-selection-toolbar">
-      <span>{selection.length} selected</span><button type="button" disabled={busy||selection.length>200||!selection.every(key=>key.startsWith('request:'))} onClick={()=>setBulkMove(selection.map(key=>key.slice('request:'.length)))}>Move</button><button type="button" onClick={()=>requestDelete(selection)}><Trash2 size={13}/> Delete</button>
+      <span>{selection.length} selected</span><button type="button" disabled={busy||selection.length>200} onClick={openBulkMove}>Move</button><button type="button" onClick={()=>requestDelete(selection)}><Trash2 size={13}/> Delete</button>
       <button type="button" aria-label="Clear selection" onClick={()=>setSelection([])}><X size={13}/></button>
     </div>}
     {!!error&&<div className="pp-tree-hint" role="alert">{error} <button type="button" onClick={refresh}><RefreshCw size={13}/></button></div>}
@@ -271,7 +288,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
       <MenuActionItem action="exportCollection" onClick={()=>{onExportFolder?.(menu.folder);setMenu(null);}}>Export folder</MenuActionItem>
       <MenuActionItem action="deleteFolder" disabled={!canEdit||busy} danger onClick={()=>requestDelete(selectedKeys.has(folderKey(menu.folder.id))?selection:[folderKey(menu.folder.id)])}>Delete folder and contents</MenuActionItem>
     </div>,document.body)}
-    {bulkMove&&canEdit&&<CloudBulkMoveDialog key={`${workspaceId}:${collectionId}`} workspaceId={workspaceId} collectionId={collectionId} token={token} requestIds={bulkMove} collections={collections} folders={folders}
+    {bulkMove&&canEdit&&<CloudBulkMoveDialog key={`${workspaceId}:${collectionId}`} workspaceId={workspaceId} collectionId={collectionId} token={token} requestIds={bulkMove.requestIds} selectedFolders={bulkMove.folders} collections={collections} folders={folders}
       onClose={()=>setBulkMove(null)} onMove={async operation=>{
         setBusy(true);
         try{await onMoveRequests(operation);setSelection([]);anchorRef.current='';setBulkMove(null);refresh();}

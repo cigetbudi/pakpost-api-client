@@ -2,7 +2,8 @@
 import {blankDraft} from './draftFormat.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
 import {normalizeHoppscotchVariables} from './hoppscotchCompat.js';
-import {METHODS,s,obj,list,row,MAX_REQUESTS,trimName,toText} from './portableFormatPrimitives.js';
+import {METHODS,s,obj,list,row,trimName,toText} from './portableFormatPrimitives.js';
+import {boundedImportLimit} from './importLimits.js';
 
 function parseExampleContent(source,doc,limit=15){
   const result=[];
@@ -70,7 +71,8 @@ function checkOpenApi(doc){
   if(!/^3\.(0|1)\.\d+(?:[-+].*)?$/.test(s(doc?.openapi)))throw Error('Use OpenAPI 3.0 or 3.1 JSON. Swagger 2 and YAML are not supported yet.');
   if(!doc?.info||!doc?.paths||typeof doc.paths!=='object')throw Error('OpenAPI file must contain info and paths.');
 }
-export function parseOpenApiCollection(doc){
+export function parseOpenApiCollection(doc,{maxRequests}={}){
+  const limit=boundedImportLimit(maxRequests);
   checkOpenApi(doc);
   const requests=[];
   const folderDocs={};
@@ -81,7 +83,7 @@ export function parseOpenApiCollection(doc){
     for(const method of METHODS){
       const operation=localRef(doc,pathItem[method]);
       if(!operation)continue;
-      if(requests.length>=MAX_REQUESTS)throw Error(`Import limit: maximum ${MAX_REQUESTS} requests`);
+      if(requests.length>=limit)throw Error(`Import limit: maximum ${limit} requests`);
       const allParams=[...list(pathItem.parameters),...list(operation.parameters)].map(p=>localRef(doc,p));
       const byName=new Map();
       for(const param of allParams){if(param?.in&&param?.name)byName.set(`${param.in}:${param.name}`,param);}
@@ -126,7 +128,7 @@ export function parseOpenApiCollection(doc){
   // Hoppscotch may place requests that it cannot represent as OpenAPI operations
   // in a vendor extension. Preserve them so an import doesn't silently lose endpoints.
   for(const dropped of list(doc['x-hoppscotch-dropped-requests'])){
-    if(requests.length>=MAX_REQUESTS)throw Error(`Import limit: maximum ${MAX_REQUESTS} requests`);
+    if(requests.length>=limit)throw Error(`Import limit: maximum ${limit} requests`);
     const source=obj(dropped?.request);
     if(!source.endpoint||!METHODS.includes(s(source.method).toLowerCase()))continue;
     const request=blankDraft();

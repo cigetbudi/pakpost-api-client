@@ -1,3 +1,4 @@
+import {collectionImportLimit,MAX_SESSION_IMPORT_REQUESTS} from '../../import-export/services/importLimits.js';
 // Stateful operations remain owned by the mounted Workbench; dependencies are injected.
 // This factory is intentionally not a hook: no subscriptions or globals are created.
 export function createCollectionImportActions(dependencies) {
@@ -75,9 +76,11 @@ export function createCollectionImportActions(dependencies) {
     return imported.count;
   }
   async function importRequestsAndEnvironments({kind,requests=[],environments=[],collections:incoming=[]},requestedDestination){
-    if(requests.length>200)throw Error('Import limit: maximum 200 requests.');
     const destination=allowedStorageScope(!!token,requestedDestination);
     const sources=collectionImportSources({kind,requests,collections:incoming});
+    const limit=kind==='pakpost'?MAX_SESSION_IMPORT_REQUESTS:collectionImportLimit(destination);
+    const total=sources.length?sources.reduce((sum,source)=>sum+(source.requests||[]).length,0):requests.length;
+    if(total>limit)throw Error(`Import limit: maximum ${limit} requests.`);
     let count=0;
     if(sources.length){
       if(destination===STORAGE_WORKSPACE){

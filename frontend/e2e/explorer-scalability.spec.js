@@ -93,3 +93,26 @@ test('virtualized Local drag retains source across a long scroll',async({page})=
     await expect(page.locator('html')).not.toHaveClass(/pp-pointer-dragging/);
   }finally{await page.mouse.up();}
 });
+
+test('dense Local folders and expanded examples share a virtual window and retain correct Delete target',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await page.evaluate(()=>{
+    localStorage.setItem('pakpost_explorer_rendering_v1','optimized');
+    const requests=Array.from({length:500},(_,i)=>({id:`flat-${i}`,name:`Flat request ${i}`,requestName:`Flat request ${i}`,method:'GET',url:`https://example.test/${i}`,folderPath:[`Folder ${i}`],responseExamples:i===0?[{id:'sample',name:'Flat example',statusCode:200,body:'{}',headers:{}}]:[]}));
+    sessionStorage.setItem('pakpost_v5_collections_live',JSON.stringify({version:1,collections:[{id:'flat',name:'Flat collection',requests,variables:[],folderDocs:{}}]}));
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'Expand all collections and folders'}).click();
+  const scroll=page.locator('.pp-explorer .pp-side-scroll');
+  await expect.poll(()=>scroll.locator('.pp-local-folder').count()).toBeLessThan(100);
+  await expect(scroll.locator('[data-pp-total-rows="1000"]')).toHaveCount(1);
+  const example=scroll.locator('.pp-tree-example').filter({hasText:'Flat example'});
+  if(!await example.isVisible())await page.getByRole('button',{name:'Expand 1 examples for Flat request 0'}).click();
+  await expect(scroll.locator('[data-pp-total-rows="1001"]')).toHaveCount(1);
+  await example.click();await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog',{name:'Delete Local items?'})).toContainText('0 folder(s), 0 request(s), 1 example(s)');
+  await page.getByRole('button',{name:'Delete selected',exact:true}).click();
+  await expect(scroll.locator('.pp-local-request').filter({hasText:'Flat request 0'})).toBeVisible();
+  await expect(example).toHaveCount(0);
+});

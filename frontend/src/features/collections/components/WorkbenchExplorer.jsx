@@ -101,16 +101,17 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
           <div className="pp-side-subhead"><span>COLLECTIONS</span><span>{collectionsScope===STORAGE_LOCAL?localCollections.length:collections.length}</span></div>
           <div className="pp-side-scroll">
             {collectionsScope===STORAGE_LOCAL&&localCollections.length>0&&<>
-              <LocalCollectionsTree collections={localCollections} collectionSort={collectionSort} search={explorerSearch} onOpen={openLocalRequest} onOpenExample={openLocalExample} onAction={handleLocalMenu} onMove={moveLocalRequest} onMoveFolder={moveLocalFolder} onMoveCollection={localMove}
+              <LocalCollectionsTree onNotice={setNotice} collections={localCollections} collectionSort={collectionSort} search={explorerSearch} onOpen={openLocalRequest} onOpenExample={openLocalExample} onAction={handleLocalMenu} onMove={moveLocalRequest} onMoveFolder={moveLocalFolder} onMoveCollection={localMove}
                 onOrganizeCollection={sourceId=>{setCollectionOrganizer({scope:'local',sourceId});setOrganizeDestination('root:');}} expandAllSignal={localExpandAllSignal} revealDraft={revealLocalDraft} pendingTabs={openTabs.filter(t=>t.source?.pending&&t.source.scope==='local')} onOpenPending={selectTab}/>
             </>}
             {token && collectionsScope===STORAGE_WORKSPACE ? <>
-              {canEditCloud&&dragging&&<div className="pp-collection-root-zone" role="region" aria-label="Move collection or folder to Cloud root"
+              {canEditCloud&&dragging&&<div className={`pp-collection-root-zone ${collectionDropTarget==='root-zone'?'pp-folder-drop-target':''}`} role="region" aria-label="Move collection or folder to Cloud root"
                 onDragOver={e=>{if(isCollectionDrag(e.dataTransfer)||isFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG)){
-                  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
+                  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setCollectionDropTarget('root-zone');
                 }}}
+                onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setCollectionDropTarget(old=>old==='root-zone'?'':old);}}
                 onDrop={e=>{
-                  e.preventDefault();e.stopPropagation();
+                  e.preventDefault();e.stopPropagation();setCollectionDropTarget('');
                   const collection=readCollectionDrag(e.dataTransfer);
                   if(collection?.scope==='workspace'&&collection.workspaceId===selectedWs){
                     endCollectionDrag();cloudMove(collection.collectionId,null,'root');return;
@@ -130,22 +131,26 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                 const endpointCount=paged?Number(c.requestCount)||0:cloudEndpointCount(c,workspaceRequestLists,requestKey);
                 const activeCloud=activeCloudTabForCollection(openTabs,activeTabId,selectedWs,c.id);
                 return <div key={c.id}>
-                <div className={`pp-tree-item-container ${collectionDropTarget.startsWith(`${c.id}:`)?'pp-collection-drop-target':''} ${collectionDropTarget===`${c.id}:before`?'pp-collection-drop-before':''} ${collectionDropTarget===`${c.id}:after`?'pp-collection-drop-after':''}`} style={{'--pp-tree-depth':depth}}
+                <div className={`pp-tree-item-container ${collectionDropTarget===`${c.id}:inside`||collectionDropTarget===`${c.id}:receive`?'pp-collection-drop-target':''} ${collectionDropTarget===`${c.id}:before`?'pp-collection-drop-before':''} ${collectionDropTarget===`${c.id}:after`?'pp-collection-drop-after':''}`} style={{'--pp-tree-depth':depth}}
                   draggable={canEditCloud}
                   onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'workspace',workspaceId:selectedWs,collectionId:c.id});}}
                   onDragEnd={()=>{endCollectionDrag();setCollectionDropTarget('');}}
                   onDragOver={e=>{if(canEditCloud&&isCollectionDrag(e.dataTransfer)){
                     e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
-                    setCollectionDropTarget(`${c.id}:${collectionDropPosition(e)}`);
-                  }else if(canEditCloud&&([...(e.dataTransfer.types||[])].includes(WORKSPACE_DRAG)||isFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG))){
-                    e.preventDefault();e.dataTransfer.dropEffect='move';
+                    setCollectionDropTarget(`${c.id}:${collectionDropPosition(e,{collections,targetId:c.id})}`);
+                  }else if(canEditCloud&&(isRequestDrag(e.dataTransfer,WORKSPACE_DRAG)||isFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG))){
+                    e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setCollectionDropTarget(`${c.id}:receive`);
                   }}}
+                  onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setCollectionDropTarget(old=>old.startsWith(`${c.id}:`)?'':old);}}
                   onDrop={e=>{
                     if(!canEditCloud)return;
+                    setCollectionDropTarget('');
                     const drag=readCollectionDrag(e.dataTransfer);
-                    if(drag){e.preventDefault();e.stopPropagation();endCollectionDrag();setCollectionDropTarget('');
+                    if(drag){e.preventDefault();e.stopPropagation();
+                      const placement=collectionDropPosition(e,{collections,targetId:c.id,sourceId:drag.collectionId});
+                      endCollectionDrag();setCollectionDropTarget('');
                       if(drag.scope==='workspace'&&drag.workspaceId===selectedWs)
-                        cloudMove(drag.collectionId,c.id,collectionDropPosition(e));
+                        cloudMove(drag.collectionId,c.id,placement);
                       return;
                     }
                     if(isFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG)){
@@ -163,7 +168,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                   }}>
                   <button type="button" draggable={canEditCloud}
                     onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'workspace',workspaceId:selectedWs,collectionId:c.id});}}
-                    aria-expanded={opened} className={`pp-tree-row pp-cloud-collection-row pp-explorer-tree-row ${selectedCol === c.id ? 'active' : ''}`} onContextMenu={e=>showWorkspaceMenu(e,{type:'collection',collectionId:c.id,name:c.name})} title={`${c.name} · Drag to reorder, or drop into another collection`} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]'))toggleWorkspaceCollectionById(c.id);else handleWorkspaceMenu('variables',{type:'collection',collectionId:c.id,name:c.name});}} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggleWorkspaceCollectionById(c.id);}}}>
+                    aria-expanded={opened} className={`pp-tree-row pp-cloud-collection-row pp-explorer-tree-row ${selectedCol === c.id ? 'active' : ''}`} onContextMenu={e=>showWorkspaceMenu(e,{type:'collection',collectionId:c.id,name:c.name})} title={`${c.name} · Drag to reorder; for nested siblings, drop at the right of the row to nest`} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]'))toggleWorkspaceCollectionById(c.id);else handleWorkspaceMenu('variables',{type:'collection',collectionId:c.id,name:c.name});}} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggleWorkspaceCollectionById(c.id);}}}>
                     <span data-collection-disclosure className="pp-collection-disclosure" aria-hidden="true" title={opened?'Collapse collection':'Expand collection'}>{opened ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}</span>
                     <FolderClosed className="pp-cloud-folder-icon" size={15}/><span>{c.name}</span><small className="pp-cloud-endpoint-count" title={`${endpointCount} saved endpoints`} aria-label={`${endpointCount} saved endpoints`}>{endpointCount}</small>
                   </button>
@@ -196,23 +201,34 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                     style={{'--pp-tree-depth':depth+1}} draggable={canEditCloud}
                     onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();
                       if(selectionProps.blockBulkDrag){e.preventDefault();setNotice('Select at most 200 requests for a bulk move');return;}
-                      startRequestDrag(e.dataTransfer,WORKSPACE_DRAG,{collectionId:c.id,folderId:r.folderId||null,requestId:r.id,workspaceId:selectedWs,requestIds:selectionProps.bulkDragIds||undefined});}}
+                      try{
+                        const ids=selectionProps.bulkDragIds;
+                        const details=ids?.length>1?selectionProps.getDragDetails(ids):{};
+                        startRequestDrag(e.dataTransfer,WORKSPACE_DRAG,{collectionId:c.id,folderId:r.folderId||null,requestId:r.id,workspaceId:selectedWs,requestIds:ids||undefined,...details});
+                      }catch(error){e.preventDefault();setNotice(error.message);}}}
                     onDragEnd={()=>{endRequestDrag();setRequestDropTarget('');}}
                     onDragOver={e=>{
                       const drag=peekRequestDrag(WORKSPACE_DRAG);
-                      if(!canEditCloud||!drag||drag.requestIds?.length>1||drag.collectionId!==c.id||
-                        (drag.folderId||null)!==(r.folderId||null)||drag.requestId===r.id)return;
+                      if(!canEditCloud||!drag)return;
+                      if(drag.requestIds?.length>1){
+                        e.stopPropagation();
+                        if(!drag.sameFolder||drag.collectionId!==c.id||(drag.folderId||null)!==(r.folderId||null)||drag.requestIds.includes(r.id)){setRequestDropTarget('');return;}
+                      }else if(drag.collectionId!==c.id||(drag.folderId||null)!==(r.folderId||null)||drag.requestId===r.id)return;
                       e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
                       setRequestDropTarget(`${c.id}:${r.id}:${dragRowPlacement(e)}`);
                     }}
                     onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setRequestDropTarget('');}}
                     onDrop={e=>{
                       const drag=readRequestDrag(e.dataTransfer,WORKSPACE_DRAG);
-                      if(drag?.requestIds?.length>1){e.preventDefault();e.stopPropagation();setRequestDropTarget('');endRequestDrag();setNotice('Drop selected requests onto a folder or collection');return;}
+                      if(drag?.requestIds?.length>1){
+                        e.preventDefault();e.stopPropagation();setRequestDropTarget('');endRequestDrag();
+                        if(!drag.sameFolder||drag.workspaceId!==selectedWs||drag.collectionId!==c.id||(drag.folderId||null)!==(r.folderId||null)||drag.requestIds.includes(r.id)){setNotice('Choose an unselected request in the same folder');return;}
+                        reorderWorkspaceRequest(c.id,drag.requestIds,r.id,dragRowPlacement(e),r.folderId||null);return;
+                      }
                       if(!drag||drag.collectionId!==c.id||(drag.folderId||null)!==(r.folderId||null)||
                         drag.requestId===r.id)return;
                       e.preventDefault();e.stopPropagation();setRequestDropTarget('');endRequestDrag();
-                      reorderWorkspaceRequest(c.id,drag.requestId,r.id,dragRowPlacement(e));
+                      reorderWorkspaceRequest(c.id,drag.requestId,r.id,dragRowPlacement(e),r.folderId||null);
                     }}>
                     {!!meta.responseExamples?.length&&<button type="button" className="pp-endpoint-example-toggle pp-workspace-example-toggle" aria-expanded={examplesOpen} title={`${examplesOpen?'Hide':'Show'} ${meta.responseExamples.length} response examples`} aria-label={`${examplesOpen?'Collapse':'Expand'} examples for ${r.name}`} onClick={e=>{e.stopPropagation();setExpandedWorkspaceExamples(old=>({...old,[`${selectedWs}:${c.id}:${r.id}`]:!examplesOpen}));}}>{examplesOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>}
                     <button className={`pp-tree-request pp-cloud-request-row pp-explorer-tree-request ${tabActive?'pp-cloud-tab-active':''} ${selectionProps.className||''}`} data-cloud-select-key={selectionProps['data-cloud-select-key']} aria-pressed={selectionProps['aria-pressed']} aria-current={tabActive?'page':undefined} title={r.url}

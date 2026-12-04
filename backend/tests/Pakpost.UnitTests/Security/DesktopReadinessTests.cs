@@ -38,7 +38,7 @@ public sealed class DesktopReadinessTests
         Assert.True(store.Approve(pair.RequestId, Guid.NewGuid(), null));
         var attempts = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() =>
             store.Consume(pair.RequestId, pair.DeviceSecret, out var userId, out var avatarUrl))));
-        Assert.Single(attempts.Where(status => status == DesktopPairingStore.Status.Approved));
+        Assert.Single(attempts, status => status == DesktopPairingStore.Status.Approved);
         Assert.Equal(15, attempts.Count(status => status == DesktopPairingStore.Status.Invalid));
     }
 

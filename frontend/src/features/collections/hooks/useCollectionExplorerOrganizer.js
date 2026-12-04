@@ -14,8 +14,8 @@ export function useCollectionExplorerOrganizer({
   const [requestDropTarget,setRequestDropTarget]=useState('');
   const [dragging,setDragging]=useState(null);
   useEffect(()=>{
-    const listener=e=>setDragging(e.detail?.kind&&e.detail?.scope==='workspace'&&
-      e.detail.workspaceId===selectedWs?e.detail:null);
+    const listener=e=>{setDragging(e.detail?.kind&&e.detail?.scope==='workspace'&&
+      e.detail.workspaceId===selectedWs?e.detail:null);if(!e.detail?.kind){setCollectionDropTarget('');setRequestDropTarget('');}};
     window.addEventListener('pakpost:explorer-drag',listener);
     return()=>window.removeEventListener('pakpost:explorer-drag',listener);
   },[selectedWs]);

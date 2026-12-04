@@ -347,11 +347,11 @@ export function useWorkbenchController() {
       setDesktopLocalReady(true);
     }).catch(error=>{
       // Fail closed: do not overwrite a database that could not be read.
-      console.error('PakPost desktop local database unavailable:',error);
+      if(active){console.error('PakPost desktop local database unavailable:',error);setNotice('Cannot load Local Collections. SQLite saving is disabled to protect existing data.');}
     });
     return ()=>{active=false};
   },[setLocalCollections]);
-  useWorkbenchPreferencesPersistence({localCollections,workspaceCollectionDocs,collectionSort,rightWidth,desktopLocalReady});
+  useWorkbenchPreferencesPersistence({localCollections,workspaceCollectionDocs,collectionSort,rightWidth,desktopLocalReady,setNotice});
 
   useWorkbenchMenuDismissal({ tabMenu, setTabMenu, workspaceMenu, setWorkspaceMenu });
   useEffect(()=>{try{localStorage.setItem('pakpost_workspace_sort',JSON.stringify(workspaceSorted))}catch{}},[workspaceSorted]);

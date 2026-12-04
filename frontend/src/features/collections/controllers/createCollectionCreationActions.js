@@ -1,3 +1,4 @@
+import {collectionImportLimit,validateImportFileSize} from '../../import-export/services/importLimits.js';
 // Create Local/Cloud collections and import a collection document.
 export function createCollectionCreationActions(dependencies) {
   const {
@@ -40,7 +41,9 @@ export function createCollectionCreationActions(dependencies) {
       if(!collectionImportFile||collectionImportBusy)return;
       setCollectionImportBusy(true);setCollectionImportError('');
       try{
-        const parsed=parseImportText(await collectionImportFile.text());
+        const destination=allowedStorageScope(!!token,collectionImportDestination);
+        validateImportFileSize(collectionImportFile.size,destination);
+        const parsed=parseImportText(await collectionImportFile.text(),{maxRequests:collectionImportLimit(destination)});
         if(parsed.kind==='environment'||(parsed.kind==='pakpost'&&!parsed.requests?.length))
           throw Error('This file has no collections. Use Environments or Import / Export to import it.');
         if(!collectionImportSources(parsed).length)

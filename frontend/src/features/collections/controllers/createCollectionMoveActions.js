@@ -108,28 +108,57 @@ export function createCollectionMoveActions(dependencies) {
       }catch(error){setNotice(getMessage(error));throw error;}
     }
 
-  async function reorderWorkspaceRequest(collectionId,requestId,targetRequestId,placement){
+  async function reorderWorkspaceRequest(collectionId,requestId,targetRequestId,placement,folderId=null){
       if(!token||!selectedWs||!canEditCloud||requestId===targetRequestId)return;
+      const workspaceId=selectedWs,auth=token;
+      const valid=()=>selectedWorkspaceRef.current===workspaceId&&currentTokenRef.current===auth;
+      const bulk=Array.isArray(requestId);
       try{
-        await api(`/api/workspaces/${selectedWs}/collections/${collectionId}/requests/${requestId}/reorder`,
-          'PATCH',{targetRequestId,placement},token);
+        const base=`/api/workspaces/${workspaceId}/collections/${collectionId}/requests`;
+        if(bulk){
+          if(requestId.length<2||requestId.length>200||requestId.includes(targetRequestId))throw Error('Choose 2 to 200 requests and an unselected target');
+          // A separate route prevents an older server silently moving only one item.
+          await api(`${base}/reorder-items`,'PATCH',{requestIds:requestId,targetRequestId,placement},auth);
+        }else await api(`${base}/${requestId}/reorder`,'PATCH',{targetRequestId,placement},auth);
+        if(!valid())return;
         setWorkspaceSorted(old=>({...old,[collectionId]:'manual'}));
+        window.dispatchEvent(new CustomEvent('pakpost:cloud-request-order-saved',{detail:{workspaceId,collectionId,folderId}}));
         invalidateWorkspaceRequestLists(selectedWs,[collectionId]);
         await refreshCloudCollection(collectionId);
+        if(!valid())return;
         window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',
           {detail:{workspaceId:selectedWs,collectionId}}));
-        setNotice('Endpoint order saved.');
-      }catch(error){setNotice(getMessage(error));}
+        setNotice(bulk?'Selected endpoint order saved.':'Endpoint order saved.');
+      }catch(error){if(valid())setNotice(getMessage(error));}
     }
 
-  async function moveWorkspaceRequests({workspaceId,collectionId,requestIds,targetCollectionId,targetFolderId=null}){
+  async function moveWorkspaceRequests({workspaceId,collectionId,requestIds,selectedFolders=[],targetCollectionId,targetFolderId=null}){
       if(!token||!selectedWs||!canEditCloud||workspaceId!==selectedWs)throw Error('Cloud move is not permitted');
       const ids=[...new Set(requestIds||[])];
-      if(!ids.length||ids.length>200||ids.some(id=>typeof id!=='string'||!id))throw Error('Select between 1 and 200 requests');
+      if(!Array.isArray(selectedFolders)||!ids.length&&!selectedFolders.length||ids.length+selectedFolders.length>200||ids.some(id=>typeof id!=='string'||!id)||selectedFolders.some(f=>!f.id||!Number.isInteger(f.version)))throw Error('Select between 1 and 200 valid Cloud items');
+      const total=ids.length+selectedFolders.length;
       if(!collections.some(c=>c.id===collectionId)||!collections.some(c=>c.id===targetCollectionId))throw Error('Source or destination collection missing');
       const auth=token,valid=()=>currentTokenRef.current===auth&&selectedWorkspaceRef.current===workspaceId;
       let moved=0,failure=null;
-      for(const requestId of ids){
+      for(const folder of selectedFolders){
+        if(!valid()){failure=Error('Workspace changed during move');break;}
+        try{
+          if(collectionId===targetCollectionId&&(folder.parentFolderId||null)===targetFolderId){moved++;continue;}
+          const saved=await api(`/api/workspaces/${workspaceId}/collections/${collectionId}/folders/${folder.id}/move`,'PATCH',{parentFolderId:targetFolderId,version:folder.version,targetCollectionId},auth);
+          moved++;
+          if(!valid()){failure=Error('Workspace changed during move');break;}
+          const revisions=new Map((saved.movedRequests||[]).map(item=>[item.id,item.revision]));
+          const subtree=new Set(folder.subtreeIds||[folder.id]);
+          if(collectionId!==targetCollectionId)setOpenTabs(tabs=>tabs.map(tab=>{
+            const source=tab.source;
+            if(source?.scope!=='workspace'||source.workspaceId!==workspaceId||source.collectionId!==collectionId)return tab;
+            if(revisions.has(source.requestId))return {...tab,source:{...source,collectionId:targetCollectionId,revision:revisions.get(source.requestId)}};
+            if(source.pending&&subtree.has(source.folderId))return {...tab,source:{...source,collectionId:targetCollectionId}};
+            return tab;
+          }));
+        }catch(error){failure=error;break;}
+      }
+      for(const requestId of failure?[]:ids){
         if(!valid()){failure=Error('Workspace changed during move');break;}
         try{
           const saved=await api(`/api/workspaces/${workspaceId}/collections/${collectionId}/requests/${requestId}/move`,'PATCH',{targetCollectionId,targetFolderId},auth);
@@ -142,14 +171,17 @@ export function createCollectionMoveActions(dependencies) {
       if(valid()){
         const affected=[...new Set([collectionId,targetCollectionId])];
         invalidateWorkspaceRequestLists(workspaceId,affected);
-        for(const id of affected)window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',{detail:{workspaceId,collectionId:id}}));
+        for(const id of affected){
+          if(selectedFolders.length)window.dispatchEvent(new CustomEvent('pakpost:cloud-folders-changed',{detail:{workspaceId,collectionId:id}}));
+          window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',{detail:{workspaceId,collectionId:id}}));
+        }
         for(const id of affected){
           if(!valid())break;
           try{await refreshCloudCollection(id);}catch(error){failure ||= error;}
         }
-        if(valid())setNotice(failure?`Moved ${moved} of ${ids.length} Cloud requests. ${getMessage(failure)}`:`Moved ${moved} Cloud requests.`);
+        if(valid())setNotice(failure?`Moved ${moved} of ${total} Cloud items. ${getMessage(failure)}`:`Moved ${moved} Cloud items.`);
       }
-      return {moved,total:ids.length,complete:!failure&&moved===ids.length};
+      return {moved,total,complete:!failure&&moved===total};
     }
 
   async function moveWorkspaceRequest(e,targetCollectionId,targetFolderId=null){

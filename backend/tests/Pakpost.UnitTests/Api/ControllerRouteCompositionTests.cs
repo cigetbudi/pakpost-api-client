@@ -32,6 +32,7 @@ public sealed class ControllerRouteCompositionTests
             (typeof(SavedRequestsController), "PUT", "{requestId:guid}", "Update"),
             (typeof(SavedRequestsController), "POST", "{requestId:guid}/history/{revision:int}/restore", "Restore"),
             (typeof(SavedRequestsController), "PATCH", "{requestId:guid}/reorder", "Reorder"),
+            (typeof(SavedRequestsController), "PATCH", "reorder-items", "ReorderItems"),
             (typeof(SavedRequestsController), "PATCH", "{requestId:guid}/move", "Move"),
             (typeof(SavedRequestsController), "DELETE", "{requestId:guid}", "Delete"),
         };

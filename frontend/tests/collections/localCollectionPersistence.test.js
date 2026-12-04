@@ -56,6 +56,7 @@ test('tab context menu plans close, others and right without losing active tab',
 });
 
 test('import library limits keep browsing responsive',()=>{
-  assert.throws(()=>validateLibrary(Array.from({length:61},(_,i)=>({id:String(i),requests:[]}))),/Maximum 60/);
+  assert.equal(validateLibrary(Array.from({length:200},(_,i)=>({id:String(i),requests:[]}))).length,200);
+  assert.throws(()=>validateLibrary(Array.from({length:201},(_,i)=>({id:String(i),requests:[]}))),/Maximum 200/);
   assert.throws(()=>validateLibrary([{requests:Array.from({length:501},()=>({}))}]),/Maximum 500/);
 });

@@ -2,11 +2,11 @@
 import {blankDraft, safeExportDraft} from '../../import-export/services/importExport.js';
 import {validateCollectionVariableRows} from './collectionVariableSession.js';
 import {collectionScripts} from './collectionScripts.js';
+import {MAX_LOCAL_COLLECTIONS,localRequestLimit} from '../../import-export/services/importLimits.js';
 
 const LIVE='pakpost_v5_collections_live';
 const FALLBACK='pakpost_v5_collections_recovery';
-const MAX_COLLECTIONS=60;
-const MAX_REQUESTS=500;
+export {MAX_BROWSER_LOCAL_REQUESTS,MAX_DESKTOP_LOCAL_REQUESTS,localRequestLimit} from '../../import-export/services/importLimits.js';
 const MAX_BYTES=2*1024*1024;
 const uid=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():`local-${Math.random().toString(36).slice(2)}`;
 
@@ -25,9 +25,9 @@ export function toLocalCollection(source,idFactory=uid){
   return {id:idFactory(),name:String(source?.name||'Imported collection'),parentCollectionId:null,sortOrder:0,...collectionScripts(source),variables:(source?.variables||[]).map(v=>({key:String(v.key||''),value:String(v.value||''),isSecret:!!v.isSecret})),documentation:String(source?.documentation||''),folderDocs:{...(source?.folderDocs||{})},requests};
 }
 
-export function validateLibrary(collections){
-  if(!Array.isArray(collections)||collections.length>MAX_COLLECTIONS)throw Error(`Maximum ${MAX_COLLECTIONS} local collections.`);
-  if(collections.reduce((total,c)=>total+(c.requests||[]).length,0)>MAX_REQUESTS)throw Error(`Maximum ${MAX_REQUESTS} local requests.`);
+export function validateLibrary(collections,{maxRequests=localRequestLimit()}={}){
+  if(!Array.isArray(collections)||collections.length>MAX_LOCAL_COLLECTIONS)throw Error(`Maximum ${MAX_LOCAL_COLLECTIONS} local collections.`);
+  if(collections.reduce((total,c)=>total+(c.requests||[]).length,0)>maxRequests)throw Error(`Maximum ${maxRequests} local requests.`);
   const ids=new Set(collections.map(c=>c.id));
   if(ids.size!==collections.length)throw Error('Duplicate local collection IDs');
   for(const collection of collections){
@@ -49,11 +49,14 @@ export function validateLibrary(collections){
 
 export function makeCollectionTree(requests,folderDocs={}){
   const root={folders:[],requests:[]};
+  const childIndexes=new WeakMap();
   const ensure=path=>{
     let node=root;
     for(const segment of path){
-      let folder=node.folders.find(f=>f.name===segment);
-      if(!folder){folder={name:segment,folders:[],requests:[]};node.folders.push(folder);}
+      let children=childIndexes.get(node);
+      if(!children){children=new Map();childIndexes.set(node,children);}
+      let folder=children.get(segment);
+      if(!folder){folder={name:segment,folders:[],requests:[]};children.set(segment,folder);node.folders.push(folder);}
       node=folder;
     }
     return node;

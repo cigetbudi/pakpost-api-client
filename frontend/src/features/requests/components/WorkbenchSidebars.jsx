@@ -8,6 +8,8 @@ import {exportCollectionByFormat,flattenLocalCollections} from '../../import-exp
 import {ImportDestinationPicker} from '../../../components/ui/ImportDestinationPicker';
 import {defaultStorageScope,allowedStorageScope,STORAGE_WORKSPACE} from '../../import-export/services/storageScope.js';
 
+import {collectionImportLimit,validateImportFileSize} from '../../import-export/services/importLimits.js';
+
 const IMPORT_PLACEHOLDER = String.raw`curl -X POST https://postman-echo.com/post \
   -H "Content-Type: application/json" \
   -d '{"hello":"world"}'`;
@@ -43,7 +45,8 @@ export function ImportExportSidebar({requests,environments,localCollections=[],o
   async function doImport(source){
     if(!source.trim())return;
     setBusy(true);try{
-      const parsed=parseImportText(source);
+      validateImportFileSize(new TextEncoder().encode(source).byteLength,importDestination);
+      const parsed=parseImportText(source,{maxRequests:collectionImportLimit(importDestination)});
       const message=await onImport(parsed,importDestination);
       onMessage(message||`Import complete · ${importDestination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser'}`);
       setText('');
@@ -51,7 +54,7 @@ export function ImportExportSidebar({requests,environments,localCollections=[],o
   }
   async function pickFile(e){
     const file=e.target.files?.[0];e.target.value='';if(!file)return;
-    if(file.size>3*1024*1024){onMessage('Max import size is 3 MB.');return;}
+    try{validateImportFileSize(file.size,importDestination);}catch(error){onMessage(error.message);return;}
     await doImport(await file.text());
   }
   return <div className="pp-side-tool pp-exchange-panel">
