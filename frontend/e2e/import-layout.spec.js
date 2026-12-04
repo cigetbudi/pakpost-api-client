@@ -10,9 +10,11 @@ test('Import editor follows content without overlapping import actions', async (
   const panel = page.locator('.pp-exchange-panel');
   const shell = panel.locator('.pp-highlighted-import');
   const editor = shell.locator('.cm-content');
-  const actions = panel.locator('.pp-side-actions');
-  const choose = panel.getByRole('button',{name:'Choose file',exact:true});
-  const paste = panel.getByRole('button',{name:'Import pasted',exact:true});
+  const actions = panel.locator('.pp-side-actions').filter({
+    has: page.getByRole('button',{name:'Import preview',exact:true})
+  });
+  const choose = panel.locator('label.pp-collection-file-picker');
+  const paste = panel.getByRole('button',{name:'Import preview',exact:true});
   await expect(editor).toBeVisible();
   const verify = async (stage) => {
     let latest;
@@ -46,6 +48,8 @@ test('Import editor follows content without overlapping import actions', async (
       throw error;
     }
     await actions.scrollIntoViewIfNeeded();
+    await expect(actions).toBeVisible();
+    await choose.scrollIntoViewIfNeeded();
     await expect(choose).toBeVisible();
     await choose.click({trial:true});
   };
@@ -73,7 +77,13 @@ test('Import editor follows content without overlapping import actions', async (
   await expect(paste).toBeEnabled();
   await verify('short cURL');
   await paste.click({trial:true});
-  await editor.fill(JSON.stringify({items:Array.from({length:300},(_,i)=>({name:'Example '+i}))},null,2));
+  await editor.fill(JSON.stringify({
+    info:{name:'Large import fixture',schema:'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'},
+    item:Array.from({length:300},(_,i)=>({
+      name:'Example '+i,request:{method:'GET',header:[],url:'https://example.invalid/'+i}
+    }))
+  },null,2));
+  await expect(paste).toBeEnabled();
   await verify('long JSON');
   await paste.click({trial:true});
   // The tests only check layout and clickability; never actually send or import.

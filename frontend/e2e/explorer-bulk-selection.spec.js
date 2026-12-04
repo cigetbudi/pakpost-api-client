@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 async function seed(page){
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/');
   await page.evaluate(()=>{
@@ -63,10 +64,15 @@ test('folder and selected requests highlight destination collection before drop'
   const target=page.locator('.pp-local-collection-head').filter({has:page.getByRole('button',{name:'Actions for collection Bulk destination'})});
   // Folder drag across collections: highlight the receiving collection header.
   const folder=page.getByRole('button',{name:'Source',exact:true});
+  await folder.scrollIntoViewIfNeeded();
+  await target.scrollIntoViewIfNeeded();
   let from=await folder.boundingBox(),to=await target.boundingBox();
   await page.mouse.move(from.x+Math.min(90,from.width/2),from.y+from.height/2);
   await page.mouse.down();
   try{
+    await page.mouse.move(from.x+Math.min(90,from.width/2)+8,from.y+from.height/2);
+    await expect(page.locator('.pp-pointer-drag-preview')).toBeVisible();
+    to=await target.boundingBox();
     await page.mouse.move(to.x+Math.min(90,to.width/2),to.y+to.height/2,{steps:12});
     await expect(target).toHaveClass(/pp-folder-drop-target/);
     await expect(target).toHaveCSS('outline-style','solid');
@@ -80,6 +86,9 @@ test('folder and selected requests highlight destination collection before drop'
   await page.mouse.move(from.x+Math.min(90,from.width/2),from.y+from.height/2);
   await page.mouse.down();
   try{
+    await page.mouse.move(from.x+Math.min(90,from.width/2)+8,from.y+from.height/2);
+    await expect(page.locator('.pp-pointer-drag-preview')).toBeVisible();
+    to=await target.boundingBox();
     await page.mouse.move(to.x+Math.min(90,to.width/2),to.y+to.height/2,{steps:12});
     await expect(target).toHaveClass(/pp-folder-drop-target/);
     await expect(target).toHaveCSS('outline-style','solid');

@@ -12,8 +12,8 @@ export function useWorkbenchMenuDismissal({ tabMenu, setTabMenu, workspaceMenu, 
   },[tabMenu]);
   useEffect(()=>{if(!workspaceMenu)return;
     const click=e=>{if(!e.target.closest?.('.pp-collection-popup'))setWorkspaceMenu(null)};
-    const key=e=>{if(e.key==='Escape')setWorkspaceMenu(null)};
-    window.addEventListener('pointerdown',click);window.addEventListener('keydown',key);
-    return ()=>{window.removeEventListener('pointerdown',click);window.removeEventListener('keydown',key)};
+    const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setWorkspaceMenu(null);}};
+    window.addEventListener('pointerdown',click);window.addEventListener('keydown',key,true);
+    return ()=>{window.removeEventListener('pointerdown',click);window.removeEventListener('keydown',key,true)};
   },[workspaceMenu]);
 }

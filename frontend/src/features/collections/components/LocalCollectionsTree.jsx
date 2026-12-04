@@ -86,9 +86,9 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     popupAt(event,setMenu,info);
   };
   useEffect(()=>{if(!menu)return;const close=e=>{if(!e.target.closest?.('.pp-collection-popup'))setMenu(null)};
-    const escape=e=>{if(e.key==='Escape')setMenu(null)};
-    window.addEventListener('pointerdown',close);window.addEventListener('keydown',escape);
-    return ()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('keydown',escape)};
+    const escape=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setMenu(null);}};
+    window.addEventListener('pointerdown',close);window.addEventListener('keydown',escape,true);
+    return ()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('keydown',escape,true)};
   },[menu]);
   const drop=(e,targetCollectionId,targetFolderPath=[],beforeRequestId,placement='before')=>{
     const source=readFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME);
