@@ -34,14 +34,16 @@ test('export imported local collections back into nested Postman structure',()=>
   assert.equal(again.length,2);assert.deepEqual(again[1].folderPath,['My API','Users','Nested']);
 });
 
-test('collection recovery survives refresh; local storage fallback masks tokens',()=>{
+test('collection recovery survives refresh; both saved snapshots clear literal tokens',()=>{
   const storage=()=>{const values=new Map();return {getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};};
   globalThis.sessionStorage=storage();globalThis.localStorage=storage();
   const col=toLocalCollection({name:'Local',requests:[{name:'Secret',requestName:'Secret',method:'POST',url:'https://example.org',rows:[{key:'Authorization',value:'Bearer abc'}],body:'{"x":1}',folderPath:['Auth']} ]},(()=>{let i=0;return ()=>`test${++i}`})());
   writeLocalCollections([col]);
-  assert.equal(readLocalCollections()[0].requests[0].rows[0].value,'Bearer abc');
+  assert.equal(readLocalCollections()[0].requests[0].authType,'bearer');
+  assert.equal(readLocalCollections()[0].requests[0].bearerToken,'');
   sessionStorage.removeItem('pakpost_v5_collections_live');
-  assert.equal(readLocalCollections()[0].requests[0].rows[0].value,'{{REDACTED}}');
+  assert.equal(readLocalCollections()[0].requests[0].bearerToken,'');
+  assert.equal(readLocalCollections()[0].requests[0].authType,'bearer');
   assert.deepEqual(readLocalCollections()[0].requests[0].folderPath,['Auth']);
 });
 

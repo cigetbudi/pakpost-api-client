@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {portableScriptGuest} from '../../src/features/requests/services/portableScriptGuest.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -31,7 +32,7 @@ function execute(code, phase, label) {
     request: { method: 'POST', url: { path: ['products'] }, body: { raw: '{"id":"{{customerId}}"}' }, headers: {} },
     response: phase === 'post' ? { statusCode: status, elapsedMs: 124, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Request-ID': 'test-id' }, body: JSON.stringify({ id: 123, customerId: '123', responseCode: '00', success: true, access_token: 'fake-response-token', nextCursor: 'next', data: arrayData ? [{ id: 123 }] : { id: 123 } }) } : null,
   };
-  return JSON.parse(runInNewContext(prefix.replace('${JSON.stringify(initial)}', () => JSON.stringify(JSON.stringify(input))).replaceAll('${SANDBOX_LIMITS.records}', String(SANDBOX_LIMITS.records)).replaceAll('${SANDBOX_LIMITS.line}', String(SANDBOX_LIMITS.line)) + code + suffix, { CryptoJS: cryptoFixture }, { timeout: 1000 }));
+  return JSON.parse(runInNewContext(prefix.replace('${JSON.stringify(initial)}', () => JSON.stringify(JSON.stringify(input))).replace('${portableScriptGuest}',()=>portableScriptGuest).replaceAll('${SANDBOX_LIMITS.records}', String(SANDBOX_LIMITS.records)).replaceAll('${SANDBOX_LIMITS.line}', String(SANDBOX_LIMITS.line)) + code + suffix, { CryptoJS: cryptoFixture }, { timeout: 1000 }));
 }
 for (const [phase, snippets] of Object.entries(SCRIPT_SNIPPETS)) {
   test(`${phase}: labels are unique and snippets can be appended twice`, () => {

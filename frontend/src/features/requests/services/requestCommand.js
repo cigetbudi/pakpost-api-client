@@ -2,6 +2,7 @@ import { applyAuthorization } from './authorization.js';
 import { bodyFormat, buildCommand, languageFromMime, resolveRows, resolveVars } from './requestTools.js';
 import { stripJsonComments } from './jsonComments.js';
 import { isEnabled } from './requestMetadata.js';
+import {uniqueHeaders,rawContentType,setHeader,headerName} from './generatedHeaders.js';
 
 /** Shared transport command: used by Send, codegen and script preview. */
 export function buildRequestCommand(request, vars) {
@@ -30,19 +31,24 @@ export function buildRequestPreview(request) {
   const query = params.filter(x => x.key.trim() && isEnabled(x))
     .map(x => `${encodeURIComponent(x.key)}=${encodeURIComponent(x.value || '')}`).join('&');
   const target = url + (query ? (url.includes('?') ? '&' : '?') + query : '');
-  const headers = Object.fromEntries(rows.filter(x => x.key.trim() && isEnabled(x))
-    .map(x => [x.key.trim(), x.value]));
-  if (fmt.mode === 'raw' && body && !rows.some(x => x.key?.trim().toLowerCase() === 'content-type' && x.enabled === false)
-    && !Object.keys(headers).some(x => x.toLowerCase() === 'content-type')) headers['Content-Type'] = fmt.mime;
-  if (auth.authType === 'bearer' && auth.bearerToken.trim()) headers.Authorization = 'Bearer {{REDACTED_SECRET}}';
-  if (auth.authType === 'basic') headers.Authorization = 'Basic {{REDACTED_SECRET}}';
-  if (auth.authType === 'apiKey' && auth.apiKeyIn === 'header' && auth.apiKeyName.trim())
-    headers[auth.apiKeyName.trim()] = '{{REDACTED_SECRET}}';
+  const headers = uniqueHeaders(rows.filter(x => x.key.trim() && isEnabled(x)).map(x => [x.key.trim(), x.value]));
+  const preparedBody=languageFromMime(format)==='json'?stripJsonComments(body):body;
+  let contentType=fmt.mime==='none'?null:fmt.mime;
+  if(fmt.mode==='raw'){
+    const mime=rawContentType(headers,rows,{},format);
+    contentType=mime.value;
+    if(mime.source==='Configured'||(preparedBody&&mime.value))setHeader(headers,'Content-Type',mime.value);
+  }
+  if(['urlencoded','multipart'].includes(fmt.mode))for(const key of Object.keys(headers))if(headerName(key)==='content-type')delete headers[key];
+  if (auth.authType === 'bearer' && auth.bearerToken.trim()) setHeader(headers,'Authorization','Bearer {{REDACTED_SECRET}}');
+  if (auth.authType === 'basic'&&(auth.basicUsername||auth.basicPassword)) setHeader(headers,'Authorization','Basic {{REDACTED_SECRET}}');
+  if (auth.authType === 'apiKey' && auth.apiKeyIn === 'header' && auth.apiKeyName.trim()&&auth.apiKeyValue)
+    setHeader(headers,auth.apiKeyName.trim(),'{{REDACTED_SECRET}}');
   const queryAuth = auth.authType === 'apiKey' && auth.apiKeyIn === 'query' && auth.apiKeyName.trim()
     ? `${target}${target.includes('?') ? '&' : '?'}${encodeURIComponent(auth.apiKeyName.trim())}={{REDACTED_SECRET}}` : target;
   return {method, url: queryAuth, headers: maskRequestSecrets({headers}).headers,
-    body: languageFromMime(format) === 'json' ? stripJsonComments(body) : body,
-    bodyMode: fmt.mode, contentType: format,
+    body: preparedBody,
+    bodyMode: fmt.mode, contentType,
     formFields: formFields.map(x => ({ key: x.key, value: x.value, fileName: x.fileName, base64: x.fileBase64 })),
     fileName: binaryFile.name};
 }
@@ -51,6 +57,10 @@ export function buildRedactedCodeRequest({ request, variableMap, allVariableMap 
   const command = buildRequestCommand(request, variableMap);
   maskRequestSecrets(command);
   const { auth } = request;
+  if (auth.authType === 'apiKey' && auth.apiKeyIn !== 'query' && auth.apiKeyName.trim()) {
+    const name=headerName(resolveVars(auth.apiKeyName.trim(),allVariableMap||variableMap,false).value);
+    for(const key of Object.keys(command.headers))if(headerName(key)===name)command.headers[key]='{{REDACTED_SECRET}}';
+  }
   if (auth.authType === 'apiKey' && auth.apiKeyIn === 'query' && auth.apiKeyName.trim()) {
     try {
       const target = new URL(command.url);

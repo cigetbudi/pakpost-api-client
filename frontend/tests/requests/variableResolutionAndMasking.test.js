@@ -44,7 +44,9 @@ test('URL, param/header, authorization, form data and raw body share variable su
   const cm=read('../../src/features/requests/components/Editors.jsx');
   assert.match(app,/<VariableUrlInput[^\n]*\{\.\.\.variableUi\}/);
   assert.match(app,/<KeyValueEditor kind="params"[^\n]*variableUi=\{variableUi\}/);
-  assert.match(app,/<KeyValueEditor kind="headers"[^\n]*variableUi=\{variableUi\}/);
+  const headers=read('../../src/features/requests/components/RequestHeadersView.jsx');
+  assert.match(app,/<RequestHeadersView\b[^>]*Editor=\{KeyValueEditor\}[^>]*variableUi=\{variableUi\}/);
+  assert.match(headers,/<Editor\b[^>]*kind="headers"[^>]*variableUi=\{variableUi\}/);
   assert.match(app,/ariaLabel="Bearer token"/);
   assert.match(read('../../src/features/requests/components/RequestBody.jsx'),/ariaLabel="Form field value"/);
   assert.match(kv,/VariableAwareInput/);

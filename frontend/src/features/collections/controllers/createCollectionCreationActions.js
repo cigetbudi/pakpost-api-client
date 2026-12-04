@@ -1,4 +1,4 @@
-import {collectionImportLimit,validateImportFileSize} from '../../import-export/services/importLimits.js';
+import {prepareCollectionImport} from '../../import-export/services/smartCollectionImport.js';
 // Create Local/Cloud collections and import a collection document.
 export function createCollectionCreationActions(dependencies) {
   const {
@@ -42,8 +42,7 @@ export function createCollectionCreationActions(dependencies) {
       setCollectionImportBusy(true);setCollectionImportError('');
       try{
         const destination=allowedStorageScope(!!token,collectionImportDestination);
-        validateImportFileSize(collectionImportFile.size,destination);
-        const parsed=parseImportText(await collectionImportFile.text(),{maxRequests:collectionImportLimit(destination)});
+        const {parsed}=await prepareCollectionImport(collectionImportFile,destination,{parse:parseImportText});
         if(parsed.kind==='environment'||(parsed.kind==='pakpost'&&!parsed.requests?.length))
           throw Error('This file has no collections. Use Environments or Import / Export to import it.');
         if(!collectionImportSources(parsed).length)

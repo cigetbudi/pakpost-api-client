@@ -65,3 +65,9 @@ Exact package license/copyright texts are appended to `THIRD_PARTY_LICENSES.txt`
 - New dependency: tauri-plugin-updater 2.14.1 and its resolved transitives.
   Refresh the version-specific third-party license and corresponding-source
   evidence from the updated Cargo.lock before publishing any installer.
+
+## v0.1.4 native compression dependencies
+
+- `async-compression` 0.4.54 — MIT OR Apache-2.0
+- `compression-codecs` 0.4.49 — MIT OR Apache-2.0
+- `compression-core` 0.4.34 — MIT OR Apache-2.0

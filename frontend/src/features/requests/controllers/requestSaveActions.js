@@ -1,3 +1,4 @@
+import {redactSavedRequest} from '../services/credentialPolicy.js';
 import { createResponseExampleSaveActions } from './createResponseExampleSaveActions.js';
 // Feature controller. Actions execute with the current Workbench context supplied
 // by App; no global state, persistence middleware or extra network requests.
@@ -21,10 +22,17 @@ export function createRequestSaveActions(dependencies) {
   }
 
   const activeSource=()=>openTabs.find(t=>t.id===activeTabRef.current)?.source;
-  const currentSavePayload=(name,examples=responseExamples)=>({name,method,url,headersJson:encodeStoredHeaders(rows,params,documentation,examples,currentAuth()),body,
+  const currentSavePayload=(name,examples=responseExamples)=>{
+    const auth=currentAuth();const saved=redactSavedRequest({url,rows,params,...auth});
+    return {name,method,url:saved.url,headersJson:encodeStoredHeaders(saved.rows,saved.params,documentation,examples,auth),body,
     bodyMode:bodyFormat(format).mode,contentType:format,
     formFieldsJson:JSON.stringify(formFields.map(({key,value,fileName,contentType})=>({key,value,fileName,contentType}))),
-    preRequestScript:preScript,postResponseScript:postScript});
+    preRequestScript:preScript,postResponseScript:postScript};};
+  const credentialNotice=draft=>{
+    const clean=redactSavedRequest(draft);
+    return ['bearerToken','basicUsername','basicPassword','apiKeyValue','url','rows','params'].some(key=>JSON.stringify(clean[key]??'')!==JSON.stringify(draft[key]??''))
+      ? ' · Literal credentials cleared in saved copy; current tab unchanged.' : '';
+  };
   function openSaveAs(destination=null){
     const origin=destination||activeSource();
     setSaveScope(origin?.scope==='workspace'&&!canEditCloud?'local':origin?.scope||'local');
@@ -86,7 +94,7 @@ export function createRequestSaveActions(dependencies) {
       // The request now belongs to a real saved entity; later Save calls update that same ID.
       setOpenTabs(tabs=>tabs.map(t=>t.id===tabId?tabSaved(t,savedSource,savedDraft,name):t));
       setRemoteAlerts(old=>{if(!old[tabId])return old;const next={...old};delete next[tabId];return next;});
-      setNotice(origin.pending?`Created ${name} in collection`:`Saved changes to ${name}`);
+      setNotice((origin.pending?`Created ${name} in collection`:`Saved changes to ${name}`)+credentialNotice(savedDraft));
     });
   }
   async function saveRequest(e){
@@ -115,7 +123,7 @@ export function createRequestSaveActions(dependencies) {
         }
       }
       setOpenTabs(ts=>ts.map(t=>t.id===tabId?tabSaved(t,source,savedDraft,saveName):t));
-      setSaveOpen(false);setNotice(`Saved ${saveName}`);
+      setSaveOpen(false);setNotice(`Saved ${saveName}`+credentialNotice(savedDraft));
     });
   }
 

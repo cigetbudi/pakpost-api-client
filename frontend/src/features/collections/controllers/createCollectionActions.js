@@ -1,3 +1,4 @@
+import {planCollectionDeletion,planCollectionMove} from '../services/collectionGroup.js';
 import { createCollectionOpenActions } from './createCollectionOpenActions.js';
 import { createCollectionCreationActions } from './createCollectionCreationActions.js';
 import {collectionParentChain} from '../services/collectionHierarchy.js';
@@ -122,6 +123,16 @@ export function createCollectionActions(dependencies) {
     }
 
   function handleLocalMenu(item){
+      if(item.action==='moveCollectionGroup'||item.action==='deleteCollectionGroup'){
+        try{
+          const deleting=item.action==='deleteCollectionGroup';
+          const ids=deleting?new Set(planCollectionDeletion(localCollections,item.ids)):null;
+          const next=deleting?localCollections.filter(c=>!ids.has(c.id)):planCollectionMove(localCollections,item.ids,item.targetId,item.placement).collections;
+          setLocalCollections(validateLibrary(next));
+          if(deleting){setOpenTabs(tabs=>tabs.map(t=>t.source?.scope==='local'&&ids.has(t.source.collectionId)?{...t,source:null}:t));setUndoLocalDelete?.(null);}
+          setNotice(deleting?'Selected Local collections deleted. Open drafts are preserved.':'Selected Local collections moved.');return true;
+        }catch(error){setNotice(getMessage(error));return false;}
+      }
       if(item.action==='bulkDelete'||item.action==='bulkMove')return handleLocalBulk(item);
       const {action,collectionId,requestId,folderPath}=item;
       const collection=localCollections.find(c=>c.id===collectionId);

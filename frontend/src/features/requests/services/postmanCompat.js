@@ -16,6 +16,7 @@ export function postmanRequestSnapshot({ method, url, headers, body, format }, v
   const formatMode = bodyFormat(format).mode;
   return {
     method: String(method || 'GET').toUpperCase(),
+    contentType:format,
     url: { raw: String(url || ''), path: path.split('/').filter(Boolean) },
     headers: { ...(headers || {}) },
     body: formatMode === 'raw' ? { mode: 'raw', raw: String(body ?? '') } : null,

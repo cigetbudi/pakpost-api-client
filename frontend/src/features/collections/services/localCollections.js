@@ -1,3 +1,5 @@
+import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
+import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
 /** Browser-local imported collections. Nothing is sent to a remote workspace. */
 import {blankDraft, safeExportDraft} from '../../import-export/services/importExport.js';
 import {validateCollectionVariableRows} from './collectionVariableSession.js';
@@ -12,7 +14,7 @@ const uid=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID()
 
 export function toLocalCollection(source,idFactory=uid){
   const requests=(source?.requests||[]).map(r=>({
-    ...blankDraft(),...r,
+    ...blankDraft(),...redactSavedRequest(normalizeImportedAuthorization(r)),
     id:idFactory(),
     requestName:String(r.requestName||r.name||'Imported Request'),
     folderPath:Array.isArray(r.folderPath)?r.folderPath.map(String):[],
@@ -84,7 +86,7 @@ export function safeLocalCollectionsSnapshot(collections) {
   validateLibrary(collections);
   return {version:1,collections:collections.map(c=>({...c,
     variables:(c.variables||[]).map(v=>v.isSecret?{...v,value:''}:v),
-    requests:(c.requests||[]).map(r=>safeExportDraft(r,false)),
+    requests:(c.requests||[]).map(r=>safeExportDraft(redactSavedRequest(r),false)),
   }))};
 }
 
@@ -102,7 +104,7 @@ export function readLocalCollections(){
 export function writeLocalCollections(collections){
   try{
     validateLibrary(collections);
-    const normalized=collections.map(c=>({...c,requests:c.requests.map(r=>({...r,
+    const normalized=collections.map(c=>({...c,requests:c.requests.map(r=>({...redactSavedRequest(r),
       binaryFile:{name:r.binaryFile?.name||'',base64:''},
       formFields:(r.formFields||[]).map(f=>({...f,fileBase64:undefined})),
       responseExamples:(r.responseExamples||[]).map(example=>({...example,headers:{...(example.headers||{})}})),
@@ -110,11 +112,10 @@ export function writeLocalCollections(collections){
     }))}));
     const live=JSON.stringify({version:1,collections:normalized});
     if(live.length<=MAX_BYTES)sessionStorage.setItem(LIVE,live);
-    // Local secret values survive refresh in the same tab (sessionStorage only).
-    // They never enter persistent localStorage recovery.
+    // Request credentials are cleared in both snapshots; collection variable session behavior is unchanged.
     const fallback=JSON.stringify({version:1,collections:normalized.map(c=>({...c,
       variables:(c.variables||[]).map(v=>v.isSecret?{...v,value:''}:v),
-      requests:c.requests.map(r=>safeExportDraft(r,false))}))});
+      requests:c.requests.map(r=>safeExportDraft(redactSavedRequest(r),false))}))});
     if(fallback.length<=MAX_BYTES)localStorage.setItem(FALLBACK,fallback);
   }catch{/* Persistence must never interrupt request editing. */}
 }

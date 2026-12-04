@@ -1,3 +1,4 @@
+import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
 /** Postman Collection v2.1 import; preserves folders, auth and examples. */
 import {EMPTY,safeString,sanitizeRows,blankDraft,mimeFromHeaders} from './draftFormat.js';
 import {splitQuery} from './curlImport.js';
@@ -51,7 +52,7 @@ export function parsePostmanCollection(doc,{maxRequests}={}){
         draft.apiKeyIn=String(items.find?.(x=>x.key==='in')?.value||'header').toLowerCase()==='query'?'query':'header';
       }
       draft.preScript=merge(parentPre,pmScript(item.event,'prerequest'));draft.postScript=merge(parentPost,pmScript(item.event,'test'));draft.documentation=safeString(req.description||item.description);draft.responseExamples=parsePmResponses(item.response);
-      result.push(draft);
+      result.push(normalizeImportedAuthorization(draft));
       if(result.length>limit)throw Error(`Import limit: maximum ${limit} requests.`);
     }
   };

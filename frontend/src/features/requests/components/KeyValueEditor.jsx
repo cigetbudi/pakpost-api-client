@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Check,ChevronDown,Plus,X} from 'lucide-react';
+import {Check,ChevronDown,Lock,Plus,X} from 'lucide-react';
 import {emptyRow,isEnabled} from '../services/requestMetadata.js';
 import {VariableAwareInput,VariableOverlay} from './VariableAwareInput.jsx';
 
@@ -39,12 +39,20 @@ function ContentTypeInput({value,onChange,variableUi={}}){
 }
 
 /** Shared Headers / Params editor. No new UI library, and no per-row timers. */
-export function KeyValueEditor({kind,rows,onChange,variableUi={}}){
+export function KeyValueEditor({kind,rows:providedRows,onChange,variableUi={},generatedHeaders=[],headerAction=null,readOnly=false,statusLabel="Read-only · Last completed request"}){
   const headers=kind==='headers';
+  const rows=readOnly?[]:providedRows;
   function update(index,patch){onChange(previous=>previous.map((row,i)=>i===index?{...row,...patch}:row));}
   return <>
-    <div className="pp-form-caption"><span>{headers?'REQUEST HEADERS':'QUERY PARAMETERS'}</span><span>Disabled rows are saved but not sent</span></div>
-    <div className="pp-kv-detail-heading"><span>ON</span><span>KEY</span><span>VALUE</span><span>DESCRIPTION (OPTIONAL)</span><span/></div>
+    <div className="pp-form-caption"><span>{readOnly?'EFFECTIVE REQUEST HEADERS':headers?'REQUEST HEADERS':'QUERY PARAMETERS'}</span>{readOnly?<span>{statusLabel}</span>:headers&&headerAction?headerAction:<span>Unchecked rows are saved but not sent</span>}</div>
+    <div className="pp-kv-detail-heading"><span>ON</span><span>KEY</span><span>VALUE</span><span>{readOnly?'SOURCE':'DESCRIPTION (OPTIONAL)'}</span><span/></div>
+    {headers&&generatedHeaders.map(header=><div key={header.source+':'+header.key} className="pp-kv-detail-row disabled" aria-label={`${readOnly?'Effective':'Generated'} ${header.key} header`} title={!readOnly&&header.source==='Authorization'?'Generated from Authorization. Edit in the Authorization tab.':header.description}>
+      <label className="pp-kv-detail-checkbox"><input type="checkbox" aria-label={readOnly?"Effective header included":"Generated header enabled"} checked={!header.transportManaged} disabled readOnly/></label>
+      <input value={header.key} aria-label={readOnly?"Effective header key":"Generated header key"} disabled readOnly/>
+      <input value={header.value} placeholder="Not set" title={header.masked?"Credential masked":header.value} aria-label={readOnly?"Effective header value":"Generated header value"} disabled readOnly/>
+      <input value={header.description} aria-label={readOnly?"Effective header source":"Generated header description"} disabled readOnly/>
+      <button type="button" className="icon-btn" aria-label={readOnly?"Effective header cannot be edited":"Generated header cannot be removed here"} disabled><Lock size={15}/></button>
+    </div>)}
     {(rows||[]).map((r,i)=><div className={`pp-kv-detail-row ${!isEnabled(r)?'disabled':''}`} key={i}>
       <label className="pp-kv-detail-checkbox" title={isEnabled(r)?'Disable row':'Enable row'}><input type="checkbox" aria-label={`${headers?'Header':'Query parameter'} ${i+1} enabled`} checked={isEnabled(r)} onChange={e=>update(i,{enabled:e.target.checked})}/></label>
       <VariableAwareInput value={r.key||''} placeholder={headers?'Content-Type':'parameter'} ariaLabel={headers?'Header key':'Query key'} onChange={value=>update(i,{key:value})} {...variableUi}/>
@@ -53,6 +61,6 @@ export function KeyValueEditor({kind,rows,onChange,variableUi={}}){
       <input value={r.description||''} placeholder="What is this used for?" aria-label={`${headers?'Header':'Query'} description`} onChange={e=>update(i,{description:e.target.value})}/>
       <button type="button" className="icon-btn" aria-label={headers?'Remove header':'Remove query parameter'} onClick={()=>onChange(previous=>previous.filter((_,j)=>j!==i))}><X size={15}/></button>
     </div>)}
-    <button className="pp-inline-add" type="button" onClick={()=>onChange(previous=>[...previous,emptyRow()])}><Plus size={14}/> {headers?'Add header':'Add parameter'}</button>
+    {!readOnly&&<button className="pp-inline-add" type="button" onClick={()=>onChange(previous=>[...previous,emptyRow()])}><Plus size={14}/> {headers?'Add header':'Add parameter'}</button>}
   </>;
 }

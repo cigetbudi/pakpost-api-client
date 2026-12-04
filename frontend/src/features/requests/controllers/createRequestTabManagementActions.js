@@ -1,3 +1,4 @@
+import {planMixedTabClose} from '../../collections/services/mixedTabClose.js';
 // Close, duplicate, unsaved confirmation and tab context menu.
 export function createRequestTabManagementActions(dependencies) {
   const {
@@ -10,7 +11,7 @@ export function createRequestTabManagementActions(dependencies) {
   function closeTab(id){performTabAction('close',id);}
   function performTabAction(action,id,confirmed=false){
       setTabMenu(null);
-      if(action==='pin'){setOpenTabs(tabs=>tabs.map(tab=>tab.id===id?{...tab,pinned:!tab.pinned}:tab));return;}
+      if(action==='pin'){if(dependencies.collectionWorkbench?.tabs.some(t=>t.id===id))dependencies.collectionWorkbench.pin(id);else setOpenTabs(tabs=>tabs.map(tab=>tab.id===id?{...tab,pinned:!tab.pinned,preview:false}:tab));return;}
       if(action==='duplicate'){
         stashActive();const source=draftsRef.current[id];if(!source)return;
         const newId=`t${++tabSequence.current}`;
@@ -23,6 +24,29 @@ export function createRequestTabManagementActions(dependencies) {
         selectTabFromDraft(newId);return;
       }
       stashActive();
+      const collection=dependencies.collectionWorkbench;
+      if(collection?.tabs.length){
+        const mixed=planMixedTabClose(collection.activeId?openTabs.filter(t=>!t.implicitFallback):openTabs,collection.tabs,collection.orderRef.current,id,collection.activeId||activeTabRef.current,action);
+        if(mixed.blocked.length||dependencies.executionRef?.current&&mixed.requestIds.includes(dependencies.executionRef.current.tabId||activeTabRef.current)){dependencies.setNotice?.('Wait for the active operation before closing tabs.');return;}
+        const unsaved=mixed.requestIds.filter(key=>needsCloseConfirmation(openTabs.find(t=>t.id===key),draftsRef.current[key])).concat(mixed.collectionIds.filter(key=>collection.tabs.find(t=>t.id===key)?.dirty));
+        if(!confirmed&&unsaved.length){setCloseConfirmation({action,id,unsaved,names:Object.fromEntries(collection.tabs.map(t=>[t.id,t.target.name]))});return;}
+        setCloseConfirmation(null);
+        const remaining=openTabs.filter(t=>!mixed.requestIds.includes(t.id));
+        for(const key of mixed.requestIds)delete draftsRef.current[key];
+        const nextCollection=collection.tabs.some(t=>t.id===mixed.nextActiveId)?mixed.nextActiveId:null;
+        if(!remaining.length){
+          const blank=freshRequest('Untitled Request'),blankId=`t${++tabSequence.current}`;
+          draftsRef.current[blankId]=blank;
+          setOpenTabs([{id:blankId,name:'Untitled Request',savedName:'Untitled Request',method:'GET',implicitFallback:!!nextCollection,savedFingerprint:requestFingerprint(blank,'Untitled Request')}]);
+          selectTabFromDraft(blankId);
+        }else{
+          setOpenTabs(remaining);
+          const next=remaining.find(t=>t.id===mixed.nextActiveId)||remaining.find(t=>t.id===activeTabRef.current)||remaining[0];
+          if(next.id!==activeTabRef.current)selectTabFromDraft(next.id);
+        }
+        collection.closeMany(mixed.collectionIds,nextCollection);
+        return;
+      }
       const plan=planTabClose(openTabs,id,activeTabRef.current,action);
       if(!confirmed){
         const unsaved=plan.removedIds.filter(tabId=>{

@@ -3,7 +3,7 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use reqwest::{
     Client, Method, Url,
-    header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue},
+    header::{ACCEPT, ACCEPT_ENCODING, CONTENT_TYPE, RANGE, USER_AGENT, HeaderMap, HeaderName, HeaderValue},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -49,6 +49,7 @@ pub struct NativeResponse {
     elapsed_ms: u64,
     timing: NativeTiming,
     headers: HashMap<String, String>,
+    prepared_transport_headers: HashMap<String, String>,
     body: String,
     truncated: bool,
     is_binary: bool,
@@ -84,11 +85,11 @@ pub fn cancel_native_http(state: tauri::State<'_, NativeCancellation>, request_i
     Ok(())
 }
 #[tauri::command]
-pub async fn send_cancelable_native_http(state: tauri::State<'_, NativeCancellation>, request_id: String, command: NativeCommand) -> Result<NativeResponse,String> {
+pub async fn send_cancelable_native_http(app: tauri::AppHandle, state: tauri::State<'_, NativeCancellation>, request_id: String, command: NativeCommand) -> Result<NativeResponse,String> {
     let receiver={let mut slots=state.0.lock().map_err(|_| "Cancellation state unavailable")?;
         slots.get_mut(&request_id).and_then(|slot|slot.receiver.take()).ok_or("Unknown execution ID")?};
     // The cancellation future is polled first, so a prior cancellation cannot dispatch HTTP.
-    let output=match futures_util::future::select(Box::pin(receiver),Box::pin(send_native_http(command))).await {
+    let output=match futures_util::future::select(Box::pin(receiver),Box::pin(send_native_http(app, command))).await {
         futures_util::future::Either::Left((_cancelled,_http))=>Err("Native request cancelled".into()),
         futures_util::future::Either::Right((response,_cancel))=>response,
     };
@@ -110,8 +111,66 @@ fn decoded_file(encoded: &str) -> Result<Vec<u8>, String> {
     Ok(decoded)
 }
 
+// Inspect the request builder, not the wire. Do not copy arbitrary headers or
+// user-supplied values into the response metadata (including custom auth keys).
+fn prepared_transport_headers(
+    prepared: &HeaderMap,
+    explicit: &HashMap<String, String>,
+) -> HashMap<String, String> {
+    let mut result = HashMap::new();
+    for key in ["content-type", "content-length", "accept", "accept-encoding", "user-agent"] {
+        if explicit.keys().any(|name| name.eq_ignore_ascii_case(key)) {
+            continue;
+        }
+        let all = prepared.get_all(key);
+        let mut values = all.iter();
+        let Some(value) = values.next().and_then(|v| v.to_str().ok()) else { continue; };
+        if values.next().is_some() { continue; }
+        let safe = match key {
+            "content-length" => value.len() <= 12 && value.parse::<u64>().is_ok(),
+            "content-type" => matches!(value,
+                "application/json" | "application/ld+json" | "application/hal+json" |
+                "application/vnd.api+json" | "application/xml" | "text/xml" |
+                "text/html" | "text/plain" | "application/x-www-form-urlencoded" |
+                "application/octet-stream") || value.strip_prefix("multipart/form-data; boundary=")
+                    .is_some_and(|boundary| !boundary.is_empty() && boundary.len() <= 200 &&
+                        boundary.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))),
+            _ => !value.is_empty() && value.len() <= 256 && value.bytes().all(|c| (32..=126).contains(&c)),
+        };
+        if safe { result.insert(key.to_string(), value.to_string()); }
+    }
+    result
+}
+
+// Defaults are inserted into the real request, never the saved collection.
+// Preserve explicit/script values. Range requests must not negotiate compressed bytes by default.
+fn apply_native_defaults(headers: &mut HeaderMap, version: &str) -> Result<(), String> {
+    if !headers.contains_key(ACCEPT) {
+        headers.insert(ACCEPT, HeaderValue::from_static("*/*"));
+    }
+    if !headers.contains_key(ACCEPT_ENCODING) && !headers.contains_key(RANGE) {
+        headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate, br"));
+    }
+    if !headers.contains_key(USER_AGENT) {
+        let value = HeaderValue::from_str(&format!("PakPost/{version}"))
+            .map_err(|_| "Invalid application version".to_string())?;
+        headers.insert(USER_AGENT, value);
+    }
+    Ok(())
+}
+
+fn native_client_builder() -> reqwest::ClientBuilder {
+    Client::builder()
+        .gzip(true)
+        .brotli(true)
+        .deflate(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(25))
+}
+
 #[tauri::command]
-pub async fn send_native_http(command: NativeCommand) -> Result<NativeResponse, String> {
+pub async fn send_native_http(app: tauri::AppHandle, command: NativeCommand) -> Result<NativeResponse, String> {
     let url = Url::parse(&command.url).map_err(|_| "Invalid HTTP URL".to_string())?;
     if !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
@@ -144,12 +203,11 @@ pub async fn send_native_http(command: NativeCommand) -> Result<NativeResponse, 
             HeaderValue::from_str(value).map_err(|_| format!("Invalid HTTP header: {key}"))?;
         headers.insert(name, val);
     }
-    let client = Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(25))
+    apply_native_defaults(&mut headers, &app.package_info().version.to_string())?;
+    let client = native_client_builder()
         .build()
         .map_err(|e| format!("Native HTTP initialization failed: {e}"))?;
+    let explicit_content_type = headers.contains_key(CONTENT_TYPE);
     let mut request = client.request(method.clone(), url).headers(headers);
     if method != Method::GET && method != Method::HEAD {
         match command.body_mode.as_str() {
@@ -198,8 +256,10 @@ pub async fn send_native_http(command: NativeCommand) -> Result<NativeResponse, 
             "binary" => {
                 let bytes = decoded_file(command.file_base64.as_deref().unwrap_or(""))?;
                 request = request.body(bytes);
-                if let Some(mime) = &command.content_type {
-                    request = request.header(CONTENT_TYPE, mime);
+                if !explicit_content_type {
+                    if let Some(mime) = &command.content_type {
+                        request = request.header(CONTENT_TYPE, mime);
+                    }
                 }
             }
             "raw" | "" => {
@@ -207,16 +267,21 @@ pub async fn send_native_http(command: NativeCommand) -> Result<NativeResponse, 
                     return Err("Request body exceeds 16 MiB".into());
                 }
                 request = request.body(command.body);
-                if let Some(mime) = &command.content_type {
-                    request = request.header(CONTENT_TYPE, mime);
+                if !explicit_content_type {
+                    if let Some(mime) = &command.content_type {
+                        request = request.header(CONTENT_TYPE, mime);
+                    }
                 }
             }
             _ => return Err("Unsupported request body mode".into()),
         }
     }
     let start = Instant::now();
-    let mut response = request
-        .send()
+    let prepared = request.build()
+        .map_err(|e| format!("Native request failed: {e}"))?;
+    let prepared_transport_headers = prepared_transport_headers(prepared.headers(), &command.headers);
+    let mut response = client
+        .execute(prepared)
         .await
         .map_err(|e| format!("Native request failed: {e}"))?;
     let headers_ms = start.elapsed().as_millis().min(u64::MAX as u128) as u64;
@@ -268,8 +333,106 @@ pub async fn send_native_http(command: NativeCommand) -> Result<NativeResponse, 
         elapsed_ms: total_ms,
         timing: NativeTiming{headers_ms,body_ms:total_ms.saturating_sub(headers_ms),total_ms},
         headers: response_headers,
+        prepared_transport_headers,
         body,
         truncated,
         is_binary,
     })
+}
+
+#[cfg(test)]
+mod prepared_header_tests {
+    use super::*;
+
+    #[test]
+    fn only_generated_allowlisted_headers_are_reported() {
+        let mut prepared = HeaderMap::new();
+        prepared.insert("content-type", HeaderValue::from_static("multipart/form-data; boundary=abc-123"));
+        prepared.insert("content-length", HeaderValue::from_static("42"));
+        prepared.insert("authorization", HeaderValue::from_static("Bearer secret"));
+        prepared.insert("user-agent", HeaderValue::from_static("custom secret"));
+        let explicit = HashMap::from([("User-Agent".to_string(), "custom secret".to_string())]);
+        let result = prepared_transport_headers(&prepared, &explicit);
+        assert_eq!(result.get("content-length").map(String::as_str), Some("42"));
+        assert_eq!(result.get("content-type").map(String::as_str), Some("multipart/form-data; boundary=abc-123"));
+        assert_eq!(result.len(), 2);
+        prepared.append("content-type", HeaderValue::from_static("text/plain"));
+        assert!(!prepared_transport_headers(&prepared, &explicit).contains_key("content-type"));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn multipart_builder_exposes_generated_boundary_without_network() {
+        let client = Client::builder().build().unwrap();
+        let form = reqwest::multipart::Form::new().text("sample", "hello");
+        let request = client.post("http://127.0.0.1:8080/anything")
+            .multipart(form).build().unwrap();
+        let metadata = prepared_transport_headers(request.headers(), &HashMap::new());
+        let mime = metadata.get("content-type").expect("multipart boundary");
+        assert!(mime.starts_with("multipart/form-data; boundary="));
+        // Some serializers know the full length before dispatch; if available,
+        // it must be a positive integer. No assumption about wire framing.
+        if let Some(length) = metadata.get("content-length") {
+            assert!(length.parse::<u64>().unwrap() > 5);
+        }
+    }
+
+    #[test]
+    fn native_defaults_are_observable_and_do_not_replace_explicit_values() {
+        let mut headers = HeaderMap::new();
+        apply_native_defaults(&mut headers, "0.1.4").unwrap();
+        assert_eq!(headers[ACCEPT], "*/*");
+        assert_eq!(headers[ACCEPT_ENCODING], "gzip, deflate, br");
+        assert_eq!(headers[USER_AGENT], "PakPost/0.1.4");
+        assert_eq!(prepared_transport_headers(&headers, &HashMap::new()).len(), 3);
+        let mut custom = HeaderMap::new();
+        custom.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        custom.insert(USER_AGENT, HeaderValue::from_static("Custom/1"));
+        custom.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+        apply_native_defaults(&mut custom, "0.1.4").unwrap();
+        assert_eq!(custom[ACCEPT], "application/json");
+        assert_eq!(custom[USER_AGENT], "Custom/1");
+        assert_eq!(custom[ACCEPT_ENCODING], "identity");
+        let mut range = HeaderMap::new();
+        range.insert(RANGE, HeaderValue::from_static("bytes=0-9"));
+        apply_native_defaults(&mut range, "0.1.4").unwrap();
+        assert!(!range.contains_key(ACCEPT_ENCODING));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn native_client_decodes_gzip_deflate_and_brotli_over_loopback() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let fixtures: [(&'static str, &'static [u8]); 3] = [
+            ("gzip", &[31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 171, 86, 202, 207, 86, 178, 42, 41, 42, 77, 213, 81, 202, 77, 45, 46, 78, 76, 79, 85, 178, 82, 10, 72, 204, 14, 200, 47, 46, 81, 72, 206, 207, 45, 40, 2, 138, 102, 230, 231, 41, 213, 2, 0, 114, 7, 107, 103, 43, 0, 0, 0]),
+            ("deflate", &[120, 156, 171, 86, 202, 207, 86, 178, 42, 41, 42, 77, 213, 81, 202, 77, 45, 46, 78, 76, 79, 85, 178, 82, 10, 72, 204, 14, 200, 47, 46, 81, 72, 206, 207, 45, 40, 2, 138, 102, 230, 231, 41, 213, 2, 0, 72, 84, 15, 120]),
+            ("br", &[27, 42, 0, 248, 157, 7, 118, 236, 196, 26, 195, 96, 249, 156, 97, 168, 69, 160, 232, 246, 22, 212, 91, 233, 244, 229, 90, 216, 92, 55, 34, 201, 44, 64, 73, 18, 118, 25, 40, 23, 9, 76, 72, 223, 35, 10][..])
+        ];
+        for (encoding, compressed) in fixtures {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                socket.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 1024];
+                while !request.ends_with(b"\r\n\r\n") {
+                    let n = socket.read(&mut chunk).unwrap();
+                    assert!(n > 0 && request.len() < 16 * 1024);
+                    request.extend_from_slice(&chunk[..n]);
+                }
+                let text = String::from_utf8_lossy(&request).to_ascii_lowercase();
+                assert!(text.contains("accept-encoding: gzip, deflate, br"));
+                assert!(text.contains("user-agent: pakpost/0.1.4"));
+                write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: {encoding}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", compressed.len()).unwrap();
+                socket.write_all(compressed).unwrap();
+            });
+            let mut headers = HeaderMap::new();
+            apply_native_defaults(&mut headers, "0.1.4").unwrap();
+            let client = native_client_builder().no_proxy().build().unwrap();
+            let response = client.get(format!("http://{address}/")).headers(headers).send().await.unwrap();
+            assert_eq!(response.bytes().await.unwrap().as_ref(), br#"{"ok":true,"message":"PakPost compression"}"#);
+            server.join().unwrap();
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import {brunoEnvironmentRows} from '../../import-export/services/brunoJson.js';
 /** Offline environment import. Never evaluates scripts, uploads input, or resolves remote URLs. */
 import {normalizeHoppscotchVariables} from '../../import-export/services/hoppscotchCompat.js';
 
@@ -31,6 +32,7 @@ const prepared=items=>{
 /** Returns null for non-environment documents, rather than accepting arbitrary JSON. */
 export function parseEnvironmentDocument(data){
   const doc=object(data);
+  if(doc.info?.type==='bruno-environment')return prepared(brunoEnvironmentRows(doc));
   // Native Hoppscotch JSON: {id,v,name,variables:[{key,initialValue,currentValue,secret}]}.
   if(Array.isArray(doc.variables)&&doc.variables.every(variable=>variable&&typeof variable==='object')&&
     (doc.variables.some(variable=>Object.hasOwn(variable,'initialValue')||Object.hasOwn(variable,'currentValue')||Object.hasOwn(variable,'secret')) || (doc.v!=null&&doc.name))){

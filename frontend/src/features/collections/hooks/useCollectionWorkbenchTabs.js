@@ -4,6 +4,7 @@ import {collectionTabId,openCollectionTab} from '../services/collectionWorkbench
 /** Memory-only collection drafts. Scope transitions discard private tab state. */
 export function useCollectionWorkbenchTabs(scopeKey) {
   const [state,setState]=useState(()=>({scopeKey,tabs:[],activeId:null}));
+  const orderRef=useRef([]);
   const scopeRef=useRef(scopeKey);scopeRef.current=scopeKey;
   const current=state.scopeKey===scopeKey?state:{scopeKey,tabs:[],activeId:null};
   useEffect(()=>{setState(s=>s.scopeKey===scopeKey?s:{scopeKey,tabs:[],activeId:null});},[scopeKey]);
@@ -25,5 +26,10 @@ export function useCollectionWorkbenchTabs(scopeKey) {
     if(tab.dirty&&!window.confirm('Discard unsaved collection settings?'))return;
     update(s=>({...s,tabs:s.tabs.filter(t=>t.id!==id),activeId:s.activeId===id?null:s.activeId}));
   }
-  return {tabs:current.tabs,activeId:current.activeId,open,activate,request,report,close,scopeKey,scopeRef};
+  function closeMany(ids,nextActiveId){
+    const removed=new Set(ids);
+    update(s=>({...s,tabs:s.tabs.filter(t=>!removed.has(t.id)),activeId:nextActiveId&&s.tabs.some(t=>t.id===nextActiveId&&!removed.has(t.id))?nextActiveId:null}));
+  }
+  function pin(id){update(s=>({...s,tabs:s.tabs.map(t=>t.id===id?{...t,pinned:!t.pinned}:t)}));}
+  return {tabs:current.tabs,activeId:current.activeId,open,activate,request,report,close,closeMany,pin,scopeKey,scopeRef,orderRef};
 }

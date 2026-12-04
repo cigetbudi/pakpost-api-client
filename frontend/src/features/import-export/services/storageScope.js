@@ -1,3 +1,5 @@
+import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
+import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
 /** Storage is an explicit destination. It must never change on a failed remote write. */
 import {encodeStoredHeaders} from '../../requests/services/requestMetadata.js';
 import {bodyFormat} from '../../requests/services/requestTools.js';
@@ -20,6 +22,7 @@ export function cloudEndpointCount(collection,requestLists,key){
 
 /** Prepare the payload accepted by the existing SavedRequestsController, without a migration. */
 export function importedRequestPayload(request){
+  request=redactSavedRequest(normalizeImportedAuthorization(request));
   const folderPath=Array.isArray(request?.folderPath)?request.folderPath.map(x=>String(x).trim()):[];
   if(folderPath.length>24||folderPath.some(x=>!x||x.length>120))throw Error('Cloud folder path is invalid (24 levels, 120 characters each).');
   const name=String(request?.requestName||request?.name||'Imported request').trim();
@@ -46,7 +49,7 @@ export function importedRequestPayload(request){
 }
 
 export function collectionImportSources({kind,requests=[],collections=[]}){
-  if(!['postman','curl','openapi','insomnia'].includes(kind))return [];
+  if(!['postman','curl','openapi','insomnia','bruno','batch'].includes(kind))return [];
   if(kind==='curl')return requests.length?[{name:'Imported cURL',requests}]:[];
   return collections.length?collections:requests.length?[{name:'Imported collection',requests}]:[];
 }

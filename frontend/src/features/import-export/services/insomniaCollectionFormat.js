@@ -1,7 +1,9 @@
-/** Insomnia v4 JSON import/export, without plugin or script execution. */
+import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
+/** Insomnia v4 JSON import/export, with native script source preservation; plugins remain unsupported. */
 import {blankDraft} from './draftFormat.js';
 import {safeExportDraft} from './postmanExport.js';
 import {s,obj,list,row,trimName,toText,uniqueId} from './portableFormatPrimitives.js';
+import {insomniaHooks,hasHooks,joinPortableScripts} from './portableScriptSource.js';
 import {boundedImportLimit} from './importLimits.js';
 
 const INSOMNIA_VAR=/\{\{\s*_\.([A-Za-z0-9_.-]+)\s*\}\}/g;
@@ -34,7 +36,7 @@ export function parseInsomniaV4(doc,{maxRequests}={}){
     }
     return names;
   };
-  const collectionsByWorkspace=new Map();
+  const collectionsByWorkspace=new Map(),warnings=new Set();
   function workspaceId(parent){
     const seen=new Set();let node=index.get(parent);
     while(node&&!seen.has(node._id)){
@@ -47,7 +49,7 @@ export function parseInsomniaV4(doc,{maxRequests}={}){
     const ws=workspaceId(source.parentId);
     if(!collectionsByWorkspace.has(ws)){
       const workspace=index.get(ws);
-      collectionsByWorkspace.set(ws,{name:trimName(workspace?.name,'Insomnia collection'),documentation:s(workspace?.description),folderDocs:{},requests:[]});
+      collectionsByWorkspace.set(ws,{name:trimName(workspace?.name,'Insomnia collection'),documentation:s(workspace?.description),...insomniaHooks(workspace),folderDocs:{},requests:[]});
     }
     const collection=collectionsByWorkspace.get(ws);
     const draft=blankDraft();
@@ -62,8 +64,15 @@ export function parseInsomniaV4(doc,{maxRequests}={}){
     if(auth.type==='bearer'){draft.authType='bearer';draft.bearerToken=toPakpostVariable(auth.token||'');}
     if(auth.type==='basic'){draft.authType='basic';draft.basicUsername=toPakpostVariable(auth.username||'');draft.basicPassword=toPakpostVariable(auth.password||'');}
     if(auth.type==='apikey'||auth.type==='apiKey'){draft.authType='apiKey';draft.apiKeyName=s(auth.key||'X-API-Key');draft.apiKeyValue=toPakpostVariable(auth.value||'');draft.apiKeyIn=auth.addTo==='query'?'query':'header';}
-    // No conversion/execution of Insomnia-specific plugins/hooks.
-    collection.requests.push(draft);
+    const hooks=insomniaHooks(source),parents=[],seen=new Set();let parent=index.get(source.parentId);
+    while(parent?._type==='request_group'&&parents.length<16&&!seen.has(parent._id)){
+      seen.add(parent._id);parents.unshift(insomniaHooks(parent));parent=index.get(parent.parentId);
+    }
+    draft.preScript=joinPortableScripts(...parents.map(h=>h.preScript),hooks.preScript);
+    draft.postScript=joinPortableScripts(...parents.map(h=>h.postScript),hooks.postScript);
+    if(parents.some(hasHooks))warnings.add('Folder hooks are flattened into request scripts.');
+    if(hasHooks(draft)||hasHooks(collection))warnings.add('Imported JavaScript runs only on Send or Runner; review scripts and unsupported APIs before execution.');
+    collection.requests.push(normalizeImportedAuthorization(draft));
   }
   for(const group of groups){
     const collection=collectionsByWorkspace.get(workspaceId(group.parentId));
@@ -74,10 +83,10 @@ export function parseInsomniaV4(doc,{maxRequests}={}){
     .slice(0,50).map(env=>({name:trimName(env.name,'Insomnia environment'),variables:Object.entries(obj(env.data)).map(([key,value])=>({key,value:toPakpostVariable(typeof value==='object'?JSON.stringify(value):value),isSecret:false}))}));
   const collections=[...collectionsByWorkspace.values()];
   if(!collections.length&&!envs.length)throw Error('Insomnia export has no HTTP requests or environments to import.');
-  return {kind:'insomnia',collections,requests:collections.flatMap(c=>c.requests),environments:envs};
+  return {kind:'insomnia',collections,requests:collections.flatMap(c=>c.requests),environments:envs,warnings:[...warnings]};
 }
-export function exportInsomniaV4Collection(drafts,{name='Pakpost collection',includeSecrets=false,documentation='',folderDocs={}}={}){
-  const resources=[{_id:'__WORKSPACE_ID__',_type:'workspace',parentId:null,name,description:documentation,scope:'collection'}];
+export function exportInsomniaV4Collection(drafts,{name='Pakpost collection',includeSecrets=false,documentation='',folderDocs={},preScript='',postScript=''}={}){
+  const resources=[{_id:'__WORKSPACE_ID__',_type:'workspace',parentId:null,name,description:documentation,scope:'collection',preRequestScript:preScript,afterResponseScript:postScript}];
   let index=0;const folders=new Map();
   for(const raw of drafts){
     const draft=safeExportDraft(raw,includeSecrets);
@@ -102,7 +111,7 @@ export function exportInsomniaV4Collection(drafts,{name='Pakpost collection',inc
       body,authentication:draft.authType==='bearer'?{type:'bearer',token:toInsomniaVariable(draft.bearerToken)}:
         draft.authType==='basic'?{type:'basic',username:toInsomniaVariable(draft.basicUsername),password:toInsomniaVariable(draft.basicPassword)}:
         draft.authType==='apiKey'?{type:'apikey',key:draft.apiKeyName,value:toInsomniaVariable(draft.apiKeyValue),addTo:draft.apiKeyIn}:{},
-      metaSortKey:-(index+1)};
+      preRequestScript:draft.preScript||'',afterResponseScript:draft.postScript||'',metaSortKey:-(index+1)};
     resources.push(request);
   }
   return {_type:'export',__export_format:4,__export_date:new Date().toISOString(),__export_source:'pakpost',resources};

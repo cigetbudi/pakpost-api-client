@@ -7,9 +7,9 @@ export function createCollectionOpenActions(dependencies) {
   } = dependencies;
 
   function openBoundRequest(request,source){
-      const current=findBoundTab(openTabs,source);
+      const current=findBoundTab(dependencies.openTabsRef?.current||openTabs,source);
       if(current){selectTab(current.id);return;}
-      addTab(request,source);
+      addTab(request,source,{preview:true});
     }
   function openLocalRequest(request,collectionId){
       openBoundRequest({...request,name:request.requestName||request.name},

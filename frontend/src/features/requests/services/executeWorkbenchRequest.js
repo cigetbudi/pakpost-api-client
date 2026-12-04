@@ -1,3 +1,6 @@
+import {completeEffectiveHeaders} from './transportHeaderMetadata.js';
+import {setHeader} from './generatedHeaders.js';
+import {effectiveHeaders} from './effectiveHeaders.js';
 import { runSandbox } from './runScript.js';
 import {runCollectionPhase} from '../../collections/services/collectionScripts.js';
 import { postmanRequestSnapshot } from './postmanCompat.js';
@@ -60,9 +63,7 @@ export async function executeWorkbenchRequest({
     await saveEnvironmentValues(pre.environmentVariables || variables);
     const command = buildOutgoing(variables);
     for (const [name, value] of Object.entries(pre.requestHeaderOverrides || {})) {
-      const previous = Object.keys(command.headers).find(key => key.toLowerCase() === name.toLowerCase());
-      if (previous) delete command.headers[previous];
-      command.headers[name] = value;
+      setHeader(command.headers,name,value);
     }
     if (command.bodyMode === 'multipart' && formFields.some(x => x.fileName && !x.fileBase64))
       throw new Error('Reattach saved multipart file before sending.');
@@ -74,6 +75,7 @@ export async function executeWorkbenchRequest({
     }
     if (!isCurrent()) throw new Error('Request cancelled: account changed');
     trace('info', 'network', 'HTTP request dispatched', { method: command.method || method, transport: request.interceptorMode });
+    const sentHeaders=effectiveHeaders(command,rows,pre.requestHeaderOverrides,request.auth,variables);
     const response = await dispatch(command);
     trace(response.statusCode >= 400 ? 'warn' : 'info', 'network', 'HTTP response received',
       { status: response.statusCode, elapsedMs: response.elapsedMs });
@@ -102,7 +104,7 @@ export async function executeWorkbenchRequest({
       logs.push('SCRIPT ERROR: ' + scriptError);
       trace('error', 'post-script', scriptError, { line: scriptDiagnostic?.line, column: scriptDiagnostic?.column });
     }
-    return { response, command, logs, tests, scriptError, scriptDiagnostic };
+    return { response, command, logs, tests, scriptError, scriptDiagnostic, effectiveHeaders:completeEffectiveHeaders(sentHeaders,command,response,request.interceptorMode) };
   } catch (error) {
     // Tauri Result<_, String> rejects with a primitive string. DOM/host errors
     // can also be immutable. Never mutate an exception owned by another layer.

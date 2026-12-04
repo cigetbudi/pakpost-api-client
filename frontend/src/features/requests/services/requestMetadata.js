@@ -4,6 +4,7 @@
  */
 import {sanitizeResponseExamples} from './responseExamples.js';
 import {restoredAuthMetadata,workspaceAuthMetadata} from './authorization.js';
+import {redactCredentialRows} from './credentialPolicy.js';
 
 export const META_KEY = '__pakpost_request_meta_v1__';
 export const emptyRow = () => ({key:'',value:'',description:'',enabled:true});
@@ -13,13 +14,14 @@ export const cleanRows = rows => Array.isArray(rows) ? rows.filter(r=>r&&typeof 
 })) : [];
 export const activeRows = rows => cleanRows(rows).filter(r=>r.enabled&&r.key.trim());
 export function encodeStoredHeaders(headers,params=[],documentation='',responseExamples=[],auth=null) {
-  const rows=cleanRows(headers);
+  const custom=auth?.authType==='apiKey'?auth.apiKeyName:'';
+  const rows=redactCredentialRows(cleanRows(headers),custom,true);
   const obj=Object.fromEntries(rows.filter(r=>r.enabled&&r.key.trim()&&r.key!==META_KEY).map(r=>[r.key.trim(),r.value]));
   // JSON object format required by current Pakpost DDD validator.
   obj[META_KEY]={
     version:auth ? 3 : 2,
     headers:rows.filter(r=>r.key!==META_KEY),
-    params:cleanRows(params),
+    params:redactCredentialRows(cleanRows(params),custom),
     documentation:String(documentation||'').slice(0,16000),
     responseExamples:sanitizeResponseExamples(responseExamples),
     ...(auth?{auth:workspaceAuthMetadata(auth)}:{})

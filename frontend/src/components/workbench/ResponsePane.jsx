@@ -119,6 +119,7 @@ export function ResponsePane({
               <Editor
                 readOnly
                 outputTools
+                defaultWrap={true}
                 value={responseText}
                 lang={resTab === 'headers' ? 'json' : languageFromMime(responseType)}
                 theme={isDark ? 'dark' : 'light'}

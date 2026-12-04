@@ -1,10 +1,11 @@
 /** Request preparation and redacted cross-language snippet generation. */
 import {bodyFormat} from './requestBodyFormats.js';
 import {resolveVars,resolveRows} from './requestVariableResolution.js';
+import {uniqueHeaders,rawContentType,headerName} from './generatedHeaders.js';
 export function buildCommand({method,url,headers,body,format,fields=[],fileBase64='',fileName=''},vars={}) {
   const fmt = bodyFormat(format);
   const targetUrl = resolveVars(url,vars).value;
-  const safeHeaders = Object.fromEntries(resolveRows(headers,vars).map(x=>[x.key,x.value]));
+  const safeHeaders = uniqueHeaders(resolveRows(headers,vars).map(x=>[x.key,x.value]));
   const prepared = {
     method, url:targetUrl, headers:safeHeaders, body:'', bodyMode:fmt.mode,
     contentType: fmt.mime === 'none' ? null : fmt.mime,
@@ -12,12 +13,10 @@ export function buildCommand({method,url,headers,body,format,fields=[],fileBase6
   };
   if (fmt.mode==='raw') {
     prepared.body = resolveVars(body||'',vars).value;
-    const chosen=Object.keys(prepared.headers).find(x=>x.toLowerCase()==='content-type');
-    const disabled=(headers||[]).some(r=>r.key?.trim().toLowerCase()==='content-type'&&r.enabled===false);
-    const mime=disabled?null:chosen?prepared.headers[chosen]:fmt.mime;
-    Object.keys(prepared.headers).filter(x=>x.toLowerCase()==='content-type').forEach(x=>delete prepared.headers[x]);
-    prepared.contentType=mime;
-    if (prepared.body&&mime) prepared.headers['Content-Type'] = mime;
+    const mime=rawContentType(prepared.headers,headers,vars,format);
+    Object.keys(prepared.headers).filter(x=>headerName(x)==='content-type').forEach(x=>delete prepared.headers[x]);
+    prepared.contentType=mime.value;
+    if(mime.source==='Configured'||(prepared.body&&mime.value))prepared.headers['Content-Type']=mime.value;
   }
   if (fmt.mode==='urlencoded' || fmt.mode==='multipart') {
     prepared.formFields = fields.filter(f=>f.key?.trim()).map(f=>({

@@ -104,11 +104,11 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
       </div>)}
       {!shown.length&&<p className="pp-env-empty">No matching environments.</p>}
     </div>
-    <p className="pp-env-editor-hint">{scope} · Import Postman / Hoppscotch / Insomnia v4 JSON here. Names are never overwritten.</p>
+    <p className="pp-env-editor-hint">{scope} · Import Postman / Hoppscotch / Bruno / Insomnia v4 JSON here. Names are never overwritten.</p>
     {error&&!editor&&!confirmDelete&&!importOpen&&<p role="alert" className="pp-env-error">{error}</p>}
     {importOpen&&createPortal(<div className="pp-env-editor-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setImportOpen(false)}}>
       <section className="pp-env-editor-modal pp-import-modal" role="dialog" aria-modal="true" aria-label="Import environment">
-        <header><div><h2>Import environment</h2><p>Postman, Hoppscotch or Insomnia v4 JSON</p></div><button type="button" aria-label="Close environment import" disabled={busy} onClick={()=>setImportOpen(false)}><X size={17}/></button></header>
+        <header><div><h2>Import environment</h2><p>Postman, Hoppscotch, Bruno or Insomnia v4 JSON</p></div><button type="button" aria-label="Close environment import" disabled={busy} onClick={()=>setImportOpen(false)}><X size={17}/></button></header>
         <ImportDestinationPicker authenticated={authenticated} allowCloud={!readOnly} workspaceName={workspaceName} value={importDestination} onChange={setImportDestination} onLogin={()=>{setImportOpen(false);onLogin();}}/>
         <button type="button" className="pp-import-file-picker" onClick={()=>importInputRef.current?.click()} disabled={busy}><FileUp size={15}/> {importFileValue?.name||'Choose JSON file'}</button>
         {error&&<p role="alert" className="pp-env-error">{error}</p>}

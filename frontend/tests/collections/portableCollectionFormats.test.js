@@ -64,7 +64,8 @@ test('Insomnia v4 export/import maps folders, enabled flags and body without exe
   assert.equal(req.rows[1].enabled,false);
   assert.equal(req.params[0].enabled,false);
   assert.equal(req.body,request.body);
-  assert.equal(req.preScript,'');
+  assert.equal(req.preScript,request.preScript);
+  assert.equal(req.postScript,request.postScript||'');
   assert.equal(imported.collections[0].folderDocs['["Auth"]'],'Auth docs');
 });
 

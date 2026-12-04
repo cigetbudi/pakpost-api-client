@@ -31,9 +31,12 @@ test('imported requests use actual backend DTO fields, preserve params/scripts/e
   assert.equal(metadata.responseExamples[0].name,'Okay');
 });
 
-test('cloud payload rejects missing URL and literal authentication secrets, no silent fallback',()=>{
+test('cloud payload rejects missing URL and clears literal authentication secrets',()=>{
   assert.throws(()=>importedRequestPayload({name:'No URL',url:''}),/needs a URL/);
-  assert.throws(()=>importedRequestPayload({name:'Secret',url:'https://example.org',authType:'bearer',bearerToken:'literal-token'}),/variable/);
+  const payload=importedRequestPayload({name:'Secret',url:'https://example.org',authType:'bearer',bearerToken:'literal-token'});
+  assert.equal(decodeStoredHeaders(payload.headersJson).auth.bearerToken,'');
+  assert.equal(decodeStoredHeaders(payload.headersJson).auth.authType,'bearer');
+  assert.doesNotMatch(payload.headersJson,/literal-token/);
 });
 
 test('native Postman folder path is preserved separately from the original request name',()=>{

@@ -1,3 +1,4 @@
+import {normalizeImportedAuthorization} from '../services/importedAuthorization.js';
 // Request renaming, snapshot/restore and cURL import. No network requests.
 export function createRequestDraftEditorActions(dependencies) {
   const {
@@ -53,7 +54,7 @@ export function createRequestDraftEditorActions(dependencies) {
   function stashActive() { draftsRef.current[activeTabRef.current] = snapshot(); }
   function importCurlIntoCurrent(value){
       try{
-        const parsed=parseCurl(value);
+        const parsed=normalizeImportedAuthorization(parseCurl(value));
         setMethod(parsed.method);setUrl(parsed.url);setRows(parsed.rows);setBody(parsed.body);setFormat(parsed.format);
         setParams(parsed.params);setFormFields(parsed.formFields);setBinaryFile({name:'',base64:''});
         setAuthType(parsed.authType);setBearerToken(parsed.bearerToken);

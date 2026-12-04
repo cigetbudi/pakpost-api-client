@@ -64,8 +64,9 @@ export function createRequestExecutionActions(dependencies) {
       if(loading||executionRef.current)return;
       const controller=new AbortController();
       const canCancel=interceptorMode==='browser'||interceptorMode==='native'||(interceptorMode==='proxy'&&!globalThis.window?.__TAURI_INTERNALS__);
-      executionRef.current={controller,canCancel};
       const tabId=activeTabRef.current;
+      executionRef.current={controller,canCancel,tabId};
+      setOpenTabs(tabs=>tabs.some(t=>t.id===tabId&&(t.preview||t.implicitFallback))?tabs.map(t=>t.id===tabId?{...t,preview:false,implicitFallback:false}:t):tabs);
       const executionId=globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const startedAt=performance.now();
       const trace=(level,phase,message,details={})=>appendConsoleEvent({executionId,tabId,level,phase,message,...details});
@@ -83,7 +84,7 @@ export function createRequestExecutionActions(dependencies) {
       const collectionKey=collectionVariableKey(sourceAtSend,tabId,me?.id||'guest');
       const collectionValues=readCollectionVariables(sessionCollectionVariables.current,collectionKey);
         const executed=await executeWorkbenchRequest({
-          request:{method,url,rows,body,format,formFields,binaryFile,preScript,postScript,interceptorMode},
+          request:{method,url,rows,body,format,formFields,binaryFile,preScript,postScript,interceptorMode,auth:draftsRef.current[tabId]},
           environmentValues,collectionValues,trace,
           loadCollectionSettings:sourceAtSend?.collectionId?async()=>{
             if(sourceAtSend.scope==='workspace'&&sourceAtSend.workspaceId!==selectedWs)throw Error('Select the request workspace before sending.');
@@ -105,7 +106,8 @@ export function createRequestExecutionActions(dependencies) {
         });
         if(runToken!==currentTokenRef.current)return;
         if(controller.signal.aborted)throw Error('Request cancelled');
-        const {response:r,command,logs,tests,scriptError,scriptDiagnostic}=executed;
+        const {response,command,logs,tests,scriptError,scriptDiagnostic,effectiveHeaders}=executed;
+        const r=Array.isArray(effectiveHeaders)?{...response,effectiveHeaders}:response;
         draftsRef.current[tabId]={...draftsRef.current[tabId],result:r,resTab:'body',scriptLog:logs,scriptTests:tests,scriptError,scriptDiagnostic};
         if(tabId===activeTabRef.current){setResult(r);setResTab('body');setScriptLog(logs);setScriptTests(tests);setScriptError(scriptError);setScriptDiagnostic(scriptDiagnostic);}
         setOpenTabs(t=>t.map(x=>x.id===tabId?{...x,status:r.statusCode}:x));

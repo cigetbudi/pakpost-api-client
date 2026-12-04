@@ -10,7 +10,7 @@ umask 077
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 echo 'Use Local Mode without signing in or sending requests; then close the app.'
-strace -f -tt -yy -s 0 -e trace=connect,sendto,sendmsg,sendmmsg -o "$log" "$binary"
+PAKPOST_DISABLE_STARTUP_UPDATE_CHECK=1 strace -f -tt -yy -s 0 -e trace=connect,sendto,sendmsg,sendmmsg -o "$log" "$binary"
 [[ -s "$log" ]] || { echo 'FAIL: empty trace' >&2; exit 1; }
 if grep -Eq 'sa_family=AF_INET6?[,}]|<(TCP|UDP)(v6)?:' "$log"; then
   echo 'FAIL: IP socket activity observed; investigate locally.' >&2

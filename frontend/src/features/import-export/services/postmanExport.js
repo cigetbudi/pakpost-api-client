@@ -1,5 +1,6 @@
 /** Postman export; secrets are redacted by default. */
-import {blankDraft,sanitizeRows,named} from './draftFormat.js';
+import {blankDraft,sanitizeRows} from './draftFormat.js';
+import {isCredentialName,isHeaderReference,isVariableReference,redactCredentialUrl} from '../../requests/services/credentialPolicy.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
 import {collectionPostmanEvents} from '../../collections/services/collectionScripts.js';
 function pmEvent(listen,code){return {listen,script:{type:'text/javascript',exec:code.split('\n')}};}
@@ -13,12 +14,14 @@ function pmResponse(example){
     _postman_previewlanguage:String(example.contentType||'').includes('json')?'json':'text'
   };
 }
-const safeReference=value=>/^(?:Bearer\s+)?\{\{\s*[A-Za-z_]\w*\s*\}\}$/i.test(String(value||''));
 export function safeExportDraft(draft,includeSecrets=false){
   const copy={...blankDraft(),...draft,rows:sanitizeRows(draft.rows),params:sanitizeRows(draft.params),formFields:sanitizeRows(draft.formFields),binaryFile:{name:draft.binaryFile?.name||'',base64:''},responseExamples:sanitizeResponseExamples(draft.responseExamples),result:null,scriptLog:[],scriptTests:[],scriptError:''};
   if(!includeSecrets){
-    copy.rows=copy.rows.map(r=>({...r,value:named(r.key)&&!safeReference(r.value)?'{{REDACTED}}':r.value}));
-    for(const key of ['bearerToken','basicPassword','apiKeyValue'])if(copy[key]&&!safeReference(copy[key]))copy[key]='{{REDACTED}}';
+    const custom=copy.authType==='apiKey'?copy.apiKeyName:'';
+    copy.rows=copy.rows.map(r=>({...r,value:isCredentialName(r.key,custom)&&r.value&&!isHeaderReference(r.value)?'{{REDACTED}}':r.value}));
+    copy.params=copy.params.map(r=>({...r,value:isCredentialName(r.key,custom)&&r.value&&!isVariableReference(r.value)?'{{REDACTED}}':r.value}));
+    copy.url=redactCredentialUrl(copy.url,custom);
+    for(const key of ['bearerToken','basicPassword','apiKeyValue'])if(copy[key]&&!isVariableReference(copy[key]))copy[key]='{{REDACTED}}';
   }
   return copy;
 }
@@ -27,7 +30,7 @@ export function createPostmanCollection(drafts,{includeSecrets=false,name='Pakpo
     const r=safeExportDraft(d,includeSecrets);
     const enabledParams=r.params.filter(x=>x.key&&x.enabled!==false);
     const request={method:r.method||'GET',header:r.rows.filter(x=>x.key).map(x=>({key:x.key,value:x.value,type:'text',description:x.description||'',disabled:x.enabled===false})),url:{raw:r.url+(enabledParams.length?(r.url.includes('?')?'&':'?')+new URLSearchParams(enabledParams.map(x=>[x.key,x.value])).toString():'') ,query:r.params.filter(x=>x.key).map(x=>({key:x.key,value:x.value,description:x.description||'',disabled:x.enabled===false}))},description:r.documentation||'Exported from Pakpost'};
-    if(r.authType==='bearer'&&r.bearerToken)request.auth={type:'bearer',bearer:[{key:'token',value:r.bearerToken,type:'string'}]};
+    if(r.authType==='bearer')request.auth={type:'bearer',bearer:[{key:'token',value:r.bearerToken,type:'string'}]};
     if(r.authType==='basic')request.auth={type:'basic',basic:[{key:'username',value:r.basicUsername||'',type:'string'},{key:'password',value:r.basicPassword||'',type:'string'}]};
     if(r.authType==='apiKey')request.auth={type:'apikey',apikey:[{key:'key',value:r.apiKeyName||'X-API-Key',type:'string'},{key:'value',value:r.apiKeyValue||'',type:'string'},{key:'in',value:r.apiKeyIn||'header',type:'string'}]};
     if(r.format==='multipart/form-data')request.body={mode:'formdata',formdata:r.formFields.filter(x=>x.key).map(x=>({key:x.key,...(x.fileName?{type:'file',src:x.fileName}:{type:'text',value:x.value})}))};

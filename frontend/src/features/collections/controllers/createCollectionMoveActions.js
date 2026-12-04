@@ -1,3 +1,4 @@
+import {planCollectionDeletion,planCollectionMove} from '../services/collectionGroup.js';
 import {readRequestDrag} from '../services/requestDrag.js';
 import {arrangeCollections} from '../services/collectionHierarchy.js';
 
@@ -8,7 +9,7 @@ export function createCollectionMoveActions(dependencies) {
     WORKSPACE_DRAG, api, applyLocalAction, canEditCloud, collections,
     currentTokenRef, getMessage, localCollections, refreshCloudCollection,
     selectedCol, selectedWorkspaceRef, selectedWs, setCollections,
-    setLocalCollections, setNotice, setOpenTabs, setSavedRequests,
+    setLocalCollections, setNotice, setOpenTabs, setSavedRequests, setSelectedCol,
     setWorkspaceRequestLists, setWorkspaceSorted, token, updateLocal,
     validateLibrary, workspaceCollectionKey, workspaceRequestLists,
   } = dependencies;
@@ -61,6 +62,36 @@ export function createCollectionMoveActions(dependencies) {
     }
 
   async function moveWorkspaceCollection(sourceId,targetId,placement){
+      if(sourceId&&typeof sourceId==='object'){
+        const operation=sourceId,workspaceId=selectedWs,auth=token;
+        const valid=()=>currentTokenRef.current===auth&&selectedWorkspaceRef.current===workspaceId;
+        if(!auth||!workspaceId||!canEditCloud||operation.workspaceId!==workspaceId||!valid())throw Error('Cloud collection operation is not permitted');
+        const deleting=operation.action==='delete';
+        const steps=deleting?planCollectionDeletion(collections,operation.ids).map(sourceId=>({sourceId})):planCollectionMove(collections,operation.ids,operation.targetId,operation.placement).steps;
+        let completed=0,failure=null;
+        for(const step of steps){
+          if(!valid()){failure=Error('Workspace changed');break;}
+          try{
+            const base=`/api/workspaces/${workspaceId}/collections/${step.sourceId}`;
+            if(deleting)await api(base,'DELETE',undefined,auth);
+            else await api(`${base}/placement`,'PATCH',{targetCollectionId:step.targetId||null,placement:step.placement},auth);
+            completed++;
+            if(deleting&&valid()){
+              invalidateWorkspaceRequestLists(workspaceId,[step.sourceId]);
+              if(selectedCol===step.sourceId)setSelectedCol?.('');
+              setOpenTabs(tabs=>tabs.map(t=>t.source?.scope==='workspace'&&t.source.workspaceId===workspaceId&&t.source.collectionId===step.sourceId?{...t,source:null}:t));
+            }
+          }catch(error){failure=error;break;}
+        }
+        if(valid()){
+          try{const latest=await api(`/api/workspaces/${workspaceId}/collections`,'GET',undefined,auth);if(valid())setCollections(latest);}catch(error){failure ||= error;}
+        }
+        if(!valid())failure ||= Error('Workspace changed');
+        const message=`${deleting?'Deleted':'Moved'} ${completed}/${steps.length} collection(s).`;
+        if(failure)throw Error(`${message} Refresh Cloud before retrying. ${getMessage(failure)}`);
+        if(valid())setNotice(message);return true;
+      }
+
       if(!token||!selectedWs||!canEditCloud)return;
       try{
         // Optimistically preserve nothing until the server confirms. A failed

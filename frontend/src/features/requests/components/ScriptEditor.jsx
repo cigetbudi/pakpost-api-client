@@ -37,7 +37,7 @@ export function ScriptEditor({ phase, onPhaseChange, preScript, setPreScript, po
                   <TextEditor value={postScript} onChange={value=>{setPostScript(value);setScriptDiagnostic(previous=>previous?.phase==='post'?null:previous);setScriptError('');}} lang="javascript" theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="180px" lint={false} allowComments scriptDiagnostics scriptDiagnostic={scriptDiagnostic?.phase==='post'?scriptDiagnostic:null} jumpTo={scriptJump?.phase==='post'?scriptJump:null}/>
                   </React.Fragment>}
                   <p className="pp-script-note">Postman-compatible subset: require('crypto-js'), pm.request.url.path, pm.request.body.raw, pm.variables.get/set, pm.environment.get/set, pm.response.json(), pm.test(), console.log().
-                  Scripts run in an isolated, time-limited QuickJS worker. External npm import is not enabled yet.</p>
+                  Bruno subset: bru.getEnvVar/setEnvVar, req.setHeader, res.getBody/getStatus, test/expect. Insomnia subset: insomnia.environment, insomnia.variables, insomnia.request.addHeader, insomnia.response.json, insomnia.test/expect. Scripts run in an isolated, time-limited QuickJS worker. Additional HTTP calls and external npm imports are not supported.</p>
                   {(scriptLog.length>0||scriptTests.length>0||scriptError)&&<div className="pp-script-console"><strong>Script results</strong>
                     {scriptLog.map((l,i)=><pre key={i}>{l}</pre>)}
                     {scriptTests.map((t,i)=><div key={i} className={t.passed?'pp-test-pass':'pp-test-fail'}>{t.passed?'✓':'✕'} {t.name}{t.error&&` — ${t.error}`}</div>)}

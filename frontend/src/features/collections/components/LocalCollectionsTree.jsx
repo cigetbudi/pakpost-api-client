@@ -1,3 +1,4 @@
+import {useCollectionGroup} from './CollectionGroupControls.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,ChevronRight,FolderClosed,Ellipsis,Plus} from 'lucide-react';
@@ -78,6 +79,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   },[expandAllSignal]);
   const openMenu=(event,info)=>{
     if(info.type!=='collection'){
+      group.clear();
       const key=localTargetKey(info);
       if(!selectedKeys.has(key)){setSelection([key]);selectionAnchor.current=key;}
     }else clearSelection();
@@ -111,6 +113,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   const collectionNodes=useMemo(()=>visibleCollectionNodes(collections,{sort:collectionSort,search,
     isOpen:col=>expanded[`collection:${col.id}`]===true,
     requestMatches:col=>(col.requests||[]).some(r=>`${r.name||r.requestName} ${r.url||''}`.toLowerCase().includes(search.toLowerCase()))}),[collections,collectionSort,search,expanded]);
+  const group=useCollectionGroup({collections,visibleIds:collectionNodes.map(n=>n.collection.id),scopeKey:`local:${search}`,onApply:operation=>onAction({...operation,action:operation.action==='delete'?'deleteCollectionGroup':'moveCollectionGroup'}),onNotice,onSelect:clearSelection});
   const denseTree=useMemo(()=>collectionNodes.reduce((count,{collection:col})=>
     count+(search||expanded[`collection:${col.id}`]===true?(col.requests||[]).length+Object.keys(col.folderDocs||{}).length:0),0)>=400,[collectionNodes,search,expanded]);
   const moveCollection=moveDialog?collections.find(c=>c.id===moveDialog.collectionId):null;
@@ -127,6 +130,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     return collectLocalVisibleKeys(tree,col.id,expanded,search);
   });
   const choose=(event,item)=>{
+    group.clear();
     event.currentTarget.focus({preventScroll:true});
     const key=localTargetKey(item),modified=event.ctrlKey||event.metaKey||event.shiftKey;
     const result=selectCloudItem(selection,selectionAnchor.current,key,event.shiftKey?visibleKeys():[key],{toggle:event.ctrlKey||event.metaKey,range:event.shiftKey});
@@ -151,6 +155,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   const onKeys=event=>{
     if(menu||bulkDialog||moveDialog||newFolder||event.defaultPrevented)return;
     const element=event.target;
+    if(element.closest?.('[data-collection-select-key]'))return;
     if(element.closest?.('input,textarea,select,[contenteditable],[role="dialog"],[role="menu"]'))return;
     const focusedKey=element.closest?.('[data-local-select-key]')?.dataset.localSelectKey;
     if(event.key==='Escape'){clearSelection();return;}
@@ -167,6 +172,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   const bulkMovable=bulkAllowed&&selection.length>0&&selection.every(key=>localTargetFromKey(key).type!=='example');
   const bulkDestination=bulkDialog&&collections.find(c=>c.id===bulkDialog.targetCollectionId);
   return <div className={`pp-local-collections${denseTree?' pp-dense-tree':''}`} aria-label="Local collections" onKeyDown={onKeys}>
+    {group.controls}
     {selection.length>1&&<div className="pp-cloud-selection-toolbar"><span>{selection.length} selected{!bulkAllowed?` (max ${MAX_LOCAL_BULK_ITEMS})`:null}</span>
       <button type="button" disabled={!bulkMovable} onClick={()=>openBulk('bulkMove')}>Move</button>
       <button type="button" disabled={!bulkAllowed} onClick={()=>openBulk('bulkDelete')}>Delete</button>
@@ -180,7 +186,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
       onDrop={e=>{
         e.preventDefault();e.stopPropagation();setDropTarget('');
         const item=readCollectionDrag(e.dataTransfer);
-        if(item?.scope==='local'){endCollectionDrag();onMoveCollection?.(item.collectionId,null,'root');return;}
+        if(item?.scope==='local'){endCollectionDrag();if(item.collectionIds?.length>1)group.apply({action:'move',ids:item.collectionIds,targetId:null,placement:'root'});else onMoveCollection?.(item.collectionId,null,'root');return;}
         const folder=readFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME);
         if(folder?.collectionId){
           if(folder.bulkItems){
@@ -201,7 +207,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
         e.preventDefault();e.stopPropagation();setDropTarget('');drop(e,col.id,[]);
       }}>
         <div className={`pp-local-collection-head pp-tree-item-container ${dropTarget===key?'pp-folder-drop-target':''} ${dropTarget===`${key}:inside`?'pp-collection-drop-target':''} ${dropTarget===`${key}:before`?'pp-collection-drop-before':''} ${dropTarget===`${key}:after`?'pp-collection-drop-after':''}`} style={{'--pp-tree-depth':depth}}
-          draggable onDragStart={e=>{e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'local',collectionId:col.id});}}
+          draggable onDragStart={e=>{group.start(e,col.id,{scope:'local'});}}
           onDragEnd={()=>{endCollectionDrag();setDropTarget('');}}
           onDragOver={e=>{if(isCollectionDrag(e.dataTransfer)){
             e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setDropTarget(`${key}:${collectionDropPosition(e,{collections,targetId:col.id})}`);
@@ -211,12 +217,12 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
             const data=readCollectionDrag(e.dataTransfer);
             if(data){
               const placement=collectionDropPosition(e,{collections,targetId:col.id,sourceId:data.collectionId});
-              endCollectionDrag();if(data.scope==='local')onMoveCollection?.(data.collectionId,col.id,placement);return;
+              endCollectionDrag();if(data.scope==='local'){if(data.collectionIds?.length>1)group.apply({action:'move',ids:data.collectionIds,targetId:col.id,placement});else onMoveCollection?.(data.collectionId,col.id,placement);}return;
             }
             drop(e,col.id,[]);
           }}>
-          <button type="button" draggable onDragStart={e=>{e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'local',collectionId:col.id});}}
-            className="pp-tree-row pp-explorer-tree-row" onClick={e=>{clearSelection();if(e.target.closest?.('[data-collection-disclosure]'))toggle(key);else onAction({action:'variables',collectionId:col.id,name:col.name});}} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggle(key);}}} title={`${col.name} · Drag to reorder; for nested siblings, drop at the right of the row to nest`} aria-expanded={opened} onContextMenu={e=>openMenu(e,{type:'collection',collectionId:col.id,name:col.name})}>
+          <button type="button" draggable onDragStart={e=>{group.start(e,col.id,{scope:'local'});}}
+            className="pp-tree-row pp-explorer-tree-row" {...group.row(col.id)} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){if(e.detail<2)toggle(key);return;}if(group.choose(e,col.id)&&e.detail<2)toggle(key);}} onDoubleClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.target.closest?.('[data-collection-disclosure]'))onAction({action:'variables',collectionId:col.id,name:col.name});}} onKeyDown={e=>{group.keys(e,col.id);if(e.defaultPrevented)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggle(key);}}} title={`${col.name} · Click to expand/collapse; double-click for settings. Drag to reorder or nest`} aria-expanded={opened} onContextMenu={e=>openMenu(e,{type:'collection',collectionId:col.id,name:col.name})}>
             <span data-collection-disclosure className="pp-collection-disclosure" aria-hidden="true" title={opened?'Collapse collection':'Expand collection'}>{opened?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</span><FolderClosed size={15}/><span>{col.name}</span><small>{col.requests.length}</small>
           </button>
           <div className="pp-tree-actions">

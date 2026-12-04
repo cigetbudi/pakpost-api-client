@@ -3,12 +3,14 @@ import {Check,ClipboardPaste,Copy,Download,FileJson,FileUp,Import,ShieldAlert,Up
 import {GENERATORS,generateCode} from '../services/requestTools';
 import {TextEditor} from './Editors';
 import {RetroSelect} from '../../../components/ui/RetroSelect';
-import {createPostmanCollection,createLocalPostmanExport,createSessionExport,parseImportText} from '../../import-export/services/importExport';
-import {exportCollectionByFormat,flattenLocalCollections} from '../../import-export/services/exportFormats';
+import {createSessionExport} from '../../import-export/services/importExport';
+import {exportCollectionByFormat} from '../../import-export/services/exportFormats';
 import {ImportDestinationPicker} from '../../../components/ui/ImportDestinationPicker';
 import {defaultStorageScope,allowedStorageScope,STORAGE_WORKSPACE} from '../../import-export/services/storageScope.js';
 
-import {collectionImportLimit,validateImportFileSize} from '../../import-export/services/importLimits.js';
+import {prepareCollectionImport} from '../../import-export/services/smartCollectionImport.js';
+import {createSmartExport} from '../../import-export/services/smartExport.js';
+import {exportFileName} from '../../import-export/services/exportFormats.js';
 
 const IMPORT_PLACEHOLDER = String.raw`curl -X POST https://postman-echo.com/post \
   -H "Content-Type: application/json" \
@@ -35,61 +37,58 @@ export function CodeSidebar({request,buildResolved,theme='dark'}){
   </div>;
 }
 
-export function ImportExportSidebar({requests,environments,localCollections=[],onImport,onMessage,theme='dark',authenticated=false,workspaceName='',onLogin}){
-  const [text,setText]=useState('');const [busy,setBusy]=useState(false);const [includeSecrets,setIncludeSecrets]=useState(false);
-  const [exportFormat,setExportFormat]=useState('postman');
-  const [destination,setDestination]=useState(()=>defaultStorageScope(authenticated));
-  useEffect(()=>setDestination(defaultStorageScope(authenticated)),[authenticated]);
-  const importDestination=allowedStorageScope(authenticated,destination);
-  const fileInput=useRef(null);
-  async function doImport(source){
-    if(!source.trim())return;
-    setBusy(true);try{
-      validateImportFileSize(new TextEncoder().encode(source).byteLength,importDestination);
-      const parsed=parseImportText(source,{maxRequests:collectionImportLimit(importDestination)});
-      const message=await onImport(parsed,importDestination);
-      onMessage(message||`Import complete · ${importDestination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser'}`);
-      setText('');
-    }catch(err){onMessage('Import failed: '+err.message)}finally{setBusy(false)}
+export function ImportExportSidebar({requests,environments,localCollections=[],onImport,onMessage,theme='dark',authenticated=false,workspaceName='',onLogin,canEditCloud=false,canEditEnvironments=false,cloudCollections=[],cloudEnvironments=[],onCloudExport}){
+  const [text,setText]=useState(''),[files,setFiles]=useState([]),[preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[includeSecrets,setIncludeSecrets]=useState(false);
+  const [exportFormat,setExportFormat]=useState('postman'),[selected,setSelected]=useState([]);
+  const [destination,setDestination]=useState(()=>defaultStorageScope(authenticated&&(canEditCloud||canEditEnvironments)));
+  useEffect(()=>setDestination(defaultStorageScope(authenticated&&(canEditCloud||canEditEnvironments))),[authenticated,canEditCloud,canEditEnvironments]);
+  const importDestination=allowedStorageScope(authenticated&&(canEditCloud||canEditEnvironments),destination);
+  const fileInput=useRef(null),importLock=useRef(false);
+  useEffect(()=>{
+    let cancelled=false;setPreview(null);
+    const input=files.length?files:text.trim()?[new File([text],'Pasted document.txt',{type:'text/plain'})]:[];
+    if(!input.length)return;
+    prepareCollectionImport(input,importDestination,{allowEnvironments:true,allowSession:true}).then(result=>{if(!cancelled)setPreview({files,text,destination:importDestination,result});},error=>{if(!cancelled)setPreview({files,text,destination:importDestination,error:error.message});});
+    return ()=>{cancelled=true;};
+  },[files,text,importDestination]);
+  const current=preview?.files===files&&preview?.text===text&&preview?.destination===importDestination?preview:null;
+  const summary=current?.result;
+  const permissionError=summary&&importDestination===STORAGE_WORKSPACE?((summary.totalCollections&&!canEditCloud)?'Your role cannot import Cloud collections.':(summary.totalEnvironments&&!canEditEnvironments)?'Your role cannot import Cloud environments.':summary.parsed.kind==='pakpost'?'Restore session backups to Local.':''):'';
+  function chooseFiles(input){if(importLock.current)return;setText('');setFiles(Array.from(input||[]));}
+  async function doImport(){
+    if(!summary||permissionError||importLock.current)return;
+    importLock.current=true;setBusy(true);
+    try{const message=await onImport(summary.parsed,importDestination);onMessage(message||'Import complete');setText('');setFiles([]);}
+    catch(err){onMessage('Import failed: '+err.message);}
+    finally{importLock.current=false;setBusy(false);}
   }
-  async function pickFile(e){
-    const file=e.target.files?.[0];e.target.value='';if(!file)return;
-    try{validateImportFileSize(file.size,importDestination);}catch(error){onMessage(error.message);return;}
-    await doImport(await file.text());
+  const exportItems=[...localCollections.map(c=>({id:'c:'+c.id,label:c.name,kind:'collection',value:c})),...environments.map(e=>({id:'e:'+e.id,label:e.name,kind:'environment',value:e}))];
+  const picked=exportItems.filter(item=>selected.includes(item.id));
+  function downloadSelection(){
+    try{const {filename,blob}=createSmartExport({collections:picked.filter(i=>i.kind==='collection').map(i=>i.value),environments:picked.filter(i=>i.kind==='environment').map(i=>i.value),format:exportFormat,includeSecrets});const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(href),1500);}
+    catch(err){onMessage('Export failed: '+err.message);}
   }
   return <div className="pp-side-tool pp-exchange-panel">
     <div className="pp-side-section-title">IMPORT</div>
-    <p className="pp-side-hint">Import Postman v2.1, OpenAPI 3.0/3.1 JSON, Insomnia v4 JSON, environments or cURL. Pakpost session backups restore tabs.</p>
-    <ImportDestinationPicker authenticated={authenticated} workspaceName={workspaceName} value={importDestination} onChange={setDestination} onLogin={onLogin}/>
-    <div className="pp-import-text pp-highlighted-import" aria-label="Paste cURL or JSON export"><TextEditor value={text} onChange={setText} theme={theme} lint={false} lang={text.length > 80000 ? 'text' : /^[\s]*[\[{]/.test(text) ? 'json' : 'shell'} minHeight="0px" placeholder={IMPORT_PLACEHOLDER}/></div>
-    <div className="pp-side-actions"><button onClick={()=>doImport(text)} disabled={!text.trim()||busy}><ClipboardPaste size={14}/> Import pasted</button><button onClick={()=>fileInput.current?.click()} disabled={busy}><Upload size={14}/> Choose file</button><input ref={fileInput} type="file" hidden accept=".json,.txt,.sh,.curl,application/json,text/plain" onChange={pickFile}/></div>
-    <div className="pp-side-divider"/>
-    <div className="pp-side-section-title">EXPORT</div>
-    <p className="pp-side-hint">Export open tabs without login. Files are downloaded locally, never uploaded.</p>
-    <label className="pp-side-check"><input type="checkbox" checked={includeSecrets} onChange={e=>setIncludeSecrets(e.target.checked)}/> Include known sensitive headers, tokens and environment secrets</label>
-    {includeSecrets&&<p className="pp-side-alert"><ShieldAlert size={14}/> Export can contain real secrets. Keep the downloaded file private.</p>}
-    <div className="pp-side-field">Export format
-      <RetroSelect ariaLabel="Export format" value={exportFormat} onChange={setExportFormat} options={[
-        {value:'postman',label:'Postman Collection v2.1'},{value:'openapi',label:'OpenAPI 3.1 JSON'},
-        {value:'insomnia',label:'Insomnia v4 JSON (legacy)'}
-      ]}/>
-    </div>
-    <div className="pp-export-buttons">
-      <button onClick={()=>saveJSON(createSessionExport(requests,environments,{includeSecrets}),'pakpost-session.json')}><Download size={15}/><span><strong>Pakpost session</strong><small>Open tabs, scripts, local environments</small></span></button>
-      <button onClick={()=>{
-        const output=exportCollectionByFormat(requests,{name:'Pakpost open tabs',format:exportFormat,includeSecrets});
-        saveJSON(output,exportFormat==='openapi'?'pakpost-open-tabs.openapi.json':exportFormat==='insomnia'?'pakpost-open-tabs.insomnia_v4.json':'pakpost-open-tabs.postman_collection.json');
-      }}><FileJson size={15}/><span><strong>Open tabs as {exportFormat==='postman'?'Postman':exportFormat==='openapi'?'OpenAPI 3.1':'Insomnia v4'}</strong><small>{exportFormat==='postman'?'Requests, headers, body, scripts':exportFormat==='openapi'?'Endpoint contract and saved response examples':'Legacy JSON for Insomnia import'}</small></span></button>
-      <button disabled={!localCollections.length} onClick={()=>{
-        if(exportFormat==='postman')saveJSON(createLocalPostmanExport(localCollections,{includeSecrets}),'pakpost-local-collections.postman_collection.json');
-        else {
-          const flattened=flattenLocalCollections(localCollections);
-          const output=exportCollectionByFormat(flattened.requests,{name:'Pakpost local collections',format:exportFormat,includeSecrets,folderDocs:flattened.folderDocs});
-          saveJSON(output,exportFormat==='openapi'?'pakpost-local-collections.openapi.json':'pakpost-local-collections.insomnia_v4.json');
-        }
-      }}><FileJson size={15}/><span><strong>Local collections as {exportFormat==='postman'?'Postman':exportFormat==='openapi'?'OpenAPI 3.1':'Insomnia v4'}</strong><small>{exportFormat==='postman'?'Preserves imported folder hierarchy':exportFormat==='openapi'?'Local collection tags, docs and examples':'Folders and HTTP requests (legacy v4)'}</small></span></button>
-    </div>
-    <div className="pp-side-divider"/>
-    <p className="pp-side-hint">OpenAPI is a contract format and cannot execute Postman scripts. Insomnia v4 JSON is a legacy interchange format; current Insomnia v5 YAML is not supported here. Cloud imports use the selected workspace; Local imports never sync automatically.</p>
+    <p className="pp-side-hint">Preview collections and environments together. Postman, OpenAPI, Insomnia v4, Bruno JSON, cURL and ZIP.</p>
+    <ImportDestinationPicker authenticated={authenticated} allowCloud={canEditCloud||canEditEnvironments} workspaceName={workspaceName} value={importDestination} onChange={v=>{if(!busy)setDestination(v);}} onLogin={onLogin}/>
+    <div className="pp-import-text pp-highlighted-import" aria-label="Paste cURL or JSON export"><TextEditor value={text} onChange={v=>{if(!busy){setFiles([]);setText(v);}}} theme={theme} lint={false} lang={text.length>80000?'text':/^[\s]*[\[{]/.test(text)?'json':'shell'} minHeight="0px" placeholder={IMPORT_PLACEHOLDER}/></div>
+    <label className="pp-collection-file-picker" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';}}} onDrop={e=>{e.preventDefault();chooseFiles(e.dataTransfer.files);}}><Upload size={14}/><span>{files.length?`${files.length} files selected`:'Choose or drop files'}</span><input ref={fileInput} type="file" multiple disabled={busy} accept=".json,.txt,.sh,.curl,.zip,application/json,text/plain,application/zip" onChange={e=>{chooseFiles(e.target.files);e.target.value='';}}/></label>
+    {(files.length>0||text.trim())&&!current&&<p role="status">Checking files…</p>}
+    {(current?.error||permissionError)&&<p role="alert" className="pp-env-error">{current?.error||permissionError}</p>}
+    {summary&&<section aria-label="Import preview"><strong>{summary.totalCollections} collections · {summary.totalRequests} requests · {summary.totalEnvironments} environments</strong><div style={{maxHeight:150,overflow:'auto'}}>{summary.report.map((item,i)=><div key={i} style={{overflowWrap:'anywhere'}}><small>{item.name} — {item.format} · {item.requests} requests · {item.environments} environments</small>{item.warning&&<p className="pp-side-hint">{item.warning}</p>}</div>)}</div><small>Cloud environments and collections are separate writes; a server failure may leave a partial import.</small></section>}
+    <div className="pp-side-actions"><button onClick={doImport} disabled={!summary||!!permissionError||busy}><ClipboardPaste size={14}/> {busy?'Importing…':'Import preview'}</button><button disabled={busy} onClick={()=>{setFiles([]);setText('');}}>Clear</button></div>
+    <div className="pp-side-divider"/><div className="pp-side-section-title">EXPORT</div>
+    <label className="pp-side-check"><input type="checkbox" checked={includeSecrets} onChange={e=>setIncludeSecrets(e.target.checked)}/> Include known sensitive values</label>
+    <p className="pp-side-hint">Review body, URLs, scripts and examples for embedded credentials even with secret export disabled.</p>
+    {includeSecrets&&<p className="pp-side-alert"><ShieldAlert size={14}/> Keep exported files private.</p>}
+    <div className="pp-side-field">Export format<RetroSelect ariaLabel="Export format" value={exportFormat} onChange={setExportFormat} options={[{value:'postman',label:'Postman JSON'},{value:'openapi',label:'OpenAPI 3.1 JSON'},{value:'insomnia',label:'Insomnia v4 JSON'},{value:'bruno',label:'Bruno JSON'}]}/></div>
+    {exportFormat==='bruno'&&<p className="pp-side-hint">Bruno script source is preserved without dialect conversion; collection variables and saved response examples are not translated. File references and unsupported auth modes are rejected.</p>}
+    <div className="pp-side-actions"><button onClick={()=>setSelected(exportItems.map(i=>i.id))}>Select all Local</button><button onClick={()=>setSelected([])}>Clear</button></div>
+    <div style={{maxHeight:200,overflow:'auto'}}>{exportItems.map(i=><label className="pp-side-check" key={i.id}><input type="checkbox" checked={selected.includes(i.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,i.id]:old.filter(id=>id!==i.id))}/>{i.label} · {i.kind}</label>)}</div>
+    <div className="pp-export-buttons"><button disabled={!picked.length} onClick={downloadSelection}><Download size={15}/><span><strong>Export selected ({picked.length})</strong><small>{picked.length>1?'Mixed ZIP':'Single JSON'}</small></span></button>
+    <button onClick={()=>saveJSON(createSessionExport(requests,environments,{includeSecrets}),'pakpost-session.json')}><Download size={15}/><span><strong>Pakpost session</strong><small>Open tabs and Local environments</small></span></button>
+    <button onClick={()=>{try{saveJSON(exportCollectionByFormat(requests,{name:'Pakpost open tabs',format:exportFormat,includeSecrets}),exportFileName('pakpost-open-tabs',exportFormat));}catch(err){onMessage(err.message);}}}><FileJson size={15}/><span><strong>Export open tabs</strong></span></button></div>
+    {authenticated&&onCloudExport&&<><div className="pp-side-divider"/><div className="pp-side-section-title">CLOUD EXPORT</div><p className="pp-side-hint">Export one Cloud collection or loaded environment using the existing authorized export dialog.</p><div style={{maxHeight:160,overflow:'auto'}}>{cloudCollections.map(c=><button className="pp-link-row" key={c.id} onClick={()=>onCloudExport({kind:'collection',scope:'workspace',collectionId:c.id,name:c.name})}>{c.name} · collection</button>)}{cloudEnvironments.map(e=><button className="pp-link-row" key={e.id} onClick={()=>onCloudExport({kind:'environment',environment:e,name:e.name})}>{e.name} · environment</button>)}</div></>}
   </div>;
 }

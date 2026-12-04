@@ -1,3 +1,4 @@
+import {useCollectionGroup} from './CollectionGroupControls.jsx';
 import {Skeleton,EmptyState} from '../../../components/ui/AsyncFeedback.jsx';
 import React, {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
 import {installExplorerPointerDrag} from '../services/explorerPointerDrag.js';
@@ -56,6 +57,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
     explorerSearch,expandedCollections,selectedCol,workspaceRequestLists,
     canEditCloud,setExpandedCollections,moveLocalCollection,moveWorkspaceCollection,
   });
+  const cloudGroup=useCollectionGroup({collections,visibleIds:cloudNodes.map(n=>n.collection.id),scopeKey:`${selectedWs}:${collectionsScope}:${explorerSearch}:${explorerTab}`,enabled:!!token&&canEditCloud&&collectionsScope===STORAGE_WORKSPACE&&explorerTab==='collections',onApply:async operation=>{if(operation.action==='move')setCollectionSort('manual');return moveWorkspaceCollection({...operation,workspaceId:selectedWs});},onNotice:setNotice});
   const denseCloudTree=collectionsScope===STORAGE_WORKSPACE&&cloudNodes.reduce((count,{collection:col})=>
     count+(isWorkspaceCollectionOpen(expandedCollections,selectedWs,col.id,selectedCol)
       ? (Number(col.requestCount)||workspaceRequestLists[workspaceCollectionKey(selectedWs,col.id)]?.length||0):0),0)>=400;
@@ -80,7 +82,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
           <EnvironmentExplorer key={environmentContext||'cloud-pending'} items={currentEnvironments} selected={activeEnvId} onSelect={setActiveEnvId} onSave={persistEnvironment} onCreate={createEnvironment} onDelete={deleteEnvironment} onDuplicate={duplicateEnvironment} onExport={environment=>openExportChoice({kind:'environment',name:environment.name,environment})} onImportFile={importEnvironmentFile} authenticated={!!token} workspaceName={activeWorkspace?.name||''} readOnly={envScope===STORAGE_WORKSPACE&&!canWorkspace(selfMember,'environment.write')} onLogin={()=>{setAuthMode('login');setAuthOpen(true)}} scope={envScope===STORAGE_WORKSPACE?`Cloud · ${activeWorkspace?.name||'Choose workspace'}`:'Local · Browser'}/>
         </> : explorerTab === 'code' ? <CodeSidebar request={codePreviewRequest()} buildResolved={buildCodeRequest} theme={isDarkAppearance(theme)?'dark':'light'}/> : explorerTab === 'exchange' ?
           <ImportExportSidebar requests={openTabs.map(t=>({...draftsRef.current[t.id],...(t.id===activeTabId?snapshot():{}),name:t.name}))}
-            environments={localEnvironments} localCollections={localCollections} onImport={importRequestsAndEnvironments} onMessage={setNotice} authenticated={!!token} workspaceName={activeWorkspace?.name||''} onLogin={()=>{setAuthMode('login');setAuthOpen(true)}} theme={isDarkAppearance(theme)?'dark':'light'}/> : explorerTab === 'history' ? <>
+            environments={localEnvironments} localCollections={localCollections} canEditCloud={canEditCloud} canEditEnvironments={canWorkspace(selfMember,'environment.write')} cloudCollections={collections} cloudEnvironments={envScope===STORAGE_WORKSPACE?currentEnvironments:[]} onCloudExport={openExportChoice} onImport={importRequestsAndEnvironments} onMessage={setNotice} authenticated={!!token} workspaceName={activeWorkspace?.name||''} onLogin={()=>{setAuthMode('login');setAuthOpen(true)}} theme={isDarkAppearance(theme)?'dark':'light'}/> : explorerTab === 'history' ? <>
           <div className="pp-side-subhead"><span>RECENT REQUESTS</span><span>{recent.length}</span></div>
           {recent.length ? <div className="pp-side-scroll">{recent.map((r, i) => <button key={`${i}-${r.url}`} className="pp-history-item" onClick={() => loadRequest(r)}><span className={`pp-http-label ${r.method.toLowerCase()}`}>{r.method}</span><span className="pp-history-main"><strong>{(() => { try { return new URL(r.url).pathname || '/'; } catch { return r.url; } })()}</strong><small>{r.url}</small></span><span className={r.status < 400 ? 'pp-history-ok' : 'pp-history-bad'}>{r.status}</span></button>)}</div> : <div className="pp-explorer-empty"><History size={23}/><strong>No history yet</strong><span>Requests you send during this session will appear here.</span></div>}
         </> : <>
@@ -101,10 +103,11 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
           <div className="pp-side-subhead"><span>COLLECTIONS</span><span>{collectionsScope===STORAGE_LOCAL?localCollections.length:collections.length}</span></div>
           <div className="pp-side-scroll">
             {collectionsScope===STORAGE_LOCAL&&localCollections.length>0&&<>
-              <LocalCollectionsTree onNotice={setNotice} collections={localCollections} collectionSort={collectionSort} search={explorerSearch} onOpen={openLocalRequest} onOpenExample={openLocalExample} onAction={handleLocalMenu} onMove={moveLocalRequest} onMoveFolder={moveLocalFolder} onMoveCollection={localMove}
+              <LocalCollectionsTree onNotice={setNotice} collections={localCollections} collectionSort={collectionSort} search={explorerSearch} onOpen={openLocalRequest} onOpenExample={openLocalExample} onAction={operation=>{if(operation.action==='moveCollectionGroup')setCollectionSort('manual');return handleLocalMenu(operation);}} onMove={moveLocalRequest} onMoveFolder={moveLocalFolder} onMoveCollection={localMove}
                 onOrganizeCollection={sourceId=>{setCollectionOrganizer({scope:'local',sourceId});setOrganizeDestination('root:');}} expandAllSignal={localExpandAllSignal} revealDraft={revealLocalDraft} pendingTabs={openTabs.filter(t=>t.source?.pending&&t.source.scope==='local')} onOpenPending={selectTab}/>
             </>}
             {token && collectionsScope===STORAGE_WORKSPACE ? <>
+              {cloudGroup.controls}
               {canEditCloud&&dragging&&<div className={`pp-collection-root-zone ${collectionDropTarget==='root-zone'?'pp-folder-drop-target':''}`} role="region" aria-label="Move collection or folder to Cloud root"
                 onDragOver={e=>{if(isCollectionDrag(e.dataTransfer)||isFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG)){
                   e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setCollectionDropTarget('root-zone');
@@ -114,7 +117,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                   e.preventDefault();e.stopPropagation();setCollectionDropTarget('');
                   const collection=readCollectionDrag(e.dataTransfer);
                   if(collection?.scope==='workspace'&&collection.workspaceId===selectedWs){
-                    endCollectionDrag();cloudMove(collection.collectionId,null,'root');return;
+                    endCollectionDrag();if(collection.collectionIds?.length>1)cloudGroup.apply({action:'move',ids:collection.collectionIds,targetId:null,placement:'root'});else cloudMove(collection.collectionId,null,'root');return;
                   }
                   const folder=readFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG);
                   if(folder?.workspaceId===selectedWs){
@@ -133,7 +136,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                 return <div key={c.id}>
                 <div className={`pp-tree-item-container ${collectionDropTarget===`${c.id}:inside`||collectionDropTarget===`${c.id}:receive`?'pp-collection-drop-target':''} ${collectionDropTarget===`${c.id}:before`?'pp-collection-drop-before':''} ${collectionDropTarget===`${c.id}:after`?'pp-collection-drop-after':''}`} style={{'--pp-tree-depth':depth}}
                   draggable={canEditCloud}
-                  onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'workspace',workspaceId:selectedWs,collectionId:c.id});}}
+                  onDragStart={e=>{cloudGroup.start(e,c.id,{scope:'workspace',workspaceId:selectedWs});}}
                   onDragEnd={()=>{endCollectionDrag();setCollectionDropTarget('');}}
                   onDragOver={e=>{if(canEditCloud&&isCollectionDrag(e.dataTransfer)){
                     e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
@@ -150,7 +153,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                       const placement=collectionDropPosition(e,{collections,targetId:c.id,sourceId:drag.collectionId});
                       endCollectionDrag();setCollectionDropTarget('');
                       if(drag.scope==='workspace'&&drag.workspaceId===selectedWs)
-                        cloudMove(drag.collectionId,c.id,placement);
+                        {if(drag.collectionIds?.length>1)cloudGroup.apply({action:'move',ids:drag.collectionIds,targetId:c.id,placement});else cloudMove(drag.collectionId,c.id,placement);}
                       return;
                     }
                     if(isFolderDrag(e.dataTransfer,CLOUD_FOLDER_DRAG)){
@@ -167,8 +170,8 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                     moveWorkspaceRequest(e,c.id);
                   }}>
                   <button type="button" draggable={canEditCloud}
-                    onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'workspace',workspaceId:selectedWs,collectionId:c.id});}}
-                    aria-expanded={opened} className={`pp-tree-row pp-cloud-collection-row pp-explorer-tree-row ${selectedCol === c.id ? 'active' : ''}`} onContextMenu={e=>showWorkspaceMenu(e,{type:'collection',collectionId:c.id,name:c.name})} title={`${c.name} · Drag to reorder; for nested siblings, drop at the right of the row to nest`} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]'))toggleWorkspaceCollectionById(c.id);else handleWorkspaceMenu('variables',{type:'collection',collectionId:c.id,name:c.name});}} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggleWorkspaceCollectionById(c.id);}}}>
+                    onDragStart={e=>{cloudGroup.start(e,c.id,{scope:'workspace',workspaceId:selectedWs});}}
+                    aria-expanded={opened} {...cloudGroup.row(c.id)} className={`pp-tree-row pp-cloud-collection-row pp-explorer-tree-row ${selectedCol === c.id ? 'active' : ''}`} onContextMenu={e=>showWorkspaceMenu(e,{type:'collection',collectionId:c.id,name:c.name})} title={`${c.name} · Click to expand/collapse; double-click for settings. Drag to reorder or nest`} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){if(e.detail<2)toggleWorkspaceCollectionById(c.id);return;}if(cloudGroup.choose(e,c.id)&&e.detail<2)toggleWorkspaceCollectionById(c.id);}} onDoubleClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.target.closest?.('[data-collection-disclosure]'))handleWorkspaceMenu('variables',{type:'collection',collectionId:c.id,name:c.name});}} onKeyDown={e=>{cloudGroup.keys(e,c.id);if(e.defaultPrevented)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggleWorkspaceCollectionById(c.id);}}}>
                     <span data-collection-disclosure className="pp-collection-disclosure" aria-hidden="true" title={opened?'Collapse collection':'Expand collection'}>{opened ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}</span>
                     <FolderClosed className="pp-cloud-folder-icon" size={15}/><span>{c.name}</span><small className="pp-cloud-endpoint-count" title={`${endpointCount} saved endpoints`} aria-label={`${endpointCount} saved endpoints`}>{endpointCount}</small>
                   </button>
@@ -197,7 +200,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                   const meta=readRequestMetadata(r);
                   const examplesOpen=expandedWorkspaceExamples[`${selectedWs}:${c.id}:${r.id}`]??!!explorerSearch;
                   const tabActive=activeCloud.requestId===r.id;
-                  return <React.Fragment key={r.id}><div className={`pp-tree-item-container ${requestDropTarget===`${c.id}:${r.id}:before`?'pp-request-drop-before':''} ${requestDropTarget===`${c.id}:${r.id}:after`?'pp-request-drop-after':''}`}
+                  return <React.Fragment key={r.id}><div onPointerDown={cloudGroup.clear} className={`pp-tree-item-container ${requestDropTarget===`${c.id}:${r.id}:before`?'pp-request-drop-before':''} ${requestDropTarget===`${c.id}:${r.id}:after`?'pp-request-drop-after':''}`}
                     style={{'--pp-tree-depth':depth+1}} draggable={canEditCloud}
                     onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();
                       if(selectionProps.blockBulkDrag){e.preventDefault();setNotice('Select at most 200 requests for a bulk move');return;}

@@ -29,11 +29,11 @@ test('No Auth leaves existing manual Authorization header unchanged',()=>{
   const original={...command,headers:{Authorization:'Basic external'}};
   assert.deepEqual(applyAuthorization(original,{authType:'none'}),original);
 });
-test('unresolved auth variables fail closed; workspace metadata rejects literal credential',()=>{
+test('unresolved auth variables fail closed; workspace metadata clears literal credential',()=>{
   assert.throws(()=>applyAuthorization(command,{authType:'bearer',bearerToken:'{{missing}}'},{}),/Unresolved/);
-  assert.throws(()=>workspaceAuthMetadata({authType:'bearer',bearerToken:'super-secret'}),/\{\{variable\}\}/);
-  assert.throws(()=>workspaceAuthMetadata({authType:'apiKey',apiKeyValue:'literal',apiKeyName:'X-API-Key'}),/\{\{variable\}\}/);
-  assert.deepEqual(workspaceAuthMetadata({authType:'basic',basicUsername:'user',basicPassword:'{{password}}'}),{authType:'basic',basicUsername:'user',basicPassword:'{{password}}'});
+  assert.deepEqual(workspaceAuthMetadata({authType:'bearer',bearerToken:'super-secret'}),{authType:'bearer',bearerToken:''});
+  assert.equal(workspaceAuthMetadata({authType:'apiKey',apiKeyValue:'literal',apiKeyName:'X-API-Key'}).apiKeyValue,'');
+  assert.deepEqual(workspaceAuthMetadata({authType:'basic',basicUsername:'user',basicPassword:'{{password}}'}),{authType:'basic',basicUsername:'',basicPassword:'{{password}}'});
 });
 test('workspace auth metadata roundtrip with existing response examples',()=>{
   const example={name:'Success',statusCode:200,body:'{}',headers:{'Content-Type':'application/json'}};

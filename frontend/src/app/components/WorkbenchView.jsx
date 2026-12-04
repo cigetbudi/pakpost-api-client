@@ -64,6 +64,12 @@ export function WorkbenchView({ model }) {
   } = model;
   const {collectionWorkbench,collectionPanelContext}=model;
   const collectionActive=page==='tester'&&!!collectionWorkbench.activeId;
+  const tabMenuCollection=collectionWorkbench.tabs.find(t=>t.id===tabMenu?.id);
+  const tabMenuOrder=collectionWorkbench.orderRef.current;
+  const tabMenuPinned=id=>!!(openTabs.find(t=>t.id===id)?.pinned||collectionWorkbench.tabs.find(t=>t.id===id)?.pinned);
+  const tabMenuIndex=tabMenuOrder.indexOf(tabMenu?.id);
+  const canCloseOtherTabs=tabMenuOrder.some(id=>id!==tabMenu?.id&&!tabMenuPinned(id));
+  const canCloseRightTabs=tabMenuIndex>=0&&tabMenuOrder.slice(tabMenuIndex+1).some(id=>!tabMenuPinned(id));
   const [responseMode, setResponseMode] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'collapsed' : 'expanded');
   useEffect(()=>{applyExplorerRendering(readExplorerRendering());},[]);
   const density=useWorkbenchPreferences(prefs=>prefs.density);
@@ -165,14 +171,16 @@ export function WorkbenchView({ model }) {
             }else handleWorkspaceMenu(id,workspaceMenu);}}>{label}</MenuActionItem>)}
         </div>}
         {tabMenu&&<div className="pp-tab-context" role="menu" style={{'--pp-menu-x':`${tabMenu.x}px`,'--pp-menu-y':`${tabMenu.y}px`}} onContextMenu={e=>e.preventDefault()}>
-          <button role="menuitem" onClick={()=>performTabAction('pin',tabMenu.id)}>{openTabs.find(t=>t.id===tabMenu.id)?.pinned?'Unpin tab':'Pin tab'}</button>
+          <button role="menuitem" onClick={()=>performTabAction('pin',tabMenu.id)}>{tabMenuPinned(tabMenu.id)?'Unpin tab':'Pin tab'}</button>
+          {!tabMenuCollection&&<>
           <button role="menuitem" onClick={()=>performTabAction('duplicate',tabMenu.id)}><Copy size={14}/> Duplicate tab</button>
           <button role="menuitem" onClick={()=>{selectTab(tabMenu.id);setTabMenu(null);setTimeout(()=>openSaveAs(),0);}}><Save size={14}/> Save as new request</button>
+          </>}
 
           <div className="pp-context-divider"/>
           <button role="menuitem" onClick={()=>performTabAction('close',tabMenu.id)}><X size={14}/> Close tab</button>
-          <button role="menuitem" disabled={openTabs.length<=1} onClick={()=>performTabAction('others',tabMenu.id)}><Layers3 size={14}/> Close other tabs</button>
-          <button role="menuitem" disabled={openTabs.findIndex(t=>t.id===tabMenu.id)>=openTabs.length-1} onClick={()=>performTabAction('right',tabMenu.id)}><ArrowRight size={14}/> Close tabs to the right</button>
+          <button role="menuitem" disabled={!canCloseOtherTabs} onClick={()=>performTabAction('others',tabMenu.id)}><Layers3 size={14}/> Close other tabs</button>
+          <button role="menuitem" disabled={!canCloseRightTabs} onClick={()=>performTabAction('right',tabMenu.id)}><ArrowRight size={14}/> Close tabs to the right</button>
         </div>}
 
         {page==='tester'&&!collectionActive&&remoteAlerts[activeTabId]&&<div className="pp-conflict-conflict-banner" role="status">
@@ -181,7 +189,7 @@ export function WorkbenchView({ model }) {
         </div>}
         {collectionWorkbench.tabs.map(tab=><Suspense key={tab.id} fallback={collectionActive&&collectionWorkbench.activeId===tab.id?<div className="pp-feature-loading"><Spinner label="Opening collection settings…"/></div>:null}>
           <CollectionWorkbenchPanel tab={tab} active={collectionActive&&collectionWorkbench.activeId===tab.id}
-            context={collectionPanelContext} onReport={collectionWorkbench.report} onClose={collectionWorkbench.close}/>
+            context={collectionPanelContext} onReport={collectionWorkbench.report} onClose={closeTab}/>
         </Suspense>)}
         {page === 'tester' ? !collectionActive&&<RequestWorkbench key={`${me?.id||'guest'}:${selectedWs||'local'}:${activeTabId}`} responseMode={responseMode} setResponseMode={setResponseMode} {...{        AUTH_OPTIONS, ChevronRight, Code2, Columns2, History, KeyValueEditor,
         LayoutPanelTop, Link2, METHODS, Pencil, RequestBody, ResponsePane,
@@ -201,7 +209,7 @@ export function WorkbenchView({ model }) {
         setNotice, setOpenTabs, setParams, setPostScript, setPreScript, setReqTab,
         setResTab, setResponsePretty, setRows, setScriptDiagnostic, setScriptError, setScriptJump,
         setSplit, setUrl, split: effectiveSplit, wideLayout, splitPercent, setSplitPercent, theme, url,
-        variableUi,}}/> : page === 'workspace' ? <Suspense fallback={<div className="pp-feature-loading" role="status"><Spinner label="Opening Workspace…"/></div>}><WorkspaceManager
+        variableUi,interceptorMode,}}/> : page === 'workspace' ? <Suspense fallback={<div className="pp-feature-loading" role="status"><Spinner label="Opening Workspace…"/></div>}><WorkspaceManager
   data={{
     activeWorkspace, workspaces, canCreateWorkspace, newWs, token,
     busyAction, selectedWs, wsTab, canEditCloud, newCollection,

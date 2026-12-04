@@ -15,6 +15,7 @@ pub fn run() {
         .manage(http::NativeCancellation::default())
         .invoke_handler(tauri::generate_handler![
             updates::check_pakpost_update,
+            updates::startup_pakpost_update,
             updates::install_pakpost_update,
             remote::begin_remote_sign_in,
             remote::poll_remote_sign_in,

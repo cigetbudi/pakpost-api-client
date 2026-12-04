@@ -1,5 +1,7 @@
 /** Outgoing authentication. Credentials are resolved only at send time. */
 import {resolveVars} from './requestTools.js';
+import {savedSecret} from './credentialPolicy.js';
+import {setHeader} from './generatedHeaders.js';
 
 export const AUTH_TYPES=['none','bearer','basic','apiKey'];
 export const AUTH_OPTIONS=[
@@ -8,7 +10,6 @@ export const AUTH_OPTIONS=[
   {value:'basic',label:'Basic Auth'},
   {value:'apiKey',label:'API Key'}
 ];
-const TEMPLATE=/^\{\{\s*[A-Za-z_]\w*\s*\}\}$/;
 const HEADER_NAME=/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 export const AUTH_DEFAULTS=Object.freeze({
   authType:'none',bearerToken:'',basicUsername:'',basicPassword:'',
@@ -17,10 +18,6 @@ export const AUTH_DEFAULTS=Object.freeze({
 
 const trimmed=(value)=>String(value??'').trim();
 const resolved=(value,vars)=>resolveVars(String(value??''),vars).value;
-function setHeader(headers,key,value){
-  for(const previous of Object.keys(headers||{}))if(previous.toLowerCase()===key.toLowerCase())delete headers[previous];
-  headers[key]=value;
-}
 function basicCredentials(username,password){
   const bytes=new TextEncoder().encode(`${username}:${password}`);
   let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
@@ -56,26 +53,20 @@ export function applyAuthorization(command,auth={},variables={}){
   return next;
 }
 
-/** Workspace metadata may only contain variable references for secret fields.
- * This intentionally fails rather than silently persisting plaintext secrets to Neon.
- */
+/** Persist the selected auth type, with literal secret values cleared. */
 export function workspaceAuthMetadata(auth={}){
   const kind=AUTH_TYPES.includes(auth.authType)?auth.authType:'none';
   const kept={authType:kind};
-  const secret=(value,label)=>{
-    const candidate=trimmed(value);
-    if(candidate&&!TEMPLATE.test(candidate))throw Error(`${label} must use a {{variable}} before saving to a workspace.`);
-    return candidate;
-  };
-  if(kind==='bearer')kept.bearerToken=secret(auth.bearerToken,'Bearer token');
+  const secret=savedSecret;
+  if(kind==='bearer')kept.bearerToken=secret(auth.bearerToken);
   if(kind==='basic'){
-    kept.basicUsername=trimmed(auth.basicUsername).slice(0,200);
-    kept.basicPassword=secret(auth.basicPassword,'Basic password');
+    kept.basicUsername=secret(auth.basicUsername).slice(0,200);
+    kept.basicPassword=secret(auth.basicPassword);
   }
   if(kind==='apiKey'){
     kept.apiKeyName=trimmed(auth.apiKeyName).slice(0,120)||'X-API-Key';
     kept.apiKeyIn=auth.apiKeyIn==='query'?'query':'header';
-    kept.apiKeyValue=secret(auth.apiKeyValue,'API Key value');
+    kept.apiKeyValue=secret(auth.apiKeyValue);
   }
   return kept;
 }
@@ -83,7 +74,7 @@ export function workspaceAuthMetadata(auth={}){
 export function restoredAuthMetadata(metadata={}){
   const kind=AUTH_TYPES.includes(metadata.authType)?metadata.authType:'none';
   // Ignore literal secret values from modified/untrusted metadata.
-  const variableOnly=value=>TEMPLATE.test(trimmed(value))?trimmed(value):'';
+  const variableOnly=savedSecret;
   return {
     ...AUTH_DEFAULTS,authType:kind,
     bearerToken:variableOnly(metadata.bearerToken),

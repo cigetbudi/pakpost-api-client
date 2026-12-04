@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {portableScriptGuest} from '../../src/features/requests/services/portableScriptGuest.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -17,7 +18,7 @@ const suffix=worker.split('const suffix=String.raw`')[1].split('`;')[0];
 const run=(code,input={})=>{
   const data={phase:'pre',variables:{},collectionVariables:{},localVariables:{},request:{method:'POST',body:{mode:'raw',raw:'{"hello":1}'},headers:{}},...input};
   const initial=JSON.stringify(data);
-  const p=prefix.replace('${JSON.stringify(initial)}',JSON.stringify(initial)).replaceAll('${SANDBOX_LIMITS.records}','500').replaceAll('${SANDBOX_LIMITS.line}','8192');
+  const p=prefix.replace('${JSON.stringify(initial)}',JSON.stringify(initial)).replace('${portableScriptGuest}',()=>portableScriptGuest).replaceAll('${SANDBOX_LIMITS.records}','500').replaceAll('${SANDBOX_LIMITS.line}','8192');
   return JSON.parse(vm.runInNewContext(p+code+suffix,{}, {timeout:1000}));
 };
 test('Postman explicit secret flag is preserved and disabled duplicate rows cannot override active values',()=>{
@@ -62,4 +63,22 @@ test('Cloud folder method sort does not mutate input',()=>{
   const rows=[{name:'B',method:'POST'},{name:'A',method:'GET'}];
   assert.deepEqual(filterCloudRequests(rows,'','method').map(x=>x.name),['A','B']);
   assert.equal(rows[0].name,'B');
+});
+
+test('Bruno native variables, header mutation and response tests use the real guest wrapper',()=>{
+  const pre=run('bru.setVar("token","synthetic");bru.setCollectionVar("collection","yes");req.setHeader("X-Test",bru.getVar("token"));pm.environment.set("env","ok");');
+  assert.equal(pre.scriptFault,null);assert.deepEqual(pre.requestHeaderOverrides,{'X-Test':'synthetic'});
+  assert.deepEqual(pre.localVariables,{token:'synthetic'});assert.deepEqual(pre.collectionVariables,{collection:'yes'});
+  const post=run('const {expect}=require("chai");bru.setEnvVar("token",res.getBody().token);test("good",()=>expect(res.status).to.be.oneOf([200,201]));test("bad",()=>expect(res.getStatus()).to.equal(404));',{phase:'post',response:{statusCode:200,headers:{'Content-Type':'application/json'},body:'{"token":"new"}',elapsedMs:12},localVariables:pre.localVariables,collectionVariables:pre.collectionVariables});
+  assert.equal(post.scriptFault,null);assert.equal(post.environmentVariables.token,'new');assert.deepEqual(post.tests.map(t=>t.passed),[true,false]);
+});
+test('Insomnia scope and native assertions share existing request/response pipeline',()=>{
+ const pre=run('insomnia.environment.set("key","value");insomnia.baseEnvironment.set("base","yes");insomnia.variables.set("local","temporary");insomnia.request.addHeader({key:"X-Test",value:insomnia.environment.replaceIn("{{key}}")});');
+ assert.equal(pre.scriptFault,null);assert.deepEqual(pre.requestHeaderOverrides,{'X-Test':'value'});assert.equal(pre.collectionVariables.base,'yes');
+ const post=run('insomnia.environment.set("saved",insomnia.response.json().token);insomnia.test("header",()=>insomnia.expect(insomnia.response.headers.find(x=>x.key==="Content-Type").value).to.equal("application/json"));insomnia.test("async unsupported",async()=>{});',{phase:'post',response:{statusCode:200,headers:{'Content-Type':'application/json'},body:'{"token":"new"}'},variables:pre.environmentVariables,localVariables:pre.localVariables,collectionVariables:pre.collectionVariables});
+ assert.equal(post.scriptFault,null);assert.equal(post.environmentVariables.saved,'new');assert.deepEqual(post.tests.map(t=>t.passed),[true,false]);
+});
+test('Portable adapter refuses unsupported transport and host access',()=>{
+ for(const code of ['bru.sendRequest("https://example.test")','insomnia.sendRequest("https://example.test")','req.setUrl("https://example.test")','require("fs")'])assert.match(run(code).scriptFault.message,/not supported|not available/);
+ assert.match(run('req.setHeader("x","y")',{phase:'post'}).scriptFault.message,/pre-request/);
 });

@@ -24,7 +24,7 @@ export function cloudRequestDragDetails(ids,records){
 export function readGroupDragPreview(transfer){
   // The pointer transport uses the actual drag payload, including virtual rows.
   for(const type of transfer.types||[]){
-    if(!/^application\/x-pakpost-(local|workspace|cloud)-(request|folder)$/.test(type))continue;
+    if(type!=='application/x-pakpost-collection'&&!/^application\/x-pakpost-(local|workspace|cloud)-(request|folder)$/.test(type))continue;
     try{
       const preview=JSON.parse(transfer.getData(type)).preview;
       if(Number.isInteger(preview?.count)&&preview.count>1&&preview.count<=10000&&Array.isArray(preview.rows)&&preview.rows.length)

@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {authorizationHeaderPreview} from '../../src/features/requests/services/authorizationHeaderPreview.js';
+import {applyAuthorization} from '../../src/features/requests/services/authorization.js';
+const read=path=>readFileSync(new URL('../../src/'+path,import.meta.url),'utf8');
+const req='features/requests/components/';
+test('generated header masks both references and literal credentials; transport is unaffected',()=>{
+  const auth={authType:'bearer',bearerToken:'{{TOKEN}}'};
+  const command={headers:{Accept:'application/json'}};
+  assert.deepEqual(authorizationHeaderPreview(auth),{key:'Authorization',value:'Bearer ***',scheme:'Bearer'});
+  assert.equal(authorizationHeaderPreview({...auth,bearerToken:'sensitive'}).value,'Bearer ***');
+  assert.equal(applyAuthorization(command,auth,{TOKEN:'actual-token'}).headers.Authorization,'Bearer actual-token');
+  assert.deepEqual(command.headers,{Accept:'application/json'});
+  assert.equal(auth.bearerToken,'{{TOKEN}}');
+  assert.equal(authorizationHeaderPreview({...auth,bearerToken:''}).value,'');
+  assert.equal(authorizationHeaderPreview({authType:'basic',basicUsername:'u',basicPassword:'p'}).value,'Basic ***');
+  assert.equal(authorizationHeaderPreview({authType:'apiKey',apiKeyName:'X-Custom',apiKeyValue:'{{KEY}}'}).value,'***');
+  assert.equal(authorizationHeaderPreview({authType:'apiKey',apiKeyName:'X-Custom',apiKeyValue:'secret'}).value,'***');
+  assert.equal(authorizationHeaderPreview({authType:'apiKey',apiKeyIn:'query',apiKeyName:'X-Custom'}),null);
+  assert.equal(authorizationHeaderPreview({authType:'none'}),null);
+});
+test('generated header uses same grid, disabled controls and separate prop from editable rows',()=>{
+  const view=read(req+'RequestHeadersView.jsx');
+  const editor=read(req+'KeyValueEditor.jsx');
+  assert.match(view,/<Editor kind="headers" rows=\{rows\} onChange=\{onChange\} variableUi=\{variableUi\} generatedHeaders=\{showGenerated\?\[\.\.\.authorization,\.\.\.generated\]:authorization\}/);
+  assert.doesNotMatch(view,/Edit authorization|Generated on Send/);
+  const block=editor.slice(editor.indexOf('{headers&&generatedHeaders.map'),editor.indexOf('{(rows||[]).map'));
+  assert.match(block,/pp-kv-detail-row disabled/);
+  assert.equal((block.match(/disabled readOnly/g)||[]).length,4);
+  assert.match(block,/<button[^>]*disabled><Lock/);
+  assert.doesNotMatch(block,/onChange=|onClick=|VariableAwareInput|update\(/);
+  assert.match(editor,/\(rows\|\|\[\]\)\.map/);
+});
+test('response requests soft wrap by default; local toggle takes precedence and text is unchanged',()=>{
+  const editor=read(req+'Editors.jsx');
+  const response=read('components/workbench/ResponsePane.jsx');
+  assert.match(response,/<Editor\s+readOnly\s+outputTools\s+defaultWrap=\{true\}\s+value=\{responseText\}/);
+  assert.match(editor,/const wrap=localWrap\?\?defaultWrap\?\?wordWrap;/);
+  assert.match(editor,/if\(wrap\)ex.push\(EditorView.lineWrapping\)/);
+  assert.match(editor,/onClick=\{\(\)=>setLocalWrap\(!wrap\)\}/);
+  assert.match(editor,/<CodeMirror value=\{value\}/);
+});

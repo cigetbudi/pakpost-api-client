@@ -1,3 +1,4 @@
+import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
 import {collectionImportLimit,MAX_SESSION_IMPORT_REQUESTS} from '../../import-export/services/importLimits.js';
 // Stateful operations remain owned by the mounted Workbench; dependencies are injected.
 // This factory is intentionally not a hook: no subscriptions or globals are created.
@@ -79,6 +80,10 @@ export function createCollectionImportActions(dependencies) {
     const destination=allowedStorageScope(!!token,requestedDestination);
     const sources=collectionImportSources({kind,requests,collections:incoming});
     const limit=kind==='pakpost'?MAX_SESSION_IMPORT_REQUESTS:collectionImportLimit(destination);
+    const credentialsCleared=sources.some(c=>(c.requests||[]).some(draft=>{
+      const clean=redactSavedRequest(draft);
+      return ['bearerToken','basicUsername','basicPassword','apiKeyValue','url','rows','params'].some(key=>JSON.stringify(clean[key]??'')!==JSON.stringify(draft[key]??''));
+    }));
     const total=sources.length?sources.reduce((sum,source)=>sum+(source.requests||[]).length,0):requests.length;
     if(total>limit)throw Error(`Import limit: maximum ${limit} requests.`);
     let count=0;
@@ -107,7 +112,7 @@ export function createCollectionImportActions(dependencies) {
     if(environments.length)await importPreparedEnvironments(environments,destination);
     const place=destination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser';
     if(kind==='pakpost')return `Restored ${requests.length} tab(s)${environments.length?` and imported ${environments.length} environment(s) into ${place}`:''}.`;
-    return `Imported ${[count?`${count} request(s)`:null,environments.length?`${environments.length} environment(s)`:null].filter(Boolean).join(' and ')||'0 items'} into ${place}.`;
+    return `Imported ${[count?`${count} request(s)`:null,environments.length?`${environments.length} environment(s)`:null].filter(Boolean).join(' and ')||'0 items'} into ${place}.${credentialsCleared?' Literal request credentials cleared in saved collections.':''}`;
   }
   return { importPreparedEnvironments, importCloudCollections, importRequestsAndEnvironments };
 }

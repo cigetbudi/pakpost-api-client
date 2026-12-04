@@ -1,0 +1,18 @@
+.pp-desktop-update-notice{
+  position:fixed;right:20px;bottom:20px;z-index:60;
+  width:min(360px,calc(100vw - 40px));box-sizing:border-box;
+  display:grid;grid-template-columns:20px minmax(0,1fr) 24px;gap:10px;
+  align-items:start;padding:14px;border:1px solid var(--border,#364153);
+  border-radius:8px;background:var(--surface2,Canvas);color:var(--text,CanvasText);
+  box-shadow:0 6px 24px #0003;font-size:13px;
+}
+.pp-desktop-update-content{min-width:0;overflow-wrap:anywhere}
+.pp-desktop-update-content strong{font-size:13px;font-weight:600}
+.pp-desktop-update-content p{margin:5px 0 9px;line-height:1.45;color:var(--muted,inherit)}
+.pp-desktop-update-actions{display:flex;flex-wrap:wrap;gap:6px}
+.pp-desktop-update-dismiss{display:grid;place-items:center;width:24px;height:24px;border:0;background:transparent;color:inherit;cursor:pointer;border-radius:4px}
+.pp-desktop-update-dismiss:hover{background:var(--hover,#8882)}
+.pp-desktop-update-dismiss:focus-visible{outline:2px solid var(--accent,#5689f4)}
+.pp-desktop-update-content progress{width:100%}
+
+.pp-update-current-icon{color:var(--green,#26965c)}

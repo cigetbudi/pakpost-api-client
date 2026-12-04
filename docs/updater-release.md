@@ -1,6 +1,10 @@
 # Signed desktop updates and release drafts
 
-PakPost checks for updates only through Settings → About → Check for updates.
+Installed desktop release builds check once at startup by default and show a
+non-blocking notice when a release is available, or a three-second success notice when no newer compatible update is available. Startup checks time out after 30 seconds; failures and offline launches remain silent. Disable the check in Settings →
+About → Check for updates on startup, or set PAKPOST_DISABLE_STARTUP_UPDATE_CHECK=1
+for the next launch. Manual checks remain available; debug builds and the web
+client do not perform automatic checks. There is no periodic polling.
 The native updater uses GitHub's public stable release endpoint; no PakPost
 account, API request or workspace data is supplied. GitHub sees ordinary
 network metadata such as IP address and request headers. Updates require a

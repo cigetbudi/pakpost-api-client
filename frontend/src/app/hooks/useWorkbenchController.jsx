@@ -696,6 +696,7 @@ export function useWorkbenchController() {
   });
   // Tabs operations use the same Workbench state as the old inline handlers.
   const tabActions = createRequestTabActions({
+    collectionWorkbench, openTabsRef, snapshotRef, executionRef, remoteAlerts, loading,
     EMPTY_HEADER, activeTabRef, api, binaryFile, body, canEditCloud,
     cancelledRequestNameRef, currentAuth, currentTokenRef, documentation, draftsRef, formFields,
     format, freshRequest, getMessage, isReadOnlyCloudTab, method, needsCloseConfirmation,

@@ -77,3 +77,5 @@ html.pp-pointer-dragging [role="tooltip"] { display: none !important; }
 .pp-drag-group-row .pp-drag-label {overflow:hidden; text-overflow:ellipsis; min-width:0;}
 .pp-drag-group-heading {font-size:11px; color:var(--accent); border-bottom:1px solid var(--border); padding-bottom:4px;}
 .pp-drag-group-more {font-size:11px; opacity:.8; padding-top:2px;}
+
+.pp-explorer [data-collection-select-key][aria-pressed="true"] { background:var(--accent-soft); box-shadow:inset 2px 0 var(--accent); }

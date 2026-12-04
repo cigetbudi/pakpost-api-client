@@ -1,4 +1,5 @@
-//! Explicit user-initiated updates only. No JS-controlled endpoint or headers.
+//! Optional one-shot startup check; installation always requires an explicit action.
+//! No JS-controlled endpoint or headers.
 use serde::Serialize;
 use std::time::Duration;
 use tauri::{AppHandle, State, ipc::Channel};
@@ -25,6 +26,25 @@ async fn find_update(app: &AppHandle) -> Result<Option<Update>, String> {
 #[tauri::command]
 pub async fn check_pakpost_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
     Ok(find_update(&app).await?.map(|update| UpdateInfo { version: update.version }))
+}
+
+// Separate startup entry point so offline/privacy testing can disable automatic
+// checks without disabling explicit manual updates. Development builds stay offline.
+#[derive(Serialize)]
+pub struct StartupUpdateInfo {
+    checked: bool,
+    update: Option<UpdateInfo>,
+}
+
+#[tauri::command]
+pub async fn startup_pakpost_update(app: AppHandle) -> Result<StartupUpdateInfo, String> {
+    if cfg!(debug_assertions) || matches!(std::env::var("PAKPOST_DISABLE_STARTUP_UPDATE_CHECK").as_deref(), Ok("1")) {
+        return Ok(StartupUpdateInfo { checked: false, update: None });
+    }
+    // Bound the entire startup check, not only individual HTTP requests.
+    let update = tokio::time::timeout(Duration::from_secs(30), check_pakpost_update(app))
+        .await.map_err(|_| "Update check timed out".to_string())??;
+    Ok(StartupUpdateInfo { checked: true, update })
 }
 
 #[derive(Clone, Serialize)]

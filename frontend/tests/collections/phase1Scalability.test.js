@@ -58,7 +58,7 @@ test('unrelated collection identity survives Local edit; redacted snapshot stays
   const updated=applyLocalAction(data,{type:'renameRequest',collectionId:'a',requestId:'r0',name:'Renamed'});
   assert.equal(updated[1],data[1]);assert.equal(updated[0].requests[0].name,'Renamed');
   assert.equal(data[0].requests[0].name,'Request 0');
-  assert.equal(safeLocalCollectionsSnapshot(updated).collections[0].requests[0].rows[0].value,'{{REDACTED}}');
+  assert.equal(safeLocalCollectionsSnapshot(updated).collections[0].requests[0].rows[0].value,'');
 });
 test('flat Cloud loaded index preserves folder ordering, closed branches and request sorting',()=>{
   const tree=makeCloudFolderTree([{id:'a',name:'A'},{id:'b',name:'B',parentFolderId:'a'}],[{id:'x',name:'Z',folderId:'a'},{id:'y',name:'A',folderId:'a'},{id:'z',name:'Root'}]);

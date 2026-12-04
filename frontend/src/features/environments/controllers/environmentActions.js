@@ -17,9 +17,9 @@ export function createEnvironmentActions(dependencies) {
   }
   async function importEnvironmentFile(sourceText,requestedDestination){
     let doc;
-    try{doc=JSON.parse(sourceText)}catch{throw Error('Invalid JSON environment file. Use Postman, Hoppscotch or Insomnia v4 JSON (not YAML).');}
+    try{doc=JSON.parse(sourceText)}catch{throw Error('Invalid JSON environment file. Use Postman, Hoppscotch, Bruno or Insomnia v4 JSON (not YAML).');}
     const imported=parseEnvironmentDocument(doc);
-    if(!imported?.length)throw Error('No supported environments found. Choose a Postman, Hoppscotch or Insomnia v4 JSON environment export.');
+    if(!imported?.length)throw Error('No supported environments found. Choose a Postman, Hoppscotch, Bruno or Insomnia v4 JSON environment export.');
     const destination=allowedStorageScope(!!token,requestedDestination);
     const count=await importPreparedEnvironments(imported,destination);
     setNotice(`Imported ${count} environment(s) into ${destination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser'}.`);
@@ -77,7 +77,7 @@ export function createEnvironmentActions(dependencies) {
         }
         downloadJson(output,exportFileName(name,exportFormat));
       }
-      setNotice(`Exported ${name} as ${exportFormat==='openapi'?'OpenAPI 3.1':exportFormat==='insomnia'?'Insomnia v4':'Postman'}`);setExportChoice(null);
+      setNotice(`Exported ${name} as ${exportFormat==='openapi'?'OpenAPI 3.1':exportFormat==='insomnia'?'Insomnia v4':exportFormat==='bruno'?'Bruno JSON':'Postman'}`);setExportChoice(null);
     }catch(e){setNotice(`Export failed: ${getMessage(e)}`);}
   }
   async function persistEnvironment(env){

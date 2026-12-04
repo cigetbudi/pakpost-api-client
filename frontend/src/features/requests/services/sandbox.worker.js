@@ -1,3 +1,4 @@
+import {portableScriptGuest} from './portableScriptGuest.js';
 import {parseScriptOutput,validateScriptInput,SANDBOX_LIMITS} from './sandboxLimits.js';
 import {scriptDiagnostic, formatScriptDiagnostic} from './scriptDiagnostics.js';
 // Static imports avoid the variant factory's runtime imports inside WebKit workers.
@@ -152,6 +153,7 @@ self.onmessage = async ({data}) => {
               include:n=>check(typeof value==='string'?typeof n==='string'&&value.includes(n):Array.isArray(value)?value.some(x=>same(x,n)):value!==null&&typeof value==='object'&&n!==null&&typeof n==='object'&&!Array.isArray(n)?Object.keys(n).every(k=>__has(value,k)&&same(value[k],n[k])):false,'included value'),
               match:re=>check(typeof value==='string'&&re instanceof RegExp&&re.test(value),'matching pattern'),
               above:n=>range(n,(a,b)=>a>b),below:n=>range(n,(a,b)=>a<b),least:n=>range(n,(a,b)=>a>=b),most:n=>range(n,(a,b)=>a<=b),
+              oneOf:values=>check(Array.isArray(values)&&values.some(x=>same(x,value)),'one of the expected values'),
               within:(lo,hi)=>check(typeof value==='number'&&typeof lo==='number'&&typeof hi==='number'&&value>=lo&&value<=hi,'value within range'),
               get true(){return check(value===true,'true')},get false(){return check(value===false,'false')},
               get null(){return check(value===null,'null')},get undefined(){return check(value===undefined,'undefined')},
@@ -166,6 +168,7 @@ self.onmessage = async ({data}) => {
         require:(name)=>require(name)
       };
       pm.expect.fail=(message)=>{throw Error(String(message||"Assertion failed"));};
+      ${portableScriptGuest}
       // Compatibility for legacy scripts that attach helpers to Object.prototype.
       // This is NOT a full Lodash implementation. Only guest-owned helper access
       // is provided; unsupported npm packages still fail closed.
@@ -193,6 +196,7 @@ self.onmessage = async ({data}) => {
       }
       const require=(name)=>{
         if(name==='lodash')return _;
+        if(name==='chai')return {expect};
         if(name==='buffer')return {Buffer};
         if(name==='crypto-js') {
           if(!globalThis.CryptoJS)throw Error('crypto-js is not loaded');

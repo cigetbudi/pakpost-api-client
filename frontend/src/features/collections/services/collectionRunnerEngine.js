@@ -1,3 +1,4 @@
+import {setHeader} from '../../requests/services/generatedHeaders.js';
 /** V8.2 Collection Runner: sequential, bounded, entirely browser-session state.
  * Transport and QuickJS script executor are injected so this remains testable.
  * No Cloud Collection or Environment write occurs during a run.
@@ -100,8 +101,7 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
         const variables=resolvedScriptVariables(collection,{...env,...dataVars},local);
         const command=prepareRequest(request,variables);
         for(const [name,value] of Object.entries(pre.requestHeaderOverrides||{})){
-          for(const key of Object.keys(command.headers))if(key.toLowerCase()===name.toLowerCase())delete command.headers[key];
-          command.headers[name]=value;
+          setHeader(command.headers,name,value);
         }
         const response=await send(command);
         row.status=response.statusCode;

@@ -1,3 +1,4 @@
+import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
 /** Pure local collection operations. Never mutates the browser's cached collection state. */
 import {toLocalCollection,validateLibrary} from './localCollections.js';
 import {createLocalPostmanExport} from '../../import-export/services/importExport.js';
@@ -194,6 +195,7 @@ export function exportLocalCollection(collection){
 export function getNewRequestDraft(name,path,idFactory=uid){return newRequest(name,path,idFactory)}
 
 export function updateLocalRequest(collections,collectionId,requestId,draft){
+  draft=redactSavedRequest(draft);
   const next=collections.map(c=>c.id===collectionId?cloneCollection(c):c);
   const col=next.find(c=>c.id===collectionId);
   const index=col?.requests.findIndex(r=>r.id===requestId)??-1;
@@ -207,6 +209,7 @@ export function updateLocalRequest(collections,collectionId,requestId,draft){
   return validateLibrary(next);
 }
 export function createLocalSavedRequest(collections,collectionId,draft,idFactory=uid){
+  draft=redactSavedRequest(draft);
   const next=collections.map(c=>c.id===collectionId?cloneCollection(c):c);
   const col=next.find(c=>c.id===collectionId);
   if(!col)throw Error('Collection not found');

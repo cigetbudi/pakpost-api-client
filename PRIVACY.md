@@ -24,12 +24,16 @@ Operational server logs may record request metadata such as routes, status and d
 
 The repository includes targeted dependency and external-font checks, browser outbound network regression checks, and an optional Linux desktop network check. See [privacy testing](docs/privacy-testing.md). The initial Linux checks observed no direct external IP connections in the tested production local-mode session; the final cloud-mode connection trace showed the configured PakPost server and DNS resolver. These are scoped observations, not proof of all behavior. Earlier cloud traces contained destinations not conclusively attributed; browser sign-in, backend logging, website, extensions, Windows and macOS require separate verification.
 
-Privacy-related changes should be reviewed before release. Update checks, if introduced, must be documented separately with their network destination and data handling. Report suspected unexpected network activity through the [project issue tracker](https://github.com/cigetbudi/pakpost-api-client/issues), using sanitized reproduction steps rather than credentials, private endpoints or raw request data.
+Privacy-related changes should be reviewed before release. Update checks are described below with their network destination and data handling. Report suspected unexpected network activity through the [project issue tracker](https://github.com/cigetbudi/pakpost-api-client/issues), using sanitized reproduction steps rather than credentials, private endpoints or raw request data.
 
 ## Optional desktop updates
 
-Checking for software updates is initiated manually in Settings → About.
-The desktop client contacts the official public GitHub release endpoint and,
-if the user installs an update, downloads the signed installer. GitHub receives
-normal network metadata (such as IP address); PakPost does not attach workspace
-data or account credentials. There is no automatic startup check.
+Installed desktop release builds check once at application startup by default.
+This can be disabled in Settings → About → Check for updates on startup, or
+for a launch with PAKPOST_DISABLE_STARTUP_UPDATE_CHECK=1. Manual checking remains
+available in Settings → About. Debug builds and the web client do not check automatically.
+Startup checks time out after 30 seconds and failures are silent. There is no periodic polling. The desktop client contacts the official public
+GitHub release endpoint and, only after an explicit install action, downloads
+the signed installer. GitHub receives normal network metadata (such as IP address
+and request headers); PakPost does not attach workspace data, request history,
+API credentials or account credentials. No automatic download or installation.

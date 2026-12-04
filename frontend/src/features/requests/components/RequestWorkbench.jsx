@@ -1,3 +1,6 @@
+import {keepPreview} from '../services/previewTabs.js';
+import {authorizationHeaderPreview} from '../services/authorizationHeaderPreview.js';
+import {RequestHeadersView} from './RequestHeadersView.jsx';
 import {Spinner} from '../../../components/ui/AsyncFeedback.jsx';
 import {Maximize2, Minimize2} from 'lucide-react';
 import { splitPercentForKey } from '../../../app/hooks/layoutSizing.js';
@@ -20,12 +23,13 @@ export function RequestWorkbench(props) {
     setBearerToken, setBinaryFile, setBody, setCurrentRequestName, setFormFields, setMethod, setNotice,
     setOpenTabs, setParams, setPostScript, setPreScript, setReqTab, setResTab, setResponsePretty,
     setRows, setScriptDiagnostic, setScriptError, setScriptJump, setSplit, setUrl, split,
-    splitPercent, setSplitPercent, theme, url, variableUi, responseMode, setResponseMode, wideLayout = true,
+    splitPercent, setSplitPercent, theme, url, variableUi, interceptorMode, responseMode, setResponseMode, wideLayout = true,
   } = props;
+  const authHeaderCount=headerCount+(authorizationHeaderPreview({authType,bearerToken,basicUsername,basicPassword,apiKeyName,apiKeyValue,apiKeyIn})?1:0);
   // Older saved tabs used a single scripts tab. Keep them readable.
   const scriptTab = reqTab === 'scripts' ? (scriptJump?.phase === 'post' ? 'post-script' : 'pre-script') : reqTab;
   return <>
-<div key={activeTabId} className="pp-tester pp-fade-content">
+<div key={activeTabId} className="pp-tester pp-fade-content" onPointerDownCapture={()=>setOpenTabs(tabs=>keepPreview(tabs,activeTabId))} onKeyDownCapture={()=>setOpenTabs(tabs=>keepPreview(tabs,activeTabId))}>
           <div className="pp-crumb"><span>REST</span><ChevronRight size={13}/>{editingRequestName ? <input
             ref={requestNameInputRef}
             className="pp-inline-request-name"
@@ -51,13 +55,13 @@ export function RequestWorkbench(props) {
           </div>
           <div className={`pp-panes pp-${split} pp-response-${responseMode}`} ref={panesRef} style={{ '--pp-split': `${splitPercent}%` }}>
             <section className="pp-request-pane">
-              <div className="pp-pane-heading"><span className="pp-pane-title"><Code2 size={15}/> Request</span><span className="pp-pane-meta">{method} · {headerCount} headers</span><button type="button" className="pp-response-focus" title={responseMode==='collapsed'?'Restore request and response':'Focus request'} aria-label={responseMode==='collapsed'?'Restore request and response':'Focus request'} onClick={()=>setResponseMode(responseMode==='collapsed'?'expanded':'collapsed')}>{responseMode==='collapsed'?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button></div>
+              <div className="pp-pane-heading"><span className="pp-pane-title"><Code2 size={15}/> Request</span><span className="pp-pane-meta">{method} · {authHeaderCount} headers</span><button type="button" className="pp-response-focus" title={responseMode==='collapsed'?'Restore request and response':'Focus request'} aria-label={responseMode==='collapsed'?'Restore request and response':'Focus request'} onClick={()=>setResponseMode(responseMode==='collapsed'?'expanded':'collapsed')}>{responseMode==='collapsed'?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button></div>
               <div className="pp-panel-tabs">
-                {[[ 'params','Params' ],[ 'headers','Headers' ],[ 'body','Body' ],[ 'auth','Authorization' ],[ 'pre-script','Pre-request' ],[ 'post-script','Post-response' ]].map(([id, name]) => <button key={id} className={scriptTab === id ? 'active' : ''} aria-pressed={scriptTab === id} onClick={() => setReqTab(id)}>{name}{((id==='pre-script'&&preScript?.trim())||(id==='post-script'&&postScript?.trim()))&&<span className="pp-ux-script-dot" aria-label="Script configured"/>}{id === 'headers' && headerCount > 0 && <span className="pp-tiny-count">{headerCount}</span>}</button>)}
+                {[[ 'params','Params' ],[ 'headers','Headers' ],[ 'body','Body' ],[ 'auth','Authorization' ],[ 'pre-script','Pre-request' ],[ 'post-script','Post-response' ]].map(([id, name]) => <button key={id} className={scriptTab === id ? 'active' : ''} aria-pressed={scriptTab === id} onClick={() => setReqTab(id)}>{name}{((id==='pre-script'&&preScript?.trim())||(id==='post-script'&&postScript?.trim()))&&<span className="pp-ux-script-dot" aria-label="Script configured"/>}{id === 'headers' && authHeaderCount > 0 && <span className="pp-tiny-count">{authHeaderCount}</span>}</button>)}
               </div>
               <div className="pp-panel-body pp-request-body">
                 {reqTab === 'params' && <KeyValueEditor kind="params" rows={params} onChange={setParams} variableUi={variableUi}/>}
-                {reqTab === 'headers' && <KeyValueEditor kind="headers" rows={rows} onChange={setRows} variableUi={variableUi}/>}
+                {reqTab === 'headers' && <RequestHeadersView key={activeTabId} Editor={KeyValueEditor} rows={rows} onChange={setRows} variableUi={variableUi} effective={result?.effectiveHeaders} loading={loading} method={method} format={format} body={body} binaryFile={binaryFile} url={url} formFields={formFields} interceptorMode={interceptorMode} auth={{authType,bearerToken,basicUsername,basicPassword,apiKeyName,apiKeyValue,apiKeyIn}}/>}
                 {reqTab === 'body' && <Suspense fallback={<div className="pp-feature-loading" role="status">Opening Body…</div>}><RequestBody format={format} selectFormat={selectFormat} beautifyBody={beautifyBody} body={body} setBody={setBody} theme={theme} variableUi={variableUi} formFields={formFields} setFormFields={setFormFields} binaryFile={binaryFile} setBinaryFile={setBinaryFile} setNotice={setNotice} TextEditor={TextEditor} /></Suspense>}
                 {reqTab === 'auth' && <>
                   <div className="pp-form-caption"><span>REQUEST AUTHORIZATION</span><span>Applied when sending the request</span></div>
@@ -75,7 +79,7 @@ export function RequestWorkbench(props) {
                       <div className="pp-auth-select"><span>Add to</span><RetroSelect ariaLabel="API Key location" value={apiKeyIn} onChange={setApiKeyIn} options={[{value:'header',label:'Header'},{value:'query',label:'Query Param'}]}/></div>
                       <label className="pp-auth-wide">Value<VariableAwareInput placeholder="{{apiKey}}" ariaLabel="API key value" value={apiKeyValue} onChange={value=>setApiKeyValue(value)} {...variableUi}/></label>
                     </>}
-                    {authType==='none'?<p>No automatic authorization. Custom Authorization headers remain available in Headers.</p>:<p>Use {'{{variable}}'} for credentials. Workspace saves only variable references for secrets; raw credentials are never written to Neon. Values are visible here by design—avoid screen sharing sensitive tokens.</p>}
+                    {authType==='none'?<p>No automatic authorization. Custom Authorization headers remain available in Headers.</p>:<p>Literal credentials can be used to Send. Collection saves keep the auth type and variable references, but clear literal secrets in the saved copy. The current editor remains unchanged. Avoid screen sharing sensitive tokens.</p>}
                   </div>
                 </>}
                 {['pre-script','post-script'].includes(scriptTab) && <Suspense fallback={<div className="pp-feature-loading" role="status">Opening Scripts…</div>}><ScriptEditor phase={scriptTab === 'post-script' ? 'post' : 'pre'} onPhaseChange={phase=>setReqTab(phase === 'post' ? 'post-script' : 'pre-script')} preScript={preScript} setPreScript={setPreScript} postScript={postScript} setPostScript={setPostScript} scriptDiagnostic={scriptDiagnostic} setScriptDiagnostic={setScriptDiagnostic} scriptError={scriptError} setScriptError={setScriptError} scriptJump={scriptJump} setScriptJump={setScriptJump} scriptLog={scriptLog} scriptTests={scriptTests} theme={theme} TextEditor={TextEditor} /></Suspense>}
