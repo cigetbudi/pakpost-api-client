@@ -7,10 +7,11 @@ import {api} from '../../../services/httpClient.js';
 import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
 import {MenuActionItem} from '../../../components/ui/MenuActionItem.jsx';
 import {makeCloudFolderTree,canMoveCloudFolder} from '../services/cloudFolderTree.js';
-import {folderKey,requestKey,selectCloudItem,buildCloudDeletePayload} from '../services/cloudSelection.js';
+import {folderKey,requestKey,selectCloudItem,buildCloudDeletePayload,focusedCloudTargets} from '../services/cloudSelection.js';
 import {cloudFolderNameError} from '../services/renameValidation.js';
 import {restoreCloudFolderFocus} from '../services/cloudFocus.js';
 import {CloudFolderMoveDialog} from './CloudFolderMoveDialog.jsx';
+import {CloudBulkMoveDialog} from './CloudBulkMoveDialog.jsx';
 import {useCloudMoveTargetFolders} from '../hooks/useCloudMoveTargetFolders.js';
 import {startFolderDrag,isFolderDrag,readFolderDrag,endFolderDrag} from '../services/folderDrag.js';
 
@@ -18,7 +19,7 @@ export const CLOUD_FOLDER_DRAG='application/x-pakpost-cloud-folder';
 const FOLDER_DRAG=CLOUD_FOLDER_DRAG;
 /** The Cloud tree owns keyboard selection. No new global key handler affects the request editor. */
 export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[],search='',canEdit=false,activeTabId,activeRequestId,
-  requestDrag,renderRequest,renderDraft,onMoveRequest,onCreateDraft,onNotice,onRefreshRequests,onRenameRequest,
+  requestDrag,renderRequest,renderDraft,onMoveRequest,onMoveRequests,onCreateDraft,onNotice,onRefreshRequests,onRenameRequest,
   sortByName=false,paged=false,virtualize=true,windowNonPaged=false,baseDepth=0,collections=[],onMoveFolder,expandAllSignal,onExportFolder}){
   const [folders,setFolders]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [expanded,setExpanded]=useState({}),[editing,setEditing]=useState(null),[selection,setSelection]=useState([]);
@@ -32,6 +33,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   },[expandAllSignal,workspaceId,collectionId]);
   const [confirmDelete,setConfirmDelete]=useState(null),[menu,setMenu]=useState(null),[dragging,setDragging]=useState(false);
   const [moveDialog,setMoveDialog]=useState(null);
+  const [bulkMove,setBulkMove]=useState(null);
   const targetFolders = useCloudMoveTargetFolders({moveDialog,collectionId,workspaceId,token,onNotice});
   const [reload,setReload]=useState(0),[busy,setBusy]=useState(false),[dropTarget,setDropTarget]=useState('');
   const rootRef=useRef(null),anchorRef=useRef(''),lastEditedFolderRef=useRef('');
@@ -51,7 +53,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   },[editing]);
   const base=`/api/workspaces/${workspaceId}/collections/${collectionId}`;
   const refresh=useCallback(()=>setReload(x=>x+1),[]);
-  useEffect(()=>{setFolders([]);setEditing(null);setConfirmDelete(null);setSelection([]);setMenu(null);setError('');pagedRecordsRef.current.clear();anchorRef.current='';},[workspaceId,collectionId,token]);
+  useEffect(()=>{setFolders([]);setEditing(null);setConfirmDelete(null);setBulkMove(null);setSelection([]);setMenu(null);setError('');pagedRecordsRef.current.clear();anchorRef.current='';},[workspaceId,collectionId,token]);
   // A newly activated request is a single selected row; never discard the first click.
   // Ctrl/Shift bulk selection is preserved until the active tab actually changes.
   useEffect(()=>{
@@ -175,12 +177,21 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     }
   };
   const onKeys=event=>{
-    if(!canEdit||busy||confirmDelete||editing||menu)return;
+    if(!canEdit||busy||confirmDelete||editing||menu||bulkMove)return;
     const element=event.target;
     if(element.closest('input,textarea,select,[contenteditable="true"],[role="dialog"],[role="menu"]'))return;
-    // The focused row remains actionable even if a tab transition just changed selection.
+    if(element.closest?.('[data-explorer-example]'))return;
     const focusedKey=element.closest?.('[data-cloud-select-key]')?.dataset.cloudSelectKey;
-    const targets=selection.length?selection:(focusedKey?[focusedKey]:[]);
+    if(event.key==='Escape'){setSelection([]);anchorRef.current='';return;}
+    // Never use a stale parent selection when focus is on a non-selectable row.
+    if(!focusedKey)return;
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){
+      event.preventDefault();event.stopPropagation();
+      const keys=visibleKeys();
+      if(keys.length>200){onNotice?.('Select at most 200 loaded Cloud items');return;}
+      setSelection(keys);anchorRef.current=focusedKey;return;
+    }
+    const targets=focusedCloudTargets(selection,focusedKey);
     if((event.key==='Delete'||event.key==='Backspace')&&targets.length){
       event.preventDefault();event.stopPropagation();requestDelete(targets);
     } else if(event.key==='F2'&&targets.length===1){
@@ -242,7 +253,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
       {visibleFolderNameError&&<span className="pp-cloud-folder-validation" role="status">{visibleFolderNameError}</span>}
     </form>}
     {selection.length>1&&canEdit&&<div className="pp-cloud-selection-toolbar">
-      <span>{selection.length} selected</span><button type="button" onClick={()=>requestDelete(selection)}><Trash2 size={13}/> Delete</button>
+      <span>{selection.length} selected</span><button type="button" disabled={busy||selection.length>200||!selection.every(key=>key.startsWith('request:'))} onClick={()=>setBulkMove(selection.map(key=>key.slice('request:'.length)))}>Move</button><button type="button" onClick={()=>requestDelete(selection)}><Trash2 size={13}/> Delete</button>
       <button type="button" aria-label="Clear selection" onClick={()=>setSelection([])}><X size={13}/></button>
     </div>}
     {!!error&&<div className="pp-tree-hint" role="alert">{error} <button type="button" onClick={refresh}><RefreshCw size={13}/></button></div>}
@@ -260,6 +271,12 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
       <MenuActionItem action="exportCollection" onClick={()=>{onExportFolder?.(menu.folder);setMenu(null);}}>Export folder</MenuActionItem>
       <MenuActionItem action="deleteFolder" disabled={!canEdit||busy} danger onClick={()=>requestDelete(selectedKeys.has(folderKey(menu.folder.id))?selection:[folderKey(menu.folder.id)])}>Delete folder and contents</MenuActionItem>
     </div>,document.body)}
+    {bulkMove&&canEdit&&<CloudBulkMoveDialog key={`${workspaceId}:${collectionId}`} workspaceId={workspaceId} collectionId={collectionId} token={token} requestIds={bulkMove} collections={collections} folders={folders}
+      onClose={()=>setBulkMove(null)} onMove={async operation=>{
+        setBusy(true);
+        try{await onMoveRequests(operation);setSelection([]);anchorRef.current='';setBulkMove(null);refresh();}
+        finally{setBusy(false);}
+      }}/>}
     {moveDialog&&<CloudFolderMoveDialog
       moveDialog={moveDialog} setMoveDialog={setMoveDialog} busy={busy} loading={loading}
       error={error} folders={folders} collectionId={collectionId} collections={collections}

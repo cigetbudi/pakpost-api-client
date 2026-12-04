@@ -25,6 +25,8 @@ services:
       Invitations__FrontendBaseUrl: ${PAKPOST_PUBLIC_URL:?Set PAKPOST_PUBLIC_URL in root .env}
       Invitations__Smtp__Host: ${SMTP_HOST:-smtp.gmail.com}
       Invitations__Smtp__Port: ${SMTP_PORT:-587}
+      Invitations__Smtp__Security: ${SMTP_SECURITY:-Auto}
+      Invitations__Smtp__SenderName: ${SMTP_SENDER_NAME:-}
       Invitations__Smtp__From: ${SMTP_FROM:?Set SMTP_FROM in root .env}
       Invitations__Smtp__Username: ${SMTP_USERNAME:?Set SMTP_USERNAME in root .env}
       Invitations__Smtp__Password: ${SMTP_PASSWORD:?Set SMTP_PASSWORD in root .env}

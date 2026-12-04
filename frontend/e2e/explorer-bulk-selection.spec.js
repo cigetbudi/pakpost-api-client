@@ -1,0 +1,59 @@
+import {test,expect} from '@playwright/test';
+
+async function seed(page){
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await page.evaluate(()=>{
+    const request=(id,name,folderPath=[],responseExamples=[])=>({id,name,requestName:name,method:'GET',url:'https://example.test/'+id,folderPath,responseExamples,rows:[],params:[],body:''});
+    const example={id:'e-1',name:'Example success',statusCode:200,headers:{},body:'{}'};
+    const collections=[{id:'bulk-a',name:'Bulk source',variables:[],folderDocs:{'["Source"]':''},requests:[
+      request('r-1','First endpoint',['Source'],[example]),request('r-2','Second endpoint',['Source']),request('r-3','Third endpoint',['Source'])]},
+      {id:'bulk-b',name:'Bulk destination',variables:[],folderDocs:{'["Destination"]':''},requests:[]}];
+    sessionStorage.setItem('pakpost_v5_collections_live',JSON.stringify({version:1,collections}));
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'Expand all collections and folders'}).click();
+  await expect(page.locator('.pp-local-request').filter({hasText:'First endpoint'})).toBeVisible();
+}
+const request=(page,name)=>page.locator('.pp-local-request').filter({hasText:name});
+const state=page=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('pakpost_v5_collections_live')).collections.map(c=>({id:c.id,requests:c.requests.map(r=>({id:r.id,path:r.folderPath,examples:(r.responseExamples||[]).map(e=>e.id)}))})));
+
+test('click and Delete on a response example deletes only the example',async({page})=>{
+  await seed(page);
+  const example=page.locator('.pp-tree-example').filter({hasText:'Example success'});
+  if(!await example.isVisible())await page.getByRole('button',{name:'Expand 1 examples for First endpoint'}).click();
+  await example.click();
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog',{name:'Delete Local items?'})).toContainText('0 folder(s), 0 request(s), 1 example(s)');
+  await page.getByRole('button',{name:'Delete selected',exact:true}).click();
+  await expect.poll(async()=>{const data=await state(page);return data[0].requests.find(r=>r.id==='r-1');}).toEqual({id:'r-1',path:['Source'],examples:[]});
+  await expect(request(page,'First endpoint')).toBeVisible();
+});
+
+test('Ctrl/Command selected Local requests move together across collections',async({page})=>{
+  await seed(page);
+  await request(page,'First endpoint').click();
+  await request(page,'Second endpoint').click({modifiers:['ControlOrMeta']});
+  await expect(page.locator('.pp-cloud-selection-toolbar')).toContainText('2 selected');
+  await page.locator('.pp-cloud-selection-toolbar').getByRole('button',{name:'Move',exact:true}).click();
+  await page.getByRole('combobox',{name:'Bulk Local destination collection'}).selectOption('bulk-b');
+  await page.getByRole('combobox',{name:'Bulk Local destination folder'}).selectOption({label:'Destination'});
+  await page.getByRole('button',{name:'Move selected',exact:true}).click();
+  await expect.poll(async()=>{const data=await state(page);return data[1].requests.map(r=>r.id);}).toEqual(['r-1','r-2']);
+  await expect.poll(async()=>{const data=await state(page);return data[1].requests.map(r=>r.path);}).toEqual([['Destination'],['Destination']]);
+});
+
+test('Shift range bulk delete is confirmed; editor input Delete cannot delete explorer rows',async({page})=>{
+  await seed(page);
+  await request(page,'First endpoint').click();
+  await request(page,'Third endpoint').click({modifiers:['Shift']});
+  // The examples may be expanded by Expand All, so only assert all endpoints selected.
+  for(const name of ['First endpoint','Second endpoint','Third endpoint'])await expect(request(page,name)).toHaveAttribute('aria-pressed','true');
+  const url=page.getByRole('textbox',{name:'Request URL',exact:true});
+  await url.click();await url.press('Delete');
+  await expect(page.getByRole('dialog',{name:'Delete Local items?'})).toHaveCount(0);
+  await request(page,'Third endpoint').focus();await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog',{name:'Delete Local items?'})).toBeVisible();
+  await page.getByRole('button',{name:'Delete selected',exact:true}).click();
+  await expect.poll(async()=>{const data=await state(page);return data[0].requests.length;}).toBe(0);
+});

@@ -2,6 +2,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,ChevronRight,FolderClosed,Ellipsis,Plus} from 'lucide-react';
 import {LocalCollectionBranch} from './LocalCollectionBranch.jsx';
+import {selectCloudItem} from '../services/cloudSelection.js';
+import {localTargetKey,localTargetFromKey,collectLocalVisibleKeys} from '../services/localBulkSelection.js';
 import {readExplorerRendering} from '../../settings/services/explorerRendering.js';
 import {filterCollectionTree,makeCollectionTree} from '../services/localCollections';
 import {collectLocalExpansionKeys} from '../services/collectionExpansion';
@@ -32,6 +34,11 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   const [expanded,setExpanded]=useState({}),[menu,setMenu]=useState(null),[dropTarget,setDropTarget]=useState('');
   const [moveDialog,setMoveDialog]=useState(null);
   const [newFolder,setNewFolder]=useState(null);
+  const [selection,setSelection]=useState([]),[bulkDialog,setBulkDialog]=useState(null);
+  const selectionAnchor=useRef('');
+  const selectedKeys=useMemo(()=>new Set(selection),[selection]);
+  const clearSelection=()=>{setSelection([]);selectionAnchor.current='';};
+  useEffect(()=>{clearSelection();},[search]);
   const [dragging,setDragging]=useState(null);
   useEffect(()=>{
     const change=e=>setDragging(e.detail?.kind&&e.detail?.scope==='local'?e.detail:null);
@@ -69,7 +76,13 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     const targets = ids ? collections.filter(c=>ids.includes(c.id)) : collections;
     setExpanded(old=>({...old,...Object.fromEntries(collectLocalExpansionKeys(targets).map(key=>[key,expandAllSignal.open]))}));
   },[expandAllSignal]);
-  const openMenu=(event,info)=>popupAt(event,setMenu,info);
+  const openMenu=(event,info)=>{
+    if(info.type!=='collection'){
+      const key=localTargetKey(info);
+      if(!selectedKeys.has(key)){setSelection([key]);selectionAnchor.current=key;}
+    }else clearSelection();
+    popupAt(event,setMenu,info);
+  };
   useEffect(()=>{if(!menu)return;const close=e=>{if(!e.target.closest?.('.pp-collection-popup'))setMenu(null)};
     const escape=e=>{if(e.key==='Escape')setMenu(null)};
     window.addEventListener('pointerdown',close);window.addEventListener('keydown',escape);
@@ -78,15 +91,23 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   const drop=(e,targetCollectionId,targetFolderPath=[],beforeRequestId,placement='before')=>{
     const source=readFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME);
     if(source){
-      if(typeof source.collectionId==='string'&&Array.isArray(source.folderPath))
-        onMoveFolder?.({...source,targetCollectionId,targetFolderPath});
+      if(typeof source.collectionId==='string'&&Array.isArray(source.folderPath)){
+        const key=localTargetKey({type:'folder',...source});
+        if(selection.length>1&&selectedKeys.has(key)){
+          if(onAction({action:'bulkMove',items:selection.map(localTargetFromKey),targetCollectionId,targetFolderPath}))clearSelection();
+        }else onMoveFolder?.({...source,targetCollectionId,targetFolderPath});
+      }
       endFolderDrag();
       return;
     }
     try{
       const data=readRequestDrag(e.dataTransfer,DRAG_MIME);
       if(!data || typeof data.collectionId!=='string' || typeof data.requestId!=='string')return;
-      if(data.requestId!==beforeRequestId)onMove({...data,targetCollectionId,targetFolderPath,beforeRequestId,placement});
+      const key=localTargetKey({type:'request',...data});
+      if(selection.length>1&&selectedKeys.has(key)){
+        if(beforeRequestId)return; // Bulk moves target collection/folder, not a row reorder.
+        if(onAction({action:'bulkMove',items:selection.map(localTargetFromKey),targetCollectionId,targetFolderPath}))clearSelection();
+      }else if(data.requestId!==beforeRequestId)onMove({...data,targetCollectionId,targetFolderPath,beforeRequestId,placement});
     }catch{/* Ignore malformed drops from outside the workbench. */}
     finally{endFolderDrag();endRequestDrag();}
   };
@@ -102,7 +123,52 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     (moveDialog.targetCollectionId===moveDialog.collectionId?
       localFolderMoveTargets(moveCollection,moveDialog.folderPath):
       [[],...localFolderPaths(destinationCollection)]):[];
-  return <div className={`pp-local-collections${denseTree?' pp-dense-tree':''}`} aria-label="Local collections">
+  const visibleKeys=()=>collectionNodes.flatMap(({collection:col})=>{
+    if(!search&&expanded[`collection:${col.id}`]!==true)return [];
+    const raw=cachedTree(col.requests,col.folderDocs);
+    const tree=col.name.toLowerCase().includes(search.toLowerCase())?raw:filterCollectionTree(raw,search);
+    return collectLocalVisibleKeys(tree,col.id,expanded,search);
+  });
+  const choose=(event,item)=>{
+    event.currentTarget.focus({preventScroll:true});
+    const key=localTargetKey(item),modified=event.ctrlKey||event.metaKey||event.shiftKey;
+    const result=selectCloudItem(selection,selectionAnchor.current,key,event.shiftKey?visibleKeys():[key],{toggle:event.ctrlKey||event.metaKey,range:event.shiftKey});
+    setSelection(result.keys);selectionAnchor.current=result.anchor;
+    return !modified;
+  };
+  const rowSelection=item=>{
+    const key=localTargetKey(item);
+    return {'data-local-select-key':key,'aria-pressed':selectedKeys.has(key)};
+  };
+  const openBulk=(action,keys=selection)=>{
+    if(!keys.length)return;
+    const items=keys.map(localTargetFromKey);
+    setMenu(null);
+    setBulkDialog({action,items,targetCollectionId:items[0].collectionId,targetFolderPath:[]});
+  };
+  const onKeys=event=>{
+    if(menu||bulkDialog||moveDialog||newFolder||event.defaultPrevented)return;
+    const element=event.target;
+    if(element.closest?.('input,textarea,select,[contenteditable],[role="dialog"],[role="menu"]'))return;
+    const focusedKey=element.closest?.('[data-local-select-key]')?.dataset.localSelectKey;
+    if(event.key==='Escape'){clearSelection();return;}
+    if(!focusedKey)return;
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){
+      event.preventDefault();event.stopPropagation();setSelection(visibleKeys());selectionAnchor.current=focusedKey;return;
+    }
+    if(event.key==='Delete'||event.key==='Backspace'){
+      event.preventDefault();event.stopPropagation();
+      openBulk('bulkDelete',selectedKeys.has(focusedKey)?selection:[focusedKey]);
+    }
+  };
+  const bulkMovable=selection.length>0&&selection.every(key=>localTargetFromKey(key).type!=='example');
+  const bulkDestination=bulkDialog&&collections.find(c=>c.id===bulkDialog.targetCollectionId);
+  return <div className={`pp-local-collections${denseTree?' pp-dense-tree':''}`} aria-label="Local collections" onKeyDown={onKeys}>
+    {selection.length>1&&<div className="pp-cloud-selection-toolbar"><span>{selection.length} selected</span>
+      <button type="button" disabled={!bulkMovable} onClick={()=>openBulk('bulkMove')}>Move</button>
+      <button type="button" onClick={()=>openBulk('bulkDelete')}>Delete</button>
+      <button type="button" aria-label="Clear Local selection" onClick={clearSelection}>Clear</button>
+    </div>}
     {dragging&&<div className="pp-collection-root-zone" role="region" aria-label="Move collection or folder to Local root"
       onDragOver={e=>{if(isCollectionDrag(e.dataTransfer)||isFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME)){
         e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
@@ -112,7 +178,13 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
         const item=readCollectionDrag(e.dataTransfer);
         if(item?.scope==='local'){endCollectionDrag();onMoveCollection?.(item.collectionId,null,'root');return;}
         const folder=readFolderDrag(e.dataTransfer,FOLDER_DRAG_MIME);
-        if(folder?.collectionId){onMoveFolder?.({...folder,targetCollectionId:folder.collectionId,targetFolderPath:[]});endFolderDrag();}
+        if(folder?.collectionId){
+          const key=localTargetKey({type:'folder',...folder});
+          if(selection.length>1&&selectedKeys.has(key)){
+            if(onAction({action:'bulkMove',items:selection.map(localTargetFromKey),targetCollectionId:folder.collectionId,targetFolderPath:[]}))clearSelection();
+          }else onMoveFolder?.({...folder,targetCollectionId:folder.collectionId,targetFolderPath:[]});
+          endFolderDrag();
+        }
       }}>
       Drop a collection or folder here to move it to root
     </div>}
@@ -138,7 +210,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
             drop(e,col.id,[]);
           }}>
           <button type="button" draggable onDragStart={e=>{e.stopPropagation();startCollectionDrag(e.dataTransfer,{scope:'local',collectionId:col.id});}}
-            className="pp-tree-row pp-explorer-tree-row" onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]'))toggle(key);else onAction({action:'variables',collectionId:col.id,name:col.name});}} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggle(key);}}} title={`${col.name} · Collection settings`} aria-expanded={opened} onContextMenu={e=>openMenu(e,{type:'collection',collectionId:col.id,name:col.name})}>
+            className="pp-tree-row pp-explorer-tree-row" onClick={e=>{clearSelection();if(e.target.closest?.('[data-collection-disclosure]'))toggle(key);else onAction({action:'variables',collectionId:col.id,name:col.name});}} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggle(key);}}} title={`${col.name} · Collection settings`} aria-expanded={opened} onContextMenu={e=>openMenu(e,{type:'collection',collectionId:col.id,name:col.name})}>
             <span data-collection-disclosure className="pp-collection-disclosure" aria-hidden="true" title={opened?'Collapse collection':'Expand collection'}>{opened?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</span><FolderClosed size={15}/><span>{col.name}</span><small>{col.requests.length}</small>
           </button>
           <div className="pp-tree-actions">
@@ -147,10 +219,29 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
           </div>
         </div>
         <div className={`pp-collection-motion ${opened?'is-open':''}`} aria-hidden={!opened} inert={!opened}>
-          <div className="pp-collection-motion-inner">{opened&&tree&&<LocalCollectionBranch node={tree} virtualize={denseTree&&readExplorerRendering()==='optimized'} collectionId={col.id} depth={depth} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={openMenu} expanded={expanded} toggle={toggle} onMove={drop} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
+          <div className="pp-collection-motion-inner">{opened&&tree&&<LocalCollectionBranch node={tree} choose={choose} rowSelection={rowSelection} virtualize={denseTree&&readExplorerRendering()==='optimized'} collectionId={col.id} depth={depth} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={openMenu} expanded={expanded} toggle={toggle} onMove={drop} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
         </div>
       </div>;
     })}
+    {bulkDialog&&createPortal(<Dialog title={bulkDialog.action==='bulkDelete'?'Delete Local items?':'Move Local items'}
+      subtitle={bulkDialog.action==='bulkDelete'?'Selected folders include their contents. Open unsaved drafts are preserved.':'Move selected requests and folders into a collection or folder.'} onClose={()=>setBulkDialog(null)}>
+      <form className="pp-folder-move-form" onSubmit={e=>{
+        e.preventDefault();
+        if(onAction(bulkDialog)){clearSelection();setBulkDialog(null);}
+      }}>
+        <p>{bulkDialog.items.filter(i=>i.type==='folder').length} folder(s), {bulkDialog.items.filter(i=>i.type==='request').length} request(s), {bulkDialog.items.filter(i=>i.type==='example').length} example(s) selected.</p>
+        {bulkDialog.action==='bulkMove'&&<>
+          <label>Destination collection<select aria-label="Bulk Local destination collection" value={bulkDialog.targetCollectionId} onChange={e=>setBulkDialog(old=>({...old,targetCollectionId:e.target.value,targetFolderPath:[]}))}>
+            {collections.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>
+          <label>Destination folder<select aria-label="Bulk Local destination folder" value={JSON.stringify(bulkDialog.targetFolderPath)} onChange={e=>setBulkDialog(old=>({...old,targetFolderPath:JSON.parse(e.target.value)}))}>
+            {[[],...localFolderPaths(bulkDestination)].map(path=><option key={JSON.stringify(path)} value={JSON.stringify(path)}>{path.length?path.join(' / '):'Collection root'}</option>)}
+          </select></label>
+        </>}
+        <div className="pp-action-dialog-buttons"><button type="button" onClick={()=>setBulkDialog(null)}>Cancel</button>
+          <button type="submit" className="pp-modal-submit">{bulkDialog.action==='bulkDelete'?'Delete selected':'Move selected'}</button></div>
+      </form>
+    </Dialog>,document.body)}
     {moveDialog&&createPortal(<Dialog title="Move Local folder" subtitle="Move a folder and all nested requests/documentation to any Local collection." onClose={()=>setMoveDialog(null)}>
       <form className="pp-folder-move-form" onSubmit={e=>{
         e.preventDefault();
@@ -192,7 +283,10 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
       </form>
     </Dialog>,document.body)}
     {menu&&createPortal(<div role="menu" className="pp-collection-popup" style={{'--pp-menu-x':`${menu.x}px`,'--pp-menu-y':`${menu.y}px`}}>
-      {menus[menu.type].map(([action,label])=><MenuActionItem key={action} action={action} danger={action.startsWith('delete')} onClick={()=>{if(action==='newFolder'){setNewFolder({...menu,name:''});}else if(action==='organizeCollection'){onOrganizeCollection?.(menu.collectionId);}else if(action==='moveFolder'||action==='organizeFolders'){setMoveDialog({collectionId:menu.collectionId,targetCollectionId:menu.collectionId,folderPath:action==='moveFolder'?menu.folderPath:[],targetFolderPath:[]});}else onAction({...menu,action});setMenu(null);}}>{label}</MenuActionItem>)}
+      {menu.type!=='collection'&&selection.length>1&&selectedKeys.has(localTargetKey(menu))?<>
+        <MenuActionItem action="moveFolder" disabled={!bulkMovable} onClick={()=>openBulk('bulkMove')}>Move selected</MenuActionItem>
+        <MenuActionItem action="deleteRequest" danger onClick={()=>openBulk('bulkDelete')}>Delete selected</MenuActionItem>
+      </>:menus[menu.type].map(([action,label])=><MenuActionItem key={action} action={action} danger={action.startsWith('delete')} onClick={()=>{if(action==='newFolder'){setNewFolder({...menu,name:''});}else if(action==='organizeCollection'){onOrganizeCollection?.(menu.collectionId);}else if(action==='moveFolder'||action==='organizeFolders'){setMoveDialog({collectionId:menu.collectionId,targetCollectionId:menu.collectionId,folderPath:action==='moveFolder'?menu.folderPath:[],targetFolderPath:[]});}else if(action==='deleteExample'){openBulk('bulkDelete',[localTargetKey(menu)]);}else onAction({...menu,action});setMenu(null);}}>{label}</MenuActionItem>)}
     </div>,document.body)}
   </div>;
 }

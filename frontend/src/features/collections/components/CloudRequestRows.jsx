@@ -38,6 +38,8 @@ export function CloudRequestRows({requests, search, sortByName, depth, renderReq
       const selected = selectedKeys.has(key);
       return <React.Fragment key={request.id}>{renderRequest(request, depth, {
         'data-cloud-select-key': key,
+        bulkDragIds: selection.includes(key)&&selection.length>1&&selection.every(k=>k.startsWith('request:'))?selection.map(k=>k.slice(8)):null,
+        blockBulkDrag: selection.includes(key)&&selection.length>1&&(!selection.every(k=>k.startsWith('request:'))||selection.length>200),
         'aria-pressed': selected,
         className: selected ? 'pp-cloud-selected' : '',
         onClick: event => choose(event, key),

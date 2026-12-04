@@ -45,10 +45,19 @@ test('invitation record implements expiry, revoke, rotate and concurrency',()=>{
  assert.match(read('backend/src/Pakpost.Infrastructure/Persistence/Configurations/WorkspaceInvitationConfiguration.cs'),/IsConcurrencyToken/);
 });
 test('SMTP fails closed when unconfigured and does not return invitation URL as API fallback',()=>{
- const source=read('backend/src/Pakpost.Infrastructure/Services/SmtpWorkspaceInvitationEmailSender.cs');
+ const base='backend/src/Pakpost.Infrastructure/Services/';
+ const source=read(base+'SmtpInvitationTransport.cs');
+ const workspace=read(base+'SmtpWorkspaceInvitationEmailSender.cs');
+ const platform=read(base+'SmtpPlatformCreatorInvitationEmailSender.cs');
+ assert.match(workspace,/SmtpInvitationTransport\.SendAsync/);
+ assert.match(platform,/SmtpInvitationTransport\.SendAsync/);
  assert.match(source,/Email invitations are not configured/);
- assert.match(source,/EnableSsl=true/);
- assert.doesNotMatch(source,/Console\.WriteLine\(.*invitationUrl/);
+ assert.match(source,/SecureSocketOptions\.SslOnConnect/);
+ assert.match(source,/SecureSocketOptions\.StartTls\b/);
+ assert.match(source,/ConnectAsync\(host,\s*port,\s*security,/);
+ assert.doesNotMatch(source,/SecureSocketOptions\.(None|StartTlsWhenAvailable|Auto)\b/);
+ assert.doesNotMatch(source,/ServerCertificateValidationCallback/);
+ assert.doesNotMatch(source+workspace+platform,/Console\.WriteLine\(.*invitationUrl/);
 });
 test('frontend exposes Invite, Pending, Resend, Revoke, Accept flows',()=>{
  const app=readWorkbenchSource();

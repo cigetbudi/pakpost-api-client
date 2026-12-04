@@ -34,3 +34,8 @@ export function buildCloudDeletePayload(keys,folders,requests) {
     throw Error('Select between 1 and 200 folders or requests');
   return {folders:selectedFolders,requestIds:selectedRequests};
 }
+
+export function focusedCloudTargets(selection,focusedKey){
+  if(typeof focusedKey!=='string'||!(/^(folder|request):.+$/.test(focusedKey)))return [];
+  return selection.includes(focusedKey)?selection:[focusedKey];
+}

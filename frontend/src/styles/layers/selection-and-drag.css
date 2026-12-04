@@ -32,3 +32,14 @@ html.pp-pointer-dragging, html.pp-pointer-dragging * {
 }
 
 html.pp-pointer-dragging [role="tooltip"] { display: none !important; }
+
+/* Local typed selection: keep focus separate from selected request identity. */
+.pp-local-collections [data-local-select-key][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--pp-accent, #3b82f6) 16%, transparent);
+  box-shadow: inset 2px 0 var(--pp-accent, #3b82f6);
+}
+.pp-local-collections [data-local-select-key][aria-pressed="true"]:focus-visible,
+.pp-explorer-tree-example:focus-visible {
+  outline: 1px solid var(--pp-accent, #3b82f6);
+  outline-offset: -1px;
+}

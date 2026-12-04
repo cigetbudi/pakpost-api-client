@@ -64,11 +64,15 @@ test('corrupt cyclic Cloud folder rows never cause infinite recursion or hide al
 });
 test('local drag-drop never depends on Cloud revision; Cloud move does adopt returned revision',()=>{
   const source=read('../../src/features/collections/controllers/createCollectionMoveActions.js');
-  const local=source.slice(source.indexOf('function moveLocalRequest('),source.indexOf('async function moveWorkspaceRequest('));
+  const local=source.slice(source.indexOf('function moveLocalRequest('),source.indexOf('async function moveWorkspaceCollection('));
+  const bulk=source.slice(source.indexOf('async function moveWorkspaceRequests('),source.indexOf('async function moveWorkspaceRequest('));
   const cloud=source.slice(source.indexOf('async function moveWorkspaceRequest('));
+  assert.ok(local.length>0 && bulk.length>0 && cloud.length>0);
   assert.doesNotMatch(local,/saved\.revision/);
-  assert.match(cloud,/revision:saved\.revision/);
-  assert.match(cloud,/targetFolderId/);
+  for(const action of [bulk,cloud]){
+    assert.match(action,/revision:saved\.revision/);
+    assert.match(action,/targetFolderId/);
+  }
 });
 test('Cloud collection duplication uses atomic import with per-request native folder paths',()=>{
   const source=read('../../src/features/collections/controllers/createWorkspaceCollectionMenuActions.js');

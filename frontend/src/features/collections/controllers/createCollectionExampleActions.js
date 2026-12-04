@@ -34,8 +34,7 @@ export function createCollectionExampleActions({
       if(!token)throw Error('Sign in to rename workspace examples');
       const workspaceId=selectedWs;
       const base=`/api/workspaces/${workspaceId}/collections/${collectionId}/requests`;
-      const latest=await api(base,'GET',undefined,token);
-      const request=latest.find(item=>item.id===requestId);
+      const request=await api(`${base}/${requestId}`,'GET',undefined,token);
       if(!request)throw Error('Saved request not found');
       const metadata=decodeStoredHeaders(request.headersJson);
       const examples=renameResponseExample(metadata.responseExamples,exampleId,name);
@@ -43,9 +42,10 @@ export function createCollectionExampleActions({
         ...request,headersJson:encodeStoredHeaders(metadata.headers,metadata.params,metadata.documentation,examples,metadata.auth)
       },token);
       adoptSavedRevision(saved);
-      const updated=latest.map(item=>item.id===requestId?saved:item);
-      setWorkspaceRequestLists(old=>({...old,[workspaceCollectionKey(workspaceId,collectionId)]:updated}));
-      if(selectedCol===collectionId)setSavedRequests(updated);
+      const key=workspaceCollectionKey(workspaceId,collectionId);
+      setWorkspaceRequestLists(old=>Object.prototype.hasOwnProperty.call(old,key)?{...old,[key]:old[key].map(item=>item.id===requestId?saved:item)}:old);
+      if(selectedCol===collectionId)setSavedRequests(old=>old.map(item=>item.id===requestId?saved:item));
+      window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',{detail:{workspaceId,collectionId}}));
       synchronizeSavedExamples(scope,workspaceId,collectionId,requestId,examples);
     }  return { synchronizeSavedExamples, renameSavedExample };
 }

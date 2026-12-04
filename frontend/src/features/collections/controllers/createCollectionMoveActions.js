@@ -122,6 +122,36 @@ export function createCollectionMoveActions(dependencies) {
       }catch(error){setNotice(getMessage(error));}
     }
 
+  async function moveWorkspaceRequests({workspaceId,collectionId,requestIds,targetCollectionId,targetFolderId=null}){
+      if(!token||!selectedWs||!canEditCloud||workspaceId!==selectedWs)throw Error('Cloud move is not permitted');
+      const ids=[...new Set(requestIds||[])];
+      if(!ids.length||ids.length>200||ids.some(id=>typeof id!=='string'||!id))throw Error('Select between 1 and 200 requests');
+      if(!collections.some(c=>c.id===collectionId)||!collections.some(c=>c.id===targetCollectionId))throw Error('Source or destination collection missing');
+      const auth=token,valid=()=>currentTokenRef.current===auth&&selectedWorkspaceRef.current===workspaceId;
+      let moved=0,failure=null;
+      for(const requestId of ids){
+        if(!valid()){failure=Error('Workspace changed during move');break;}
+        try{
+          const saved=await api(`/api/workspaces/${workspaceId}/collections/${collectionId}/requests/${requestId}/move`,'PATCH',{targetCollectionId,targetFolderId},auth);
+          moved++;
+          if(!valid()){failure=Error('Workspace changed during move');break;}
+          setOpenTabs(tabs=>tabs.map(tab=>tab.source?.scope==='workspace'&&tab.source.workspaceId===workspaceId&&tab.source.collectionId===collectionId&&tab.source.requestId===requestId?
+            {...tab,source:{...tab.source,collectionId:targetCollectionId,folderId:targetFolderId,revision:saved.revision}}:tab));
+        }catch(error){failure=error;break;}
+      }
+      if(valid()){
+        const affected=[...new Set([collectionId,targetCollectionId])];
+        invalidateWorkspaceRequestLists(workspaceId,affected);
+        for(const id of affected)window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',{detail:{workspaceId,collectionId:id}}));
+        for(const id of affected){
+          if(!valid())break;
+          try{await refreshCloudCollection(id);}catch(error){failure ||= error;}
+        }
+        if(valid())setNotice(failure?`Moved ${moved} of ${ids.length} Cloud requests. ${getMessage(failure)}`:`Moved ${moved} Cloud requests.`);
+      }
+      return {moved,total:ids.length,complete:!failure&&moved===ids.length};
+    }
+
   async function moveWorkspaceRequest(e,targetCollectionId,targetFolderId=null){
       e.preventDefault();e.stopPropagation();
       if(!token)return;
@@ -129,6 +159,9 @@ export function createCollectionMoveActions(dependencies) {
         const moved=readRequestDrag(e.dataTransfer,WORKSPACE_DRAG);
         if(!moved)return;
         const {collectionId,requestId}=moved;
+        if(Array.isArray(moved.requestIds)&&moved.requestIds.length>1){
+          await moveWorkspaceRequests({workspaceId:moved.workspaceId,collectionId,requestIds:moved.requestIds,targetCollectionId,targetFolderId});return;
+        }
         const sourceItem=(workspaceRequestLists[workspaceCollectionKey(selectedWs,collectionId)]||[])
           .find(item=>item.id===requestId);
         if(collectionId===targetCollectionId&&(sourceItem?.folderId||null)===(targetFolderId||null))return;
@@ -152,6 +185,6 @@ export function createCollectionMoveActions(dependencies) {
   return {
     invalidateWorkspaceRequestLists,
     moveLocalRequest, moveLocalFolder, moveLocalCollection,
-    moveWorkspaceCollection, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest,
+    moveWorkspaceCollection, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest, moveWorkspaceRequests,
   };
 }

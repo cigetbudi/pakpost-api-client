@@ -38,7 +38,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
   const { setExplorerSearch, setCollectionSort, expandOrCollapseAllCollections, openCollectionImport } = actions;
   const { setCreatingLocalCollection, createExplorerCollection, setLocalCollectionName, openLocalRequest, openLocalExample, handleLocalMenu } = actions;
   const { moveLocalRequest, moveLocalFolder, moveLocalCollection, moveWorkspaceCollection,
-    moveWorkspaceFolder, reorderWorkspaceRequest, selectTab, moveWorkspaceRequest, showWorkspaceMenu,
+    moveWorkspaceFolder, reorderWorkspaceRequest, selectTab, moveWorkspaceRequest, moveWorkspaceRequests, showWorkspaceMenu,
     toggleWorkspaceCollectionById, createCollectionDraft, handleWorkspaceMenu, refreshCloudCollection } = actions;
   const { setExpandedWorkspaceExamples, loadSavedRequest, openWorkspaceExample } = actions;
   const { draftsRef } = refs;
@@ -181,7 +181,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                   activeTabId={activeTabId} activeRequestId={activeCloud.requestId}
                   search={explorerSearch} canEdit={canEditCloud} requestDrag={WORKSPACE_DRAG} sortByName={workspaceSorted[c.id]==='name'}
                   onNotice={setNotice} onCreateDraft={folderId=>createCollectionDraft('workspace',c.id,[],folderId)}
-                  onMoveRequest={moveWorkspaceRequest} onRefreshRequests={()=>refreshCloudCollection(c.id)}
+                  onMoveRequest={moveWorkspaceRequest} onMoveRequests={moveWorkspaceRequests} onRefreshRequests={()=>refreshCloudCollection(c.id)}
                   onRenameRequest={r=>handleWorkspaceMenu('renameRequest',{type:'request',collectionId:c.id,requestId:r.id,name:r.name})}
                   renderDraft={(folderId,depth)=>openTabs.filter(t=>t.source?.pending&&t.source.scope==='workspace'&&t.source.workspaceId===selectedWs&&t.source.collectionId===c.id&&
                     (t.source.folderId||null)===(folderId||null)).filter(t=>t.name.toLowerCase().includes(explorerSearch.toLowerCase()))
@@ -195,11 +195,12 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                   return <React.Fragment key={r.id}><div className={`pp-tree-item-container ${requestDropTarget===`${c.id}:${r.id}:before`?'pp-request-drop-before':''} ${requestDropTarget===`${c.id}:${r.id}:after`?'pp-request-drop-after':''}`}
                     style={{'--pp-tree-depth':depth+1}} draggable={canEditCloud}
                     onDragStart={e=>{if(!canEditCloud)return;e.stopPropagation();
-                      startRequestDrag(e.dataTransfer,WORKSPACE_DRAG,{collectionId:c.id,folderId:r.folderId||null,requestId:r.id});}}
+                      if(selectionProps.blockBulkDrag){e.preventDefault();setNotice('Select at most 200 requests for a bulk move');return;}
+                      startRequestDrag(e.dataTransfer,WORKSPACE_DRAG,{collectionId:c.id,folderId:r.folderId||null,requestId:r.id,workspaceId:selectedWs,requestIds:selectionProps.bulkDragIds||undefined});}}
                     onDragEnd={()=>{endRequestDrag();setRequestDropTarget('');}}
                     onDragOver={e=>{
                       const drag=peekRequestDrag(WORKSPACE_DRAG);
-                      if(!canEditCloud||!drag||drag.collectionId!==c.id||
+                      if(!canEditCloud||!drag||drag.requestIds?.length>1||drag.collectionId!==c.id||
                         (drag.folderId||null)!==(r.folderId||null)||drag.requestId===r.id)return;
                       e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
                       setRequestDropTarget(`${c.id}:${r.id}:${dragRowPlacement(e)}`);
@@ -207,6 +208,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                     onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setRequestDropTarget('');}}
                     onDrop={e=>{
                       const drag=readRequestDrag(e.dataTransfer,WORKSPACE_DRAG);
+                      if(drag?.requestIds?.length>1){e.preventDefault();e.stopPropagation();setRequestDropTarget('');endRequestDrag();setNotice('Drop selected requests onto a folder or collection');return;}
                       if(!drag||drag.collectionId!==c.id||(drag.folderId||null)!==(r.folderId||null)||
                         drag.requestId===r.id)return;
                       e.preventDefault();e.stopPropagation();setRequestDropTarget('');endRequestDrag();
@@ -219,7 +221,12 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
                     <button className="pp-tree-action" title="Request actions" aria-label={`Actions for ${r.name}`} onClick={e=>showWorkspaceMenu(e,{type:'request',collectionId:c.id,requestId:r.id,name:r.name})}><Settings2 size={14}/></button>
                   </div>
                   {!!meta.responseExamples?.length&&<div className={`pp-collection-motion pp-example-motion ${examplesOpen?'is-open':''}`} aria-hidden={!examplesOpen} inert={!examplesOpen}><div className="pp-collection-motion-inner">{examplesOpen&&(meta.responseExamples||[]).map(example=><div key={`${r.id}:${example.id}`} className="pp-tree-item-container" style={{'--pp-tree-depth':depth+2}}>
-                    <button type="button" className="pp-tree-example pp-explorer-tree-example" title={example.description||example.name} onContextMenu={e=>showWorkspaceMenu(e,{type:'example',collectionId:c.id,requestId:r.id,exampleId:example.id,name:example.name})} onClick={()=>openWorkspaceExample(r,c.id,example)}>
+                    <button type="button" className="pp-tree-example pp-explorer-tree-example" data-explorer-example="true" title={example.description||example.name}
+                      onKeyDown={e=>{
+                        if(!['Delete','Backspace','F2'].includes(e.key))return;
+                        e.preventDefault();e.stopPropagation();
+                        if(canEditCloud&&!e.repeat)handleWorkspaceMenu(e.key==='F2'?'renameExample':'deleteExample',{type:'example',collectionId:c.id,requestId:r.id,exampleId:example.id,name:example.name});
+                      }} onContextMenu={e=>showWorkspaceMenu(e,{type:'example',collectionId:c.id,requestId:r.id,exampleId:example.id,name:example.name})} onClick={e=>{e.currentTarget.focus({preventScroll:true});openWorkspaceExample(r,c.id,example);}}>
                       <span className="pp-tree-disclosure-slot" aria-hidden="true"/><span className={`pp-example-status ${statusTone(example.statusCode)}`}>{example.statusCode}</span><span className="pp-tree-name">{example.name}</span>
                     </button>
                     <button type="button" className="pp-tree-action" aria-label={`Actions for example ${example.name}`} onClick={e=>showWorkspaceMenu(e,{type:'example',collectionId:c.id,requestId:r.id,exampleId:example.id,name:example.name})}><Settings2 size={14}/></button>

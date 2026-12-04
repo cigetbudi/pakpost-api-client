@@ -48,18 +48,19 @@ export function createCollectionDialogActions({
           setSavedRequests(old=>old.filter(x=>x.id!==requestId));
           setWorkspaceRequestLists(old=>({...old,[workspaceCollectionKey(selectedWs,collectionId)]:(old[workspaceCollectionKey(selectedWs,collectionId)]||[]).filter(x=>x.id!==requestId)}));
         }else if(action==='deleteExample'){
-          const list=await api(`${base}/requests`,'GET',undefined,token);
-          const original=list.find(x=>x.id===requestId);
+          const original=await api(`${base}/requests/${requestId}`,'GET',undefined,token);
           if(!original)throw Error('Saved request not found');
           const metadata=decodeStoredHeaders(original.headersJson);
+          if(!metadata.responseExamples.some(example=>example.id===actionDialog.exampleId))throw Error('Saved response example not found');
           const examples=metadata.responseExamples.filter(example=>example.id!==actionDialog.exampleId);
           const saved=await api(`${base}/requests/${requestId}`,'PUT',{
             ...original,headersJson:encodeStoredHeaders(metadata.headers,metadata.params,metadata.documentation,examples,metadata.auth)
           },token);
           adoptSavedRevision(saved);
-          const updated=list.map(req=>req.id===requestId?saved:req);
-          setWorkspaceRequestLists(old=>({...old,[workspaceCollectionKey(selectedWs,collectionId)]:updated}));
-          if(selectedCol===collectionId)setSavedRequests(updated);
+          const key=workspaceCollectionKey(selectedWs,collectionId);
+          setWorkspaceRequestLists(old=>Object.prototype.hasOwnProperty.call(old,key)?{...old,[key]:old[key].map(req=>req.id===requestId?saved:req)}:old);
+          if(selectedCol===collectionId)setSavedRequests(old=>old.map(req=>req.id===requestId?saved:req));
+          window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',{detail:{workspaceId:selectedWs,collectionId}}));
           const affected=openTabs.filter(tab=>tab.source?.scope==='workspace'&&tab.source.workspaceId===selectedWs&&tab.source.collectionId===collectionId&&tab.source.requestId===requestId);
           for(const tab of affected){
             if(draftsRef.current[tab.id])draftsRef.current[tab.id]={...draftsRef.current[tab.id],responseExamples:examples};

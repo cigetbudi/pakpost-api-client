@@ -107,12 +107,14 @@ export function CloudPagedRequestRows({workspaceId,collectionId,token,folderId=n
   const renderRow=useCallback(item=>{
     const key=requestKey(item.id);
     return <React.Fragment key={item.id}>{renderRequest(item,depth,{
-      'data-cloud-select-key':key,'aria-pressed':selected.has(key),
+      'data-cloud-select-key':key,
+        bulkDragIds: selection.includes(key)&&selection.length>1&&selection.every(k=>k.startsWith('request:'))?selection.map(k=>k.slice(8)):null,
+        blockBulkDrag: selection.includes(key)&&selection.length>1&&(!selection.every(k=>k.startsWith('request:'))||selection.length>200),'aria-pressed':selected.has(key),
       className:selected.has(key)?'pp-cloud-selected':'',
       onClick:event=>choose(event,key),
       onContextMenu:event=>onContextMenu(event,key)
     })}</React.Fragment>;
-  },[renderRequest,depth,selected,choose,onContextMenu]);
+  },[renderRequest,depth,selected,selection,choose,onContextMenu]);
   return <>
     <VirtualRequestRows rows={rows} renderRow={renderRow} enabled={virtualize&&!query&&rows.length>200}/>
     {loading&&<div className="pp-tree-hint">Loading request page…</div>}

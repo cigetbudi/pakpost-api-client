@@ -1,6 +1,7 @@
 import { createCollectionOpenActions } from './createCollectionOpenActions.js';
 import { createCollectionCreationActions } from './createCollectionCreationActions.js';
 import {collectionParentChain} from '../services/collectionHierarchy.js';
+import {applyLocalBulk,localSourceAfterBulk,localDeletedExampleIds} from '../services/localBulkSelection.js';
 import {createCollectionMoveActions} from './createCollectionMoveActions.js';
 import {createCollectionExampleActions} from './createCollectionExampleActions.js';
 import {createCollectionDialogActions} from './createCollectionDialogActions.js';
@@ -87,7 +88,41 @@ export function createCollectionActions(dependencies) {
       setNotice('Draft created in collection. Save to persist it.');
     }
 
+  function handleLocalBulk(operation){
+      try{
+        const previous=localCollections;
+        const result=applyLocalBulk(previous,operation,applyLocalAction,validateLibrary);
+        // Validate and resolve all changes before publishing any Local state.
+        const updatedTabs=openTabs.map(tab=>({tab,source:localSourceAfterBulk(tab.source,previous,result.targets,operation)}));
+        setLocalCollections(result.collections);
+        setOpenTabs(tabs=>tabs.map(tab=>{
+          const update=updatedTabs.find(item=>item.tab.id===tab.id);
+          return update&&update.source!==tab.source?{...tab,source:update.source}:tab;
+        }));
+        if(operation.action==='bulkDelete'){
+          for(const tab of openTabs){
+            const ids=localDeletedExampleIds(tab.source,result.targets);
+            if(!ids.size)continue;
+            const active=tab.id===activeTabRef.current;
+            const draft=active?snapshot():draftsRef.current[tab.id];
+            if(!draft)continue;
+            const examples=(draft.responseExamples||[]).filter(example=>!ids.has(example.id));
+            draftsRef.current[tab.id]={...draft,responseExamples:examples};
+            if(active)setResponseExamples(examples);
+          }
+          if(result.targets.length===1&&result.targets[0].type==='request'){
+            const item=result.targets[0],collection=previous.find(c=>c.id===item.collectionId);
+            const index=collection.requests.findIndex(r=>r.id===item.requestId);
+            setUndoLocalDelete?.({collectionId:collection.id,index,request:structuredClone(collection.requests[index]),expires:Date.now()+30000});
+          }else setUndoLocalDelete?.(null);
+        }
+        setNotice(operation.action==='bulkDelete'?'Selected Local items deleted. Open drafts are preserved.':'Selected Local items moved.');
+        return true;
+      }catch(error){setNotice(getMessage(error));return false;}
+    }
+
   function handleLocalMenu(item){
+      if(item.action==='bulkDelete'||item.action==='bulkMove')return handleLocalBulk(item);
       const {action,collectionId,requestId,folderPath}=item;
       const collection=localCollections.find(c=>c.id===collectionId);
       if(!collection)return;
@@ -174,7 +209,7 @@ export function createCollectionActions(dependencies) {
   const {
     invalidateWorkspaceRequestLists,
     moveLocalRequest, moveLocalFolder, moveLocalCollection,
-    moveWorkspaceCollection, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest,
+    moveWorkspaceCollection, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest, moveWorkspaceRequests,
   } = createCollectionMoveActions({
     WORKSPACE_DRAG, api, applyLocalAction, canEditCloud, collections, currentTokenRef,
     getMessage, localCollections, refreshCloudCollection, selectedCol,
@@ -212,5 +247,5 @@ export function createCollectionActions(dependencies) {
     setWorkspaceRequestLists, snapshot, token, updateLocal, workspaceCollectionKey,
     workspaceRequestLists,
   });
-  return { refreshCloudCollection, createExplorerCollection, openCollectionImport, submitCollectionImport, openBoundRequest, openLocalRequest, previewSavedExample, openLocalExample, openWorkspaceExample, downloadJson, updateLocal, createCollectionDraft, handleLocalMenu, expandOrCollapseAllCollections, toggleWorkspaceCollectionById, invalidateWorkspaceRequestLists, moveLocalRequest, moveLocalFolder, moveLocalCollection, moveWorkspaceCollection, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest, showWorkspaceMenu, workspaceDraft, handleWorkspaceMenu, synchronizeSavedExamples, renameSavedExample, executeActionDialog };
+  return { refreshCloudCollection, createExplorerCollection, openCollectionImport, submitCollectionImport, openBoundRequest, openLocalRequest, previewSavedExample, openLocalExample, openWorkspaceExample, downloadJson, updateLocal, createCollectionDraft, handleLocalMenu, expandOrCollapseAllCollections, toggleWorkspaceCollectionById, invalidateWorkspaceRequestLists, moveLocalRequest, moveLocalFolder, moveLocalCollection, moveWorkspaceCollection, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest, moveWorkspaceRequests, showWorkspaceMenu, workspaceDraft, handleWorkspaceMenu, synchronizeSavedExamples, renameSavedExample, executeActionDialog };
 }
