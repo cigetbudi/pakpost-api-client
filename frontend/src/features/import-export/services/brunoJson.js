@@ -2,6 +2,7 @@ import {normalizeImportedAuthorization} from '../../requests/services/importedAu
 /** Bruno JSON interchange; native source runs only in the existing Pakpost sandbox.
  * Unsupported transports/auth/body modes fail closed; scripts are never executed during import. */
 import {blankDraft,safeString as s} from './draftFormat.js';
+import {brunoExamples} from './importedExampleSnapshots.js';
 import {safeExportDraft} from './postmanExport.js';
 import {brunoHooks,hasHooks,joinPortableScripts} from './portableScriptSource.js';
 import {boundedImportLimit} from './importLimits.js';
@@ -42,7 +43,7 @@ export function parseBrunoCollection(doc,{maxRequests}={}){
         if(hasHooks(hooks))warnings.add('Folder hooks are flattened into request scripts; Pakpost runs collection → folder → request for each phase.');
         walk(item.items,child,config.auth?.mode==='inherit'?parentAuth:config.auth||parentAuth,[...parentHooks,hooks]);continue;
       }
-      if(item.type!=='http')throw Error(`Unsupported Bruno item type: ${s(item.type)}`);
+      if(!['http','http-request'].includes(item.type))throw Error(`Unsupported Bruno item type: ${s(item.type)}`);
       if(requests.length>=limit)throw Error(`Import limit: maximum ${limit} requests`);
       const source=item.request;if(!source||typeof source.url!=='string'||!source.url.trim())throw Error(`Bruno request ${item.name} has no URL`);
       const method=s(source.method).toUpperCase();if(!methods.has(method))throw Error(`Unsupported Bruno HTTP method: ${method}`);
@@ -69,6 +70,7 @@ export function parseBrunoCollection(doc,{maxRequests}={}){
       request.postScript=joinPortableScripts(...parentHooks.map(h=>h.postScript),hooks.postScript);
       if(hasHooks(request)||hasHooks(rootHooks))warnings.add('Imported JavaScript runs only on Send or Runner; review scripts and unsupported APIs before execution.');
       if(list(source.assertions).length||Object.values(source.vars||{}).some(v=>Array.isArray(v)?v.length:!!v))warnings.add('Bruno declarative assertions and request variables are not translated.');
+      request.responseExamples=brunoExamples(item);
       requests.push(normalizeImportedAuthorization(request));
     }
   }

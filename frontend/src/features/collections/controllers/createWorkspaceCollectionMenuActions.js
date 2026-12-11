@@ -27,7 +27,8 @@ export function createWorkspaceCollectionMenuActions({
   async function handleWorkspaceMenu(action,item){
       setWorkspaceMenu(null);
       if(action==='renameExample'||action==='deleteExample'){
-        setActionName(item.name||'');setActionDialog({scope:'workspace',action,...item});return;
+        const name=action==='deleteExample'&&item.exampleIds?.length>1?`${item.exampleIds.length} selected response examples`:item.name||'';
+        setActionName(name);setActionDialog({scope:'workspace',action,...item,name});return;
       }
       if(action==='variables'){openCollectionVariables({scope:'workspace',workspaceId:selectedWs,collectionId:item.collectionId,name:collections.find(c=>c.id===item.collectionId)?.name||item.name});return;}
       if(action==='runCollection'){openCollectionRunner({scope:'workspace',workspaceId:selectedWs,collectionId:item.collectionId,name:collections.find(c=>c.id===item.collectionId)?.name||item.name});return;}

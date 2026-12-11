@@ -1,4 +1,5 @@
 import {useCollectionGroup} from './CollectionGroupControls.jsx';
+import {EXPLORER_CLEAR_EVENT,handleExplorerDisclosure} from '../services/explorerKeyboard.js';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,ChevronRight,FolderClosed,Ellipsis,Plus} from 'lucide-react';
@@ -31,14 +32,19 @@ function popupAt(event,setMenu,context){event.preventDefault();event.stopPropaga
   const x=event.clientX||rect.right,y=event.clientY||rect.bottom;
   setMenu({...context,x:Math.max(8,Math.min(x,window.innerWidth-252)),y:Math.max(8,Math.min(y,window.innerHeight-440))});
 }
-export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample,onAction,onMove,onMoveFolder,onMoveCollection,onOrganizeCollection,onNotice,collectionSort='manual',expandAllSignal,revealDraft,pendingTabs=[],onOpenPending=()=>{}}){
+export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample,onAction,onMove,onMoveFolder,onMoveCollection,onOrganizeCollection,onNotice,collectionSort='manual',expandAllSignal,revealDraft,pendingTabs=[],onOpenPending=()=>{},activeTarget=null}){
   const [expanded,setExpanded]=useState({}),[menu,setMenu]=useState(null),[dropTarget,setDropTarget]=useState('');
   const [moveDialog,setMoveDialog]=useState(null);
   const [newFolder,setNewFolder]=useState(null);
   const [selection,setSelection]=useState([]),[bulkDialog,setBulkDialog]=useState(null);
   const selectionAnchor=useRef('');
   const selectedKeys=useMemo(()=>new Set(selection),[selection]);
-  const clearSelection=()=>{setSelection([]);selectionAnchor.current='';};
+  const clearSelection=()=>{setSelection(old=>old.length?[]:old);selectionAnchor.current='';};
+  useEffect(()=>{
+    const dismiss=event=>{if(event.detail?.kind!=='local')clearSelection();};
+    window.addEventListener(EXPLORER_CLEAR_EVENT,dismiss);
+    return()=>window.removeEventListener(EXPLORER_CLEAR_EVENT,dismiss);
+  },[]);
   useEffect(()=>{clearSelection();},[search]);
   const [dragging,setDragging]=useState(null);
   useEffect(()=>{
@@ -133,6 +139,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     group.clear();
     event.currentTarget.focus({preventScroll:true});
     const key=localTargetKey(item),modified=event.ctrlKey||event.metaKey||event.shiftKey;
+    if(modified){event.preventDefault();event.stopPropagation();}
     const result=selectCloudItem(selection,selectionAnchor.current,key,event.shiftKey?visibleKeys():[key],{toggle:event.ctrlKey||event.metaKey,range:event.shiftKey});
     setSelection(result.keys);selectionAnchor.current=result.anchor;
     return !modified;
@@ -144,7 +151,8 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   };
   const rowSelection=item=>{
     const key=localTargetKey(item);
-    return {'data-local-select-key':key,'aria-pressed':selectedKeys.has(key)};
+    const current=item.type==='request'&&activeTarget?.collectionId===item.collectionId&&activeTarget.requestId===item.requestId;
+    return {'data-local-select-key':key,'aria-pressed':selectedKeys.has(key),'aria-current':current?'page':undefined};
   };
   const openBulk=(action,keys=selection)=>{
     if(!keys.length||keys.length>MAX_LOCAL_BULK_ITEMS)return;
@@ -222,7 +230,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
             drop(e,col.id,[]);
           }}>
           <button type="button" draggable onDragStart={e=>{group.start(e,col.id,{scope:'local'});}}
-            className="pp-tree-row pp-explorer-tree-row" {...group.row(col.id)} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){if(e.detail<2)toggle(key);return;}if(group.choose(e,col.id)&&e.detail<2)toggle(key);}} onDoubleClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.target.closest?.('[data-collection-disclosure]'))onAction({action:'variables',collectionId:col.id,name:col.name});}} onKeyDown={e=>{group.keys(e,col.id);if(e.defaultPrevented)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if((e.key==='ArrowRight')!==!!opened)toggle(key);}}} title={`${col.name} · Click to expand/collapse; double-click for settings. Drag to reorder or nest`} aria-expanded={opened} onContextMenu={e=>openMenu(e,{type:'collection',collectionId:col.id,name:col.name})}>
+            className="pp-tree-row pp-explorer-tree-row" {...group.row(col.id)} data-pp-active-collection={activeTarget?.collectionId===col.id?'true':undefined} onClick={e=>{if(e.target.closest?.('[data-collection-disclosure]')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){if(e.detail<2)toggle(key);return;}if(group.choose(e,col.id)&&e.detail<2)toggle(key);}} onDoubleClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.target.closest?.('[data-collection-disclosure]'))onAction({action:'variables',collectionId:col.id,name:col.name});}} onKeyDown={e=>{group.keys(e,col.id);if(e.defaultPrevented)return;handleExplorerDisclosure(e,opened,()=>toggle(key));}} title={`${col.name} · Click to expand/collapse; double-click for settings. Drag to reorder or nest`} aria-expanded={opened} onContextMenu={e=>openMenu(e,{type:'collection',collectionId:col.id,name:col.name})}>
             <span data-collection-disclosure className="pp-collection-disclosure" aria-hidden="true" title={opened?'Collapse collection':'Expand collection'}>{opened?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</span><FolderClosed size={15}/><span>{col.name}</span><small>{col.requests.length}</small>
           </button>
           <div className="pp-tree-actions">
@@ -231,7 +239,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
           </div>
         </div>
         <div className={`pp-collection-motion ${opened?'is-open':''}`} aria-hidden={!opened} inert={!opened}>
-          <div className="pp-collection-motion-inner">{opened&&tree&&<LocalCollectionBranch node={tree} dragDetails={dragDetails} choose={choose} rowSelection={rowSelection} virtualize={denseTree&&readExplorerRendering()==='optimized'} collectionId={col.id} depth={depth} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={openMenu} expanded={expanded} toggle={toggle} onMove={drop} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
+          <div className="pp-collection-motion-inner">{opened&&tree&&<LocalCollectionBranch node={tree} activePendingTabId={activeTarget?.collectionId===col.id?activeTarget.pendingTabId:null} dragDetails={dragDetails} choose={choose} rowSelection={rowSelection} virtualize={denseTree&&readExplorerRendering()==='optimized'} collectionId={col.id} depth={depth} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={openMenu} expanded={expanded} toggle={toggle} onMove={drop} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
         </div>
       </div>;
     })}
@@ -251,7 +259,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
           </select></label>
         </>}
         <div className="pp-action-dialog-buttons"><button type="button" onClick={()=>setBulkDialog(null)}>Cancel</button>
-          <button type="submit" className="pp-modal-submit">{bulkDialog.action==='bulkDelete'?'Delete selected':'Move selected'}</button></div>
+          <button autoFocus={bulkDialog.action==='bulkDelete'} type="submit" className="pp-modal-submit">{bulkDialog.action==='bulkDelete'?'Delete selected':'Move selected'}</button></div>
       </form>
     </Dialog>,document.body)}
     {moveDialog&&createPortal(<Dialog title="Move Local folder" subtitle="Move a folder and all nested requests/documentation to any Local collection." onClose={()=>setMoveDialog(null)}>

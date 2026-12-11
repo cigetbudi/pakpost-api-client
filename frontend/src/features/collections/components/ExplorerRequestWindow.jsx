@@ -1,4 +1,6 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {flushSync} from 'react-dom';
+import {EXPLORER_ROW,focusExplorerRow,registerExplorerNavigationWindow} from '../services/explorerKeyboard.js';
 import {subscribeExplorerScroll} from '../services/explorerScrollScheduler.js';
 import {registerCloudVirtualKeys} from '../services/cloudVirtualSelection.js';
 import {requestWindowSegments,sameRequestSegments} from '../services/explorerRequestWindow.js';
@@ -52,6 +54,32 @@ function WindowedRows({rows,renderRow,cloudKeys}){
   },[rows.length,keyIndex]);
   useLayoutEffect(()=>{scheduleRef.current?.();});
   useLayoutEffect(()=>cloudKeys?registerCloudVirtualKeys(anchorRef.current,cloudKeys):undefined,[cloudKeys]);
+  useLayoutEffect(()=>{
+    const anchor=anchorRef.current,root=anchor?.closest('.pp-side-scroll');
+    if(!root)return;
+    return registerExplorerNavigationWindow(anchor,{
+      count:rows.length,
+      indexForCloudKey:key=>rows.findIndex(row=>String(row.id)===key||`request:${row.id}`===key),
+      focus(index){
+        if(index<0||index>=rows.length||!anchor.isConnected)return false;
+        const find=()=>anchor.querySelector(`[data-pp-window-index="${index}"]`)?.querySelector(EXPLORER_ROW);
+        let target=find();
+        if(!target){
+          const current=anchor.ownerDocument.activeElement?.closest('[data-pp-window-index]');
+          const currentIndex=current?.parentElement===anchor?Number(current.dataset.ppWindowIndex):-1;
+          const viewport=root.getBoundingClientRect(),bounds=anchor.getBoundingClientRect();
+          const height=measured.current.height;
+          const segments=requestWindowSegments(rows.length,viewport.top-bounds.top,viewport.height,height,[index,currentIndex,keyIndex.get(pointerPin.current)]);
+          const next={height,segments};
+          measured.current=next;
+          // Called from a native keyboard event, not React render/effect.
+          flushSync(()=>setWindowState(next));
+          target=find();
+        }
+        return focusExplorerRow(target);
+      },
+    });
+  },[rows,keyIndex]);
   const {height,segments}=windowState;
   // After a filter/delete, a previously committed range may exceed the new count.
   // Clamp it before rendering; the layout effect recalculates the new window.
@@ -61,7 +89,7 @@ function WindowedRows({rows,renderRow,cloudKeys}){
     const start=Math.min(rows.length,rawStart),end=Math.min(rows.length,rawEnd);
     spacer(cursor,start);
     for(let i=start;i<end;i++){
-      const row=rows[i];children.push(<div className="pp-request-window-row" key={row.windowKey??row.id} data-pp-window-identity={String(row.windowKey??row.id)} data-pp-request-window-key={String(row.id)}>{renderRow(row,i)}</div>);
+      const row=rows[i];children.push(<div className="pp-request-window-row" key={row.windowKey??row.id} data-pp-window-index={i} data-pp-window-identity={String(row.windowKey??row.id)} data-pp-request-window-key={String(row.id)}>{renderRow(row,i)}</div>);
     }
     cursor=end;
   }

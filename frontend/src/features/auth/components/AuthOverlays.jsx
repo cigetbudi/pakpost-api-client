@@ -27,8 +27,9 @@ export function AuthOverlays({ data, actions }) {
         <button type="button" className="pp-roles-button" onClick={()=>{setInviteToken('');setInviteAcceptError('')}}>Not now</button>
       </div>
     </Dialog>}
-    {authOpen && <Dialog title="Sign in to PakPost" subtitle="Use Google to sign in or create your account. The REST API tester stays available without signing in." onClose={()=>setAuthOpen(false)}>
-      <div className="modal-form">
+    {authOpen && <Dialog className="pp-signin-dialog" title="Sign in to PakPost" subtitle="Access your Cloud collections and workspaces." onClose={()=>setAuthOpen(false)}>
+      <div className="modal-form pp-signin-form">
+        <img className="pp-auth-brand-mark" src="/branding/pakpost-favicon.svg" alt="PakPost"/>
         {authError && <div className="form-error" role="alert">{authError}</div>}
         {GOOGLE_CLIENT_ID ? <div className="pp-google-auth-section">
           <GoogleSignInButton clientId={GOOGLE_CLIENT_ID} disabled={authBusy} onCredential={submitGoogleAuth} onError={setAuthError}/>
@@ -52,6 +53,7 @@ export function AuthOverlays({ data, actions }) {
           )}
         </div> : <p className="form-error" role="alert">Google sign-in is not configured on this PakPost instance. Contact the administrator.</p>}
         <p className="pp-muted-small pp-center">New accounts are created automatically after Google verification. PakPost never receives your Google password.</p>
+        <button type="button" className="pp-signin-guest" onClick={()=>setAuthOpen(false)}>Continue without signing in</button>
       </div>
     </Dialog>}
     {googleLinkOpen && me && <Dialog title="Connect Google" subtitle={`Link Google to ${me.email}. This keeps your existing workspaces and collections.`} onClose={()=>setGoogleLinkOpen(false)}>

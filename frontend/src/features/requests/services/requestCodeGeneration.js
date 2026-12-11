@@ -1,8 +1,10 @@
 /** Request preparation and redacted cross-language snippet generation. */
 import {bodyFormat} from './requestBodyFormats.js';
 import {resolveVars,resolveRows} from './requestVariableResolution.js';
+import {dynamicVariableScope} from './dynamicVariables.js';
 import {uniqueHeaders,rawContentType,headerName} from './generatedHeaders.js';
 export function buildCommand({method,url,headers,body,format,fields=[],fileBase64='',fileName=''},vars={}) {
+  vars=dynamicVariableScope(vars);
   const fmt = bodyFormat(format);
   const targetUrl = resolveVars(url,vars).value;
   const safeHeaders = uniqueHeaders(resolveRows(headers,vars).map(x=>[x.key,x.value]));

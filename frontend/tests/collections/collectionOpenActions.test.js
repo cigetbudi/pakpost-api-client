@@ -15,30 +15,15 @@ test('opening a previously bound request focuses its tab instead of duplicating 
   assert.deepEqual(added,[]);
 });
 
-test('workspace example can still use workspaceDraft from the Cloud menu factory after splitting',()=>{
-  const tabs=[];const requests=[];
-  const activeTabRef={current:'t0'};
-  const draftsRef={current:{}};
-  let result=null;
-  const deps={
-    selectedWs:'workspace-1',EMPTY_HEADER:{key:'',value:''},
-    blankDraft:()=>({method:'GET',url:'https://example.test'}),
-    decodeStoredHeaders:()=>({headers:[],params:[],documentation:'docs',responseExamples:[],auth:{authType:'none'}}),
-    findBoundTab:()=>null,openTabs:[],activeTabRef,draftsRef,
-    addTab:(draft,source)=>{
-      activeTabRef.current='t2';draftsRef.current.t2=draft;
-      requests.push({draft,source});
-    },
+test('workspace example opens a dedicated read-only tab without touching endpoint drafts',()=>{
+  const opened=[];
+  const actions=createCollectionActions({selectedWs:'workspace-1',openExampleTab:target=>opened.push(target),
     exampleToResult:()=>({statusCode:201,body:'Created'}),
-    setResult:value=>{result=value;},setResTab:()=>{},
-    setOpenTabs:next=>{if(typeof next==='function')next(tabs);},
-  };
-  const actions=createCollectionActions(deps);
-  actions.openWorkspaceExample({id:'request-1',name:'Create',headersJson:'{}',formFieldsJson:'[]',revision:4},'collection-1',{id:'example-1'});
-  assert.equal(requests.length,1);
-  assert.equal(requests[0].draft.method,'GET');
-  assert.equal(requests[0].draft.documentation,'docs');
-  assert.equal(requests[0].source.workspaceId,'workspace-1');
-  assert.equal(requests[0].source.requestId,'request-1');
-  assert.equal(result.statusCode,201);
+    addTab:()=>assert.fail('must not open endpoint'),setResult:()=>assert.fail('must not replace endpoint response')});
+  actions.openWorkspaceExample({id:'request-1',name:'Create',revision:4},'collection-1',{id:'example-1',name:'Created'});
+  assert.equal(opened.length,1);
+  assert.equal(opened[0].kind,'example');
+  assert.equal(opened[0].workspaceId,'workspace-1');
+  assert.equal(opened[0].requestId,'request-1');
+  assert.equal(opened[0].result.statusCode,201);
 });

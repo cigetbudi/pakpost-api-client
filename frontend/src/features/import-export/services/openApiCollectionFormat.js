@@ -1,12 +1,13 @@
 import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
 /** OpenAPI 3.x JSON reader; local $ref only, with bounded request counts. */
 import {blankDraft} from './draftFormat.js';
+import {openApiRequestExample,hoppExamples} from './importedExampleSnapshots.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
 import {normalizeHoppscotchVariables} from './hoppscotchCompat.js';
 import {METHODS,s,obj,list,row,trimName,toText} from './portableFormatPrimitives.js';
 import {boundedImportLimit} from './importLimits.js';
 
-function parseExampleContent(source,doc,limit=15){
+function parseExampleContent(source,doc,request,requestBody,limit=15){
   const result=[];
   for(const [code,value] of Object.entries(obj(source))){
     const response=obj(localRef(doc,value));
@@ -22,7 +23,11 @@ function parseExampleContent(source,doc,limit=15){
         if(result.length>=limit)break;
         const example=obj(localRef(doc,definition));
         if(!Object.hasOwn(example,'value'))continue;
-        result.push({id:`import-${result.length}-${code}`,name:trimName(example.summary||name||response.description||`HTTP ${code}`,'Example'),
+        const mediaEntries=Object.entries(obj(requestBody?.content));
+        const match=mediaEntries.find(([,m])=>Object.hasOwn(obj(m?.examples),name));
+        const named=match?obj(localRef(doc,match[1].examples[name])):null;
+        const requestSnapshot=named&&Object.hasOwn(named,'value')?openApiRequestExample(request,{format:match[0],body:named.value,...(['application/x-www-form-urlencoded','multipart/form-data'].includes(match[0])?{formFields:Object.entries(obj(named.value)).map(([key,value])=>({key,value:toText(value)}))}:{})}):openApiRequestExample(request);
+        result.push({requestSnapshot,id:`import-${result.length}-${code}`,name:trimName(example.summary||name||response.description||`HTTP ${code}`,'Example'),
           statusCode:Number(code),reasonPhrase:s(response.description),headers:{'Content-Type':media},body:toText(example.value),contentType:media,
           description:s(example.description),elapsedMs:0});
       }
@@ -122,7 +127,7 @@ export function parseOpenApiCollection(doc,{maxRequests}={}){
           request.formFields=Object.entries(props).map(([name,def])=>row(name,def.example??def.default??'',def.description));
         }else if(example!=null){request.body=toText(example);}
       }
-      request.responseExamples=parseExampleContent(operation.responses,doc);
+      request.responseExamples=parseExampleContent(operation.responses,doc,request,requestBody);
       requests.push(normalizeImportedAuthorization(request));
     }
   }
@@ -149,6 +154,7 @@ export function parseOpenApiCollection(doc,{maxRequests}={}){
     if(request.authType==='apiKey'){request.apiKeyName=normalizeHoppscotchVariables(auth.key||'X-API-Key');request.apiKeyValue=normalizeHoppscotchVariables(auth.value||'');request.apiKeyIn=auth.addTo==='query'?'query':'header';}
     if(source.body&&source.body.body!=null){request.body=toText(source.body.body);request.format=s(source.body.contentType||'application/json');}
     request.preScript=s(source.preRequestScript||'');request.postScript=s(source.testScript||'');
+    request.responseExamples=hoppExamples(source);
     requests.push(normalizeImportedAuthorization(request));
   }
   if(!requests.length)throw Error('OpenAPI spec has no supported HTTP operations in paths.');

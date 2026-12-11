@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
 import {selectCloudItem} from '../services/cloudSelection.js';
+import {EXPLORER_CLEAR_EVENT} from '../services/explorerKeyboard.js';
 import {collectionGroupDrag,planCollectionDeletion,planCollectionMove} from '../services/collectionGroup.js';
 import {startCollectionDrag,collectionParentChain} from '../services/collectionHierarchy.js';
 
@@ -10,7 +11,12 @@ export function useCollectionGroup({collections,visibleIds,scopeKey,enabled=true
   const anchor=useRef(''),locked=useRef(false),epoch=useRef(0);
   useEffect(()=>{epoch.current++;setIds([]);setDialog(null);anchor.current='';},[scopeKey,enabled]);
   useEffect(()=>{setIds(old=>old.filter(id=>collections.some(c=>c.id===id)));},[collections]);
-  const clear=()=>{setIds([]);anchor.current='';};
+  const clear=()=>{setIds(old=>old.length?[]:old);anchor.current='';};
+  useEffect(()=>{
+    const dismiss=event=>{if(event.detail?.kind!=='collection')clear();};
+    window.addEventListener(EXPLORER_CLEAR_EVENT,dismiss);
+    return()=>window.removeEventListener(EXPLORER_CLEAR_EVENT,dismiss);
+  },[]);
   function choose(e,id){
     if(!enabled)return true;
     if(locked.current)return false;onSelect?.();e.currentTarget.focus({preventScroll:true});
@@ -55,7 +61,7 @@ export function useCollectionGroup({collections,visibleIds,scopeKey,enabled=true
     finally{locked.current=false;setBusy(false);}
   }
   const controls=enabled?<>
-    {ids.length>0&&<div className="pp-cloud-selection-toolbar"><span>{ids.length} collection(s) selected</span><button type="button" disabled={busy} onClick={()=>open('move')}>Move</button><button type="button" disabled={busy} onClick={()=>open('delete')}>Delete</button><button type="button" onClick={clear}>Clear</button></div>}
+    {ids.length>1&&<div className="pp-cloud-selection-toolbar"><span>{ids.length} collection(s) selected</span><button type="button" disabled={busy} onClick={()=>open('move')}>Move</button><button type="button" disabled={busy} onClick={()=>open('delete')}>Delete</button><button type="button" onClick={clear}>Clear</button></div>}
     {dialog&&createPortal(<Dialog title={dialog.action==='delete'?'Delete selected collections?':'Move selected collections'} subtitle={dialog.action==='delete'?'All requests in the selected collections will be deleted. Unselected subcollections are protected.':'Move the selected collections with their entire subtree.'} onClose={()=>{if(!busy)setDialog(null);}}>
       <form className="pp-folder-move-form" onSubmit={e=>{e.preventDefault();apply(dialog,true);}}>
         <p>{dialog.ids.length} collection(s) selected.</p>

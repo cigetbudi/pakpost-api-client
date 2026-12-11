@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {visibleCloudKeys} from '../services/cloudVirtualSelection.js';
+import {EXPLORER_CLEAR_EVENT} from '../services/explorerKeyboard.js';
 import {createPortal} from 'react-dom';
 import {FolderPlus,Plus,X,Check,RefreshCw,Trash2} from 'lucide-react';
 import {renderCloudFolderNodes} from './renderCloudFolderNodes.jsx';
@@ -8,6 +9,7 @@ import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
 import {MenuActionItem} from '../../../components/ui/MenuActionItem.jsx';
 import {makeCloudFolderTree,canMoveCloudFolder} from '../services/cloudFolderTree.js';
 import {folderKey,requestKey,selectCloudItem,buildCloudDeletePayload,focusedCloudTargets} from '../services/cloudSelection.js';
+import {chooseCloudExample,cloudExampleDeleteIds,emptyCloudExamples} from '../services/cloudExampleSelection.js';
 import {cloudFolderNameError} from '../services/renameValidation.js';
 import {restoreCloudFolderFocus} from '../services/cloudFocus.js';
 import {CloudFolderMoveDialog} from './CloudFolderMoveDialog.jsx';
@@ -22,9 +24,12 @@ const FOLDER_DRAG=CLOUD_FOLDER_DRAG;
 /** The Cloud tree owns keyboard selection. No new global key handler affects the request editor. */
 export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[],search='',canEdit=false,activeTabId,activeRequestId,
   requestDrag,renderRequest,renderDraft,onMoveRequest,onMoveRequests,onCreateDraft,onNotice,onRefreshRequests,onRenameRequest,
-  sortByName=false,paged=false,virtualize=true,windowNonPaged=false,baseDepth=0,collections=[],onMoveFolder,expandAllSignal,onExportFolder}){
+  sortByName=false,paged=false,virtualize=true,windowNonPaged=false,baseDepth=0,collections=[],onMoveFolder,expandAllSignal,onExportFolder,onDeleteExamples}){
   const [folders,setFolders]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [expanded,setExpanded]=useState({}),[editing,setEditing]=useState(null),[selection,setSelection]=useState([]);
+  const [exampleGroup,setExampleGroup]=useState(emptyCloudExamples);
+  const clearExamples=()=>setExampleGroup(old=>old.requestId||old.ids.length?emptyCloudExamples():old);
+  useEffect(()=>{clearExamples();},[workspaceId,collectionId,token,search,open]);
   const [folderDefaultOpen,setFolderDefaultOpen]=useState(false);
   const [folderSort,setFolderSort]=useState({});
   useEffect(()=>{setExpanded({});setFolderDefaultOpen(false);setFolderSort({});},[workspaceId,collectionId]);
@@ -40,6 +45,12 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   const [reload,setReload]=useState(0),[busy,setBusy]=useState(false),[dropTarget,setDropTarget]=useState('');
   const rootRef=useRef(null),anchorRef=useRef(''),lastEditedFolderRef=useRef('');
   const pagedRecordsRef=useRef(new Map());
+  useEffect(()=>{
+    const dismiss=event=>{if(event.detail?.kind==='cloud'&&event.detail.owner===rootRef.current)return;
+      setSelection(old=>old.length?[]:old);anchorRef.current='';clearExamples();};
+    window.addEventListener(EXPLORER_CLEAR_EVENT,dismiss);
+    return()=>window.removeEventListener(EXPLORER_CLEAR_EVENT,dismiss);
+  },[]);
   // Inline folder edit replaces the focused row with an auto-focused input.
   // Restore keyboard focus to the same folder after Cancel/Escape/Save.
   useEffect(()=>{
@@ -59,8 +70,11 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   // A newly activated request is a single selected row; never discard the first click.
   // Ctrl/Shift bulk selection is preserved until the active tab actually changes.
   useEffect(()=>{
-    const key=activeRequestId?requestKey(activeRequestId):'';
-    setSelection(key?[key]:[]);anchorRef.current=key;
+    const focused=rootRef.current?.ownerDocument.activeElement;
+    const inside=!!focused&&rootRef.current?.contains(focused);
+    const key=inside&&activeRequestId&&focused.dataset.cloudSelectKey===requestKey(activeRequestId)?requestKey(activeRequestId):'';
+    if(inside&&focused.hasAttribute('data-explorer-example')&&exampleGroup.requestId===activeRequestId&&exampleGroup.ids.length){setSelection([]);anchorRef.current='';return;}
+    clearExamples();setSelection(key?[key]:[]);anchorRef.current=key;
   },[activeTabId,activeRequestId]);
   useEffect(()=>{
     if((!open&&!moveDialog)||!token||!workspaceId)return;
@@ -154,6 +168,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
   },[collectionId,folders,canEdit,busy,token,base]);
   const visibleKeys=()=>visibleCloudKeys(rootRef.current);
   const choose=(event,key)=>{
+    clearExamples();
     event.currentTarget.focus({preventScroll:true});
     const result=selectCloudItem(selection,anchorRef.current,key,visibleKeys(),{
       toggle:event.ctrlKey||event.metaKey,range:event.shiftKey
@@ -162,6 +177,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     return !event.ctrlKey&&!event.metaKey&&!event.shiftKey;
   };
   const openMenu=(event,folder)=>{
+    clearExamples();
     event.preventDefault();event.stopPropagation();
     const rect=event.currentTarget.getBoundingClientRect();
     setMenu({folder,x:Math.max(8,Math.min(window.innerWidth-252,event.clientX||rect.right)),
@@ -236,10 +252,36 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     window.addEventListener('pakpost:cloud-request-order-saved',ordered);
     return()=>window.removeEventListener('pakpost:cloud-request-order-saved',ordered);
   },[workspaceId,collectionId]);
+  function selectExample(event,row,example,examples,all=false){
+    const modified=event.ctrlKey||event.metaKey||event.shiftKey;
+    event.currentTarget.focus({preventScroll:true});
+    setSelection([]);anchorRef.current='';
+    const next=chooseCloudExample(exampleGroup,row.id,row.name,example.id,examples.map(e=>e.id),{toggle:event.ctrlKey||event.metaKey,range:event.shiftKey,all});
+    setExampleGroup(next);
+    if(modified||all){event.preventDefault();event.stopPropagation();return false;}
+    return true;
+  }
+  function deleteExamples(row,ids){
+    if(!canEdit||busy||!ids.length)return;
+    onDeleteExamples?.(row,ids);clearExamples();
+  }
+  function exampleKeys(event,row,example,examples){
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();clearExamples();return true;}
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){selectExample(event,row,example,examples,true);return true;}
+    if(['Delete','Backspace'].includes(event.key)){
+      event.preventDefault();event.stopPropagation();
+      if(!event.repeat)deleteExamples(row,cloudExampleDeleteIds(exampleGroup,row.id,example.id));return true;
+    }
+    return false;
+  }
   const renderRequestWithDrag=(row,depth,props={})=>renderRequest(row,depth,{...props,
+    exampleSelected:exampleId=>exampleGroup.requestId===row.id&&exampleGroup.ids.includes(exampleId),
+    chooseExample:(event,example,examples)=>selectExample(event,row,example,examples),
+    exampleKeys:(event,example,examples)=>exampleKeys(event,row,example,examples),
+    exampleDeleteIds:exampleId=>cloudExampleDeleteIds(exampleGroup,row.id,exampleId),
     getDragDetails:ids=>cloudRequestDragDetails(ids,paged?pagedRecordsRef.current:requests)});
   const pageProps={workspaceId,collectionId,token,search:filter,renderRequest:renderRequestWithDrag,
-    selection,choose,onContextMenu:(event,key)=>{if(!selectedKeys.has(key)){setSelection([key]);anchorRef.current=key;}},
+    selection,choose,onContextMenu:(event,key)=>{clearExamples();if(!selectedKeys.has(key)){setSelection([key]);anchorRef.current=key;}},
     onError:onNotice,onRows:trackPage,refreshKey:reload,virtualize,windowNonPaged,sortByName};
   // Keep a single rendering context per tree render, with current selection and callbacks.
   const renderNode=(branch,depth=baseDepth)=>renderCloudFolderNodes(branch,depth,{
@@ -269,6 +311,11 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
       <button type="button" onClick={()=>setEditing(null)} aria-label="Cancel folder edit"><X size={14}/></button>
       {visibleFolderNameError&&<span className="pp-cloud-folder-validation" role="status">{visibleFolderNameError}</span>}
     </form>}
+    {exampleGroup.ids.length>1&&canEdit&&<div className="pp-cloud-selection-toolbar">
+      <span>{exampleGroup.ids.length} examples selected</span>
+      <button type="button" disabled={busy} onClick={()=>deleteExamples({id:exampleGroup.requestId,name:exampleGroup.requestName},exampleGroup.ids)}><Trash2 size={13}/> Delete</button>
+      <button type="button" aria-label="Clear example selection" onClick={clearExamples}><X size={13}/></button>
+    </div>}
     {selection.length>1&&canEdit&&<div className="pp-cloud-selection-toolbar">
       <span>{selection.length} selected</span><button type="button" disabled={busy||selection.length>200} onClick={openBulkMove}>Move</button><button type="button" onClick={()=>requestDelete(selection)}><Trash2 size={13}/> Delete</button>
       <button type="button" aria-label="Clear selection" onClick={()=>setSelection([])}><X size={13}/></button>
@@ -282,6 +329,14 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
       <MenuActionItem action="newRequest" disabled={!canEdit||busy} onClick={()=>{onCreateDraft(menu.folder.id);setMenu(null);}}>New request</MenuActionItem>
       {canEdit&&<MenuActionItem action="moveFolder" onClick={()=>{setError('');setMoveDialog({folderId:menu.folder.id,targetCollectionId:collectionId,targetParentId:null});setMenu(null);}}>Move to…</MenuActionItem>}
       <MenuActionItem action="renameFolder" disabled={!canEdit||busy} onClick={()=>{rename(folderKey(menu.folder.id));setMenu(null);}}>Rename (F2)</MenuActionItem>
+      <MenuActionItem action="duplicateFolder" disabled={!canEdit||busy} onClick={()=>{
+        const source=menu.folder;setMenu(null);
+        void mutate(async()=>{
+          const copy=await api(`${base}/folders/${source.id}/duplicate`,'POST',{version:source.version},token);
+          await onRefreshRequests?.();
+          onNotice?.(`Duplicated ${copy.name}`);
+        });
+      }}>Duplicate folder</MenuActionItem>
       <MenuActionItem action="sortFolder" onClick={()=>{setFolderSort(old=>({...old,[menu.folder.id]:'name'}));setMenu(null);}}>Sort by name</MenuActionItem>
       {!paged&&<MenuActionItem action="sortMethod" onClick={()=>{setFolderSort(old=>({...old,[menu.folder.id]:'method'}));setMenu(null);}}>Sort by method</MenuActionItem>}
       <MenuActionItem action="sortFolder" onClick={()=>{setFolderSort(old=>({...old,[menu.folder.id]:'manual'}));setMenu(null);}}>Reset folder sort</MenuActionItem>

@@ -1,0 +1,55 @@
+/* Dedicated desktop module. Use the workbench theme; no changes to REST or exchange. */
+.pp-mock-workbench{flex:1;min-width:0;min-height:0;overflow:auto;background:var(--bg);color:var(--text);font:inherit}
+.pp-mock-workbench-inner{max-width:1280px;margin:0 auto;padding:24px 28px 32px;display:grid;gap:16px;align-content:start}
+.pp-mock-header,.pp-mock-section-heading,.pp-mock-header-actions,.pp-mock-address,.pp-mock-review-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
+.pp-mock-header{padding:2px 0 6px;align-items:flex-end}
+.pp-mock-eyebrow{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:11px}
+.pp-mock-header h1{font-size:25px;line-height:1.25;font-weight:700;margin:7px 0 3px}
+.pp-mock-header p,.pp-mock-hint{font-size:12px;color:var(--muted);line-height:1.55;margin:0;overflow-wrap:anywhere}
+.pp-mock-card{display:grid;gap:14px;padding:16px;border:1px solid var(--border);border-radius:9px;background:var(--surface);min-width:0}
+.pp-mock-card h2{font-size:14px;font-weight:650;line-height:1.4;margin:0}
+.pp-mock-section-heading>span{color:var(--muted);font-size:11px}
+.pp-mock-state{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
+.pp-mock-state i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pp-mock-state[data-running=true]{color:var(--green)}
+.pp-mock-config-grid{display:grid;grid-template-columns:minmax(160px,2fr) minmax(100px,1fr) minmax(120px,1fr);gap:12px}
+.pp-mock-origin{grid-column:1/-1}
+.pp-mock-field{display:grid;align-content:start;gap:6px;font-size:11px;color:var(--text2);min-width:0}
+.pp-mock-field>input,.pp-mock-field .pp-select-trigger{width:100%;min-width:0;min-height:34px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text);padding:7px 10px;font-size:12px;box-sizing:border-box}
+.pp-mock-field>input:focus-visible,.pp-mock-button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pp-mock-route-list{display:grid;gap:0;min-width:0}
+.pp-mock-route{padding:12px 0;border-top:1px solid var(--border);min-width:0;display:grid;gap:8px}
+.pp-mock-route:last-child{padding-bottom:0}
+.pp-mock-route-grid{display:grid;grid-template-columns:minmax(140px,1.1fr) minmax(155px,1fr) minmax(155px,1.15fr);align-items:center;gap:12px}
+.pp-mock-route-title{display:flex;align-items:center;gap:8px;min-width:0;align-self:center;font-size:12px}
+.pp-mock-route-title>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-mock-preview{min-width:0;font-size:12px;color:var(--text2)}
+.pp-mock-preview summary{cursor:pointer;padding:5px 0}
+.pp-mock-preview pre{margin:6px 0 0;border:1px solid var(--border);border-radius:6px;background:var(--editor,var(--surface2));padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;font:12px/1.6 'JetBrains Mono',monospace;color:var(--text)}
+.pp-mock-http-status{font:600 11px 'JetBrains Mono',monospace;color:var(--green);white-space:nowrap}
+.pp-mock-http-status[data-tone=error]{color:var(--red)}
+.pp-mock-http-status[data-tone=warning]{color:var(--yellow)}
+.pp-mock-http-status[data-tone=redirect]{color:var(--accent)}
+.pp-mock-empty{display:grid;justify-items:center;gap:8px;padding:40px 12px;color:var(--muted);text-align:center;font-size:12px}
+.pp-mock-empty strong{color:var(--text2);font-size:13px}
+.pp-mock-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+.pp-mock-button:hover:not(:disabled){background:var(--hover)}
+.pp-mock-button:disabled{opacity:.5;cursor:not-allowed}
+.pp-mock-start{background:var(--action,var(--accent));color:var(--action-text,#fff);border-color:transparent}
+.pp-mock-start:hover:not(:disabled){background:var(--action-hover,var(--accent))}
+.pp-mock-stop{color:var(--red)}
+.pp-mock-review-actions>label{display:flex;align-items:flex-start;gap:7px;flex:1;min-width:180px;color:var(--text2);font-size:12px;line-height:1.5}
+.pp-mock-review-actions input{flex:none;accent-color:var(--accent)}
+.pp-mock-address{padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface2)}
+.pp-mock-address code,.pp-mock-running-routes code{font:12px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;user-select:text}
+.pp-mock-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pp-mock-metrics>div{display:grid;gap:4px;padding:10px 0;min-width:0}
+.pp-mock-metrics small{color:var(--muted);font-size:11px}
+.pp-mock-metrics strong{font-size:20px;font-variant-numeric:tabular-nums}
+.pp-mock-running-routes table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}
+.pp-mock-running-routes th,.pp-mock-running-routes td{padding:10px 8px;border-bottom:1px solid var(--border);font-size:12px;overflow-wrap:anywhere}
+.pp-mock-running-routes th{font-weight:500;color:var(--muted)}
+.pp-mock-running-routes th:first-child{width:85px}.pp-mock-running-routes th:last-child{width:70px}
+.pp-mock-error{margin:0;padding:10px 12px;border:1px solid var(--red);border-radius:6px;color:var(--red);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:1000px){.pp-mock-workbench-inner{padding:18px}.pp-mock-route-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pp-mock-route-title{grid-column:1/-1}}
+@media(max-width:650px){.pp-mock-config-grid,.pp-mock-route-grid{grid-template-columns:minmax(0,1fr)}.pp-mock-workbench-inner{padding:12px}.pp-mock-card{padding:12px}.pp-mock-review-actions{align-items:stretch}}

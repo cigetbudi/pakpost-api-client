@@ -21,7 +21,7 @@ export function Empty({ icon: Icon, title, description }) {
 }
 
 /** Shared modal shell; retains backdrop-to-dismiss and accessible dialog role. */
-export function Dialog({ title, subtitle, onClose, children, wide = false }) {
+export function Dialog({ title, subtitle, onClose, children, wide = false, className = '' }) {
   // Save the trigger while the dialog is rendering, BEFORE autoFocus moves focus
   // into an input/button. Without returning focus, F2/Delete stops working after
   // closing a dialog because keydown no longer bubbles through the Explorer.
@@ -44,7 +44,7 @@ export function Dialog({ title, subtitle, onClose, children, wide = false }) {
         onClose();
       }
     }}>
-      <div className={wide ? 'dialog pp-revision-dialog' : 'dialog'} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`${wide ? 'dialog pp-revision-dialog' : 'dialog'} ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="dialog-top">
           <div><h2>{title}</h2><p>{subtitle}</p></div>
           <IconButton icon={X} label="Close" onClick={onClose} />

@@ -1,0 +1,24 @@
+/* Keyboard focus and bulk selection are separate from the active tab. */
+.pp-explorer :is(.pp-explorer-tree-row,.pp-explorer-tree-request,.pp-explorer-tree-example):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+/* Persistent active tab, independent of keyboard focus and bulk selection. */
+.pp-explorer .pp-explorer-tree-request[aria-current="page"]:not([aria-pressed="true"]) {
+  background: var(--selected, var(--accent-soft)) !important;
+  color: var(--text) !important;
+  box-shadow: inset 2px 0 var(--accent);
+}
+/* Parent collection context stays visible even if its request list is collapsed. */
+.pp-explorer .pp-explorer-tree-row[data-pp-active-collection="true"]:not([aria-pressed="true"]):not(:focus-visible) {
+  background: var(--accent-soft) !important;
+  color: var(--text) !important;
+  box-shadow: inset 2px 0 var(--accent);
+}
+/* Escape dismisses even a stationary pointer's hover highlight. Real pointer
+   movement or fresh row focus restores normal hover immediately. */
+.pp-explorer[data-pp-explorer-dismissed="true"] :is(.pp-explorer-tree-row,.pp-explorer-tree-request,.pp-explorer-tree-example):not([aria-pressed="true"]):not([aria-current="page"]):not([data-pp-active-collection="true"]):not(:focus):hover {
+  background: transparent !important;
+}

@@ -5,14 +5,14 @@ import {variableDescriptors} from '../../environments/services/variableExperienc
 export function codeMirrorVariableDecoration(variables={},definitions=[]){
   function visibleTokens(view){
     const marks=[];
-    const pattern=/\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
+    const pattern=/\{\{\s*(\$?[A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
     for(const {from,to} of view.visibleRanges){
       const text=view.state.doc.sliceString(from,to);
       pattern.lastIndex=0;
       for(const match of text.matchAll(pattern)){
         const [part]=variableDescriptors(match[0],variables,definitions);
         marks.push(Decoration.mark({class:`pp-cm-env-token pp-cm-env-token-${part.type}`,
-          attributes:{'data-pp-variable-key':match[1],title:`${match[1]} · ${part.type==='known'?'Resolved':part.type==='restricted'?'Restricted':'Unresolved'}`}}
+          attributes:{'data-pp-variable-key':match[1],title:`${match[1]} · ${part.dynamic?'Dynamic · generated on Send':part.type==='known'?'Resolved':part.type==='restricted'?'Restricted':'Unresolved'}`}}
         ).range(from+match.index,from+match.index+match[0].length));
       }
     }

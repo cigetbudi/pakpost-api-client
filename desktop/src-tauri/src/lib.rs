@@ -1,6 +1,7 @@
 mod credential_vault;
 mod database;
 mod http;
+mod local_mock;
 mod profiles;
 mod rendering;
 mod remote;
@@ -13,6 +14,7 @@ pub fn run() {
         .manage(remote::RemoteState::default())
         .manage(remote::socket::HubSockets::default())
         .manage(http::NativeCancellation::default())
+        .manage(local_mock::LocalMockState::default())
         .invoke_handler(tauri::generate_handler![
             updates::check_pakpost_update,
             updates::startup_pakpost_update,
@@ -42,6 +44,9 @@ pub fn run() {
             http::reserve_native_http,
             http::cancel_native_http,
             http::send_cancelable_native_http,
+            local_mock::start_local_mock,
+            local_mock::local_mock_status,
+            local_mock::stop_local_mock,
             profiles::load_connection_profiles,
             profiles::save_connection_profiles,
             rendering::desktop_rendering_policy

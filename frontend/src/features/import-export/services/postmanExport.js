@@ -2,6 +2,7 @@
 import {blankDraft,sanitizeRows} from './draftFormat.js';
 import {isCredentialName,isHeaderReference,isVariableReference,redactCredentialUrl} from '../../requests/services/credentialPolicy.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
+import {postmanExampleRequest} from '../../requests/services/requestExampleSnapshot.js';
 import {collectionPostmanEvents} from '../../collections/services/collectionScripts.js';
 function pmEvent(listen,code){return {listen,script:{type:'text/javascript',exec:code.split('\n')}};}
 function pmResponse(example){
@@ -37,7 +38,7 @@ export function createPostmanCollection(drafts,{includeSecrets=false,name='Pakpo
     else if(r.format==='application/x-www-form-urlencoded')request.body={mode:'urlencoded',urlencoded:r.formFields.filter(x=>x.key).map(x=>({key:x.key,value:x.value,type:'text'}))};
     else if(r.format==='application/octet-stream')request.body={mode:'file',file:{src:r.binaryFile?.name||''}};
     else if(r.body)request.body={mode:'raw',raw:r.body,options:{raw:{language:r.format.includes('json')?'json':r.format.includes('xml')?'xml':'text'}}};
-    return {name:r.name||`${r.method} ${r.url}`,request,response:(r.responseExamples||[]).map(example=>({...pmResponse(example),originalRequest:request})),event:[r.preScript&&pmEvent('prerequest',r.preScript),r.postScript&&pmEvent('test',r.postScript)].filter(Boolean)};
+    return {name:r.name||`${r.method} ${r.url}`,request,response:(r.responseExamples||[]).map(example=>({...pmResponse(example),originalRequest:postmanExampleRequest(example.requestSnapshot)||request})),event:[r.preScript&&pmEvent('prerequest',r.preScript),r.postScript&&pmEvent('test',r.postScript)].filter(Boolean)};
   });
   return {info:{name,schema:'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',description:'Exported from Pakpost'},item:items};
 }

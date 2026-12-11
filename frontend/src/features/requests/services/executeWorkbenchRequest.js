@@ -1,4 +1,7 @@
 import {completeEffectiveHeaders} from './transportHeaderMetadata.js';
+import {dynamicVariableScope} from './dynamicVariables.js';
+import {createRequestTimeline} from './requestTimeline.js';
+import {captureRequestExample} from './requestExampleSnapshot.js';
 import {setHeader} from './generatedHeaders.js';
 import {effectiveHeaders} from './effectiveHeaders.js';
 import { runSandbox } from './runScript.js';
@@ -21,6 +24,8 @@ export async function executeWorkbenchRequest({
 }) {
   const { method, url, rows, body, format, preScript, postScript, formFields, binaryFile } = request;
   const logs = [], tests = [];
+  const timeline=createRequestTimeline(request.interceptorMode);
+  const dynamicScope=dynamicVariableScope();
   let variables = { ...environmentValues };
   let collectionVars = { ...collectionValues };
   let collectionPre = "", collectionPost = "";
@@ -41,11 +46,13 @@ export async function executeWorkbenchRequest({
       catch { trace('warn', 'collection', 'Saved Collection Variables unavailable; continuing with session values'); }
     }
     if (!isCurrent()) throw new Error('Request cancelled: account changed');
+    timeline.mark('collection');
     const pre = await runCollectionPhase(sandbox,collectionPre,preScript, 'pre', variables, postmanRequestSnapshot({
       method, url,
       headers: Object.fromEntries(rows.filter(x => x.key?.trim() && x.enabled !== false).map(x => [x.key.trim(), x.value])),
       body: languageFromMime(format) === 'json' ? stripJsonComments(body) : body, format,
-    }, resolvedScriptVariables(collectionVars, variables)), null, {}, collectionVars);
+    }, dynamicVariableScope(resolvedScriptVariables(collectionVars, variables),dynamicScope)), null, {}, collectionVars);
+    timeline.mark('pre');
     if (pre.error) {
       pre.logs?.forEach(line => trace(scriptConsoleLevel(line), 'pre-script', line));
       logs.push(...(pre.logs || []).map(line => 'PRE: ' + line));
@@ -57,7 +64,7 @@ export async function executeWorkbenchRequest({
     pre.logs.forEach(line => trace(scriptConsoleLevel(line), 'pre-script', line));
     collectionVars = pre.collectionVariables || collectionVars;
     saveCollectionValues(collectionVars);
-    variables = pre.variables;
+    variables = dynamicVariableScope(pre.variables,dynamicScope);
     logs.push(...pre.logs.map(line => 'PRE: ' + line));
     tests.push(...pre.tests);
     await saveEnvironmentValues(pre.environmentVariables || variables);
@@ -76,7 +83,10 @@ export async function executeWorkbenchRequest({
     if (!isCurrent()) throw new Error('Request cancelled: account changed');
     trace('info', 'network', 'HTTP request dispatched', { method: command.method || method, transport: request.interceptorMode });
     const sentHeaders=effectiveHeaders(command,rows,pre.requestHeaderOverrides,request.auth,variables);
+    timeline.mark('prepare');
+    const requestSnapshot=captureRequestExample(command,request.auth,variables);
     const response = await dispatch(command);
+    timeline.mark('transport');
     trace(response.statusCode >= 400 ? 'warn' : 'info', 'network', 'HTTP response received',
       { status: response.statusCode, elapsedMs: response.elapsedMs });
     let scriptError = '', scriptDiagnostic = null;
@@ -104,7 +114,10 @@ export async function executeWorkbenchRequest({
       logs.push('SCRIPT ERROR: ' + scriptError);
       trace('error', 'post-script', scriptError, { line: scriptDiagnostic?.line, column: scriptDiagnostic?.column });
     }
-    return { response, command, logs, tests, scriptError, scriptDiagnostic, effectiveHeaders:completeEffectiveHeaders(sentHeaders,command,response,request.interceptorMode) };
+    timeline.mark('post');
+    const effective=completeEffectiveHeaders(sentHeaders,command,response,request.interceptorMode);
+    timeline.mark('finalize');
+    return { response:{...response,requestTimeline:timeline.finish(response.elapsedMs),requestSnapshot}, command, logs, tests, scriptError, scriptDiagnostic, effectiveHeaders:effective };
   } catch (error) {
     // Tauri Result<_, String> rejects with a primitive string. DOM/host errors
     // can also be immutable. Never mutate an exception owned by another layer.

@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Check,Eye,EyeOff,FileUp,GitCompareArrows,MoreHorizontal,Plus,Search,Save,X} from 'lucide-react';
 import {RetroSelect} from '../../../components/ui/RetroSelect';
@@ -20,6 +20,23 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
   const [importOpen,setImportOpen]=useState(false);const [importDestination,setImportDestination]=useState(()=>defaultStorageScope(authenticated));
   const [importFileValue,setImportFileValue]=useState(null);
   const menuRef=useRef(null);const popupRef=useRef(null);const importInputRef=useRef(null);
+  const variableListRef=useRef(null),pendingFocus=useRef(null);
+  const variableCount=editor?.draft.variables.length||0;
+  const hasEmptyKey=!!editor?.draft.variables.some(v=>!String(v.key??'').trim());
+  useLayoutEffect(()=>{
+    if(pendingFocus.current===null)return;
+    const index=pendingFocus.current;
+    const input=variableListRef.current?.querySelector(`input[aria-label="Variable ${index+1} key"]`);
+    if(!input)return;
+    pendingFocus.current=null;
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+  },[variableCount]);
+  function addVariable(){
+    if(!editor||busy||hasEmptyKey)return;
+    pendingFocus.current=variableCount;
+    setEditor(old=>({...old,draft:{...old.draft,variables:[...old.draft.variables,{key:'',value:'',isSecret:false}]}}));
+  }
   const shown=useMemo(()=>items.filter(x=>x.name.toLowerCase().includes(query.toLowerCase().trim())).sort((a,b)=>sort==='z-a'?b.name.localeCompare(a.name):a.name.localeCompare(b.name)),[items,query,sort]);
   useEffect(()=>{setMenu(null);},[selected]);
   useEffect(()=>{setImportDestination(readOnly?'local':defaultStorageScope(authenticated));},[authenticated,readOnly]);
@@ -42,7 +59,7 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
   }
   function openEditor(item=null,mode='edit'){
     if(readOnly){setError('Cloud environment is read-only for this role. Select Local to edit your own environment.');return;}
-    setError('');setMenu(null);setReveal({});
+    pendingFocus.current=null;setError('');setMenu(null);setReveal({});
     setEditor({mode,draft:item?clone(item):blank()});
   }
   function editVariable(index,key,value){setEditor(old=>({...old,draft:{...old.draft,variables:old.draft.variables.map((v,i)=>i===index?{...v,[key]:value}:v)}}));}
@@ -121,13 +138,13 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
         <form onSubmit={submit}>
           <label className="pp-env-editor-name">Name<input autoFocus value={editor.draft.name} maxLength={120} placeholder="Development" onChange={e=>setEditor(old=>({...old,draft:{...old.draft,name:e.target.value}}))}/></label>
           {editor.mode!=='rename'&&<>{editor.draft.variables.some(v=>v.isRedacted)&&<p role="note" className="pp-env-editor-hint">Some workspace secrets are restricted to Owner/Admin. They cannot be resolved or exported by this account.</p>}<div className="pp-env-editor-table-head"><span>KEY</span><span>VALUE</span><span>SECRET</span></div>
-            <div className="pp-env-editor-variables">{editor.draft.variables.map((v,i)=><div className="pp-env-editor-variable" key={i}>
+            <div className="pp-env-editor-variables" ref={variableListRef}>{editor.draft.variables.map((v,i)=><div className="pp-env-editor-variable" key={i}>
               <input aria-label={`Variable ${i+1} key`} placeholder="variable" value={v.key} onChange={e=>editVariable(i,'key',e.target.value)}/>
               <div className="pp-env-editor-value"><input aria-label={`Variable ${i+1} value`} placeholder={v.isRedacted?'Restricted to Owner/Admin':'value'} disabled={!!v.isRedacted} type={v.isSecret&&!reveal[i]?'password':'text'} value={v.value} onChange={e=>editVariable(i,'value',e.target.value)}/>{v.isSecret&&<button type="button" title={reveal[i]?'Hide value':'Show value'} onClick={()=>setReveal(o=>({...o,[i]:!o[i]}))}>{reveal[i]?<EyeOff size={14}/>:<Eye size={14}/>}</button>}</div>
               <input type="checkbox" aria-label={`Variable ${i+1} secret`} disabled={!!v.isRedacted} checked={!!v.isSecret} onChange={e=>editVariable(i,'isSecret',e.target.checked)}/>
               <button type="button" title="Remove variable" aria-label={`Delete variable ${i+1}`} onClick={()=>setEditor(o=>({...o,draft:{...o.draft,variables:o.draft.variables.filter((_,j)=>j!==i)}}))}><X size={15}/></button>
             </div>)}</div>
-            <button type="button" className="pp-env-editor-add" onClick={()=>setEditor(o=>({...o,draft:{...o.draft,variables:[...o.draft.variables,{key:'',value:'',isSecret:false}]}}))}><Plus size={15}/> Add variable</button>
+            <button type="button" className="pp-env-editor-add" disabled={busy||hasEmptyKey} title={hasEmptyKey?'Fill the empty variable key first':undefined} onClick={addVariable}><Plus size={15}/> Add variable</button>
           </>}
           {error&&<p role="alert" className="pp-env-error">{error}</p>}
           <footer><button type="button" disabled={busy} onClick={()=>{setEditor(null);setError('')}}>Cancel</button><button type="submit" className="pp-env-primary" disabled={busy}><Save size={15}/> {busy?'Saving...':editor.mode==='create'?'Create environment':'Save changes'}</button></footer>

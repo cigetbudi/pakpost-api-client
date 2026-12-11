@@ -1,4 +1,5 @@
 import { applyAuthorization } from './authorization.js';
+import {dynamicVariableScope} from './dynamicVariables.js';
 import { bodyFormat, buildCommand, languageFromMime, resolveRows, resolveVars } from './requestTools.js';
 import { stripJsonComments } from './jsonComments.js';
 import { isEnabled } from './requestMetadata.js';
@@ -6,6 +7,7 @@ import {uniqueHeaders,rawContentType,setHeader,headerName} from './generatedHead
 
 /** Shared transport command: used by Send, codegen and script preview. */
 export function buildRequestCommand(request, vars) {
+  vars=dynamicVariableScope(vars);
   const { method, url, rows, params, body, format, formFields, binaryFile, auth } = request;
   const preparedBody = languageFromMime(format) === 'json' ? stripJsonComments(body) : body;
   const command = buildCommand({ method, url, headers: rows, body: preparedBody,
@@ -54,6 +56,8 @@ export function buildRequestPreview(request) {
 }
 
 export function buildRedactedCodeRequest({ request, variableMap, allVariableMap }) {
+  variableMap=dynamicVariableScope(variableMap);
+  allVariableMap=dynamicVariableScope(allVariableMap||variableMap,variableMap);
   const command = buildRequestCommand(request, variableMap);
   maskRequestSecrets(command);
   const { auth } = request;

@@ -49,7 +49,7 @@ export function importedRequestPayload(request){
 }
 
 export function collectionImportSources({kind,requests=[],collections=[]}){
-  if(!['postman','curl','openapi','insomnia','bruno','batch'].includes(kind))return [];
+  if(!['postman','curl','openapi','insomnia','bruno','hoppscotch','batch'].includes(kind))return [];
   if(kind==='curl')return requests.length?[{name:'Imported cURL',requests}]:[];
   return collections.length?collections:requests.length?[{name:'Imported collection',requests}]:[];
 }

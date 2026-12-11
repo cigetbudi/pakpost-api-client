@@ -1,4 +1,6 @@
 import {ResponseAnalysis} from './ResponseAnalysis.jsx';
+import {RequestTimeline} from './RequestTimeline.jsx';
+import {ExampleRequestPreview} from '../../features/requests/components/ExampleRequestPreview.jsx';
 import {useEffect, useMemo, useState} from 'react';
 import {Spinner} from '../ui/AsyncFeedback.jsx';
 import React from 'react';
@@ -42,6 +44,7 @@ export function ResponsePane({
   isDark,
   Editor,
   variableUi,
+  savedExample = false,
 }) {
   const [elapsed,setElapsed]=useState(0);
   useEffect(()=>{
@@ -84,22 +87,24 @@ export function ResponsePane({
           Headers{hasResponse && <span className="pp-tiny-count">{headerCount}</span>}
         </button>
         <button aria-pressed={resTab === 'analysis'} className={resTab === 'analysis' ? 'active' : ''} onClick={()=>onResTabChange('analysis')}>Analysis</button>
+        {!savedExample&&<button aria-pressed={resTab === 'timeline'} className={resTab === 'timeline' ? 'active' : ''} onClick={()=>onResTabChange('timeline')}>Timeline</button>}
+        {!savedExample&&<button aria-pressed={resTab==='example-request'} className={resTab==='example-request'?'active':''} onClick={()=>onResTabChange('example-request')}>Request</button>}
         <div className="pp-panel-tabs-spacer" />
-        <button className="pp-copy-response" disabled={!hasResponse||resTab==='analysis'} onClick={onBeautify} title="Beautify response">
+        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={onBeautify} title="Beautify response">
           <WandSparkles size={14} /> Beautify
         </button>
-        <button className="pp-copy-response" disabled={!hasResponse||resTab==='analysis'} onClick={() => onResponsePrettyChange(value => !value)} title="Toggle raw/pretty">
+        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={() => onResponsePrettyChange(value => !value)} title="Toggle raw/pretty">
           {responsePretty ? 'Pretty' : 'Raw'}
         </button>
-        <button className="pp-copy-response" disabled={!hasResponse} onClick={onSaveExample} title="Save response example">
+        {!savedExample&&<button className="pp-copy-response" disabled={!hasResponse} onClick={onSaveExample} title="Save response example">
           <Save size={14} /> Save example
-        </button>
-        <button className="pp-copy-response" disabled={!hasResponse||resTab==='analysis'} onClick={onCopy} title="Copy response">
+        </button>}
+        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={onCopy} title="Copy response">
           <Copy size={14} /> Copy
         </button>
       </div>
 
-      <div className="pp-panel-body pp-response-body" style={resTab==='analysis'?{display:'none'}:undefined}>
+      <div className="pp-panel-body pp-response-body" style={['analysis','timeline','example-request'].includes(resTab)?{display:'none'}:undefined}>
         {!result ? (
           <div className="pp-response-empty">
             <div className="pp-response-empty-symbol">{loading?<Spinner size={28}/>:<Terminal size={28}/>}</div>
@@ -126,7 +131,7 @@ export function ResponsePane({
                 minHeight="250px"
               />
             </div>
-            {result.truncated && <div className="pp-response-warning">Output truncated to 1 MB.</div>}
+            {result.truncated && <div className="pp-response-warning">{savedExample?'Saved response is truncated.':'Output truncated to 1 MB.'}</div>}
             {result.isBinary && <div className="pp-response-warning">Binary content displayed as Base64.</div>}
           </>
         )}
@@ -134,6 +139,8 @@ export function ResponsePane({
 
       </>}
       <div style={{display:mode!=='collapsed'&&resTab==='analysis'?'flex':'none',flex:1,minHeight:0,overflow:'auto'}}><ResponseAnalysis result={result} variableUi={variableUi}/></div>
+      {mode!=='collapsed'&&resTab==='timeline'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><RequestTimeline result={result}/></div>}
+      {mode!=='collapsed'&&resTab==='example-request'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><ExampleRequestPreview snapshot={result?.requestSnapshot}/></div>}
       {mode!=='collapsed'&&<div className="pp-pane-footer">
         <span>{hasResponse ? `HTTP ${result.statusCode}` : 'No response yet'}</span>
         <span className="pp-footer-tail">

@@ -6,7 +6,7 @@ export function syntaxProblem(text, lang) {
   if (lang === 'json') {
     try {
       // Substitute placeholders to validate a template without falsely flagging {{var}}.
-      const sanitized = stripJsonComments(text).replace(/\{\{\s*[A-Za-z_]\w*\s*\}\}/g,'0').replace(/<<\s*[A-Za-z_]\w*\s*>>/g,'0');
+      const sanitized = stripJsonComments(text).replace(/\{\{\s*\$?[A-Za-z_]\w*\s*\}\}/g,'0').replace(/<<\s*[A-Za-z_]\w*\s*>>/g,'0');
       JSON.parse(sanitized); return null;
     } catch (error) {
       const pos = /position\s+(\d+)/i.exec(error.message);
