@@ -1,4 +1,5 @@
 import {splitUrlVariables} from '../../requests/services/urlSuggestions.js';
+import {DYNAMIC_VARIABLES,isDynamicVariable} from '../../requests/services/dynamicVariables.js';
 
 const SECRET_NAME=/(token|passwd|password|secret|authorization|credential|bearer|jwt|api[_-]?key|private[_-]?key)/i;
 export const isSensitiveVariable=(key,definition={})=>Boolean(definition?.isSecret)||SECRET_NAME.test(String(key||''));
@@ -8,6 +9,7 @@ export function variableDescriptors(text,values={},definitions=[]) {
   const details=new Map((definitions||[]).filter(v=>v?.key).map(v=>[v.key,v]));
   return splitUrlVariables(text,values).map(part=>{
     if(!part.key)return part;
+    if(isDynamicVariable(part.key))return {...part,type:'known',dynamic:true,sensitive:false,value:null,description:DYNAMIC_VARIABLES[part.key]};
     const definition=details.get(part.key);
     const restricted=Boolean(definition?.isRedacted);
     const defined=Object.prototype.hasOwnProperty.call(values,part.key)&&!restricted;

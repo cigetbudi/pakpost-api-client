@@ -1,4 +1,5 @@
 import { renameActionError } from '../services/renameValidation.js';
+import {removeCloudExamples} from '../services/cloudExampleSelection.js';
 
 /** Collection and saved-request dialog mutations (Local and Cloud). */
 export function createCollectionDialogActions({
@@ -51,8 +52,8 @@ export function createCollectionDialogActions({
           const original=await api(`${base}/requests/${requestId}`,'GET',undefined,token);
           if(!original)throw Error('Saved request not found');
           const metadata=decodeStoredHeaders(original.headersJson);
-          if(!metadata.responseExamples.some(example=>example.id===actionDialog.exampleId))throw Error('Saved response example not found');
-          const examples=metadata.responseExamples.filter(example=>example.id!==actionDialog.exampleId);
+          const ids=actionDialog.exampleIds||[actionDialog.exampleId];
+          const examples=removeCloudExamples(metadata.responseExamples,ids);
           const saved=await api(`${base}/requests/${requestId}`,'PUT',{
             ...original,headersJson:encodeStoredHeaders(metadata.headers,metadata.params,metadata.documentation,examples,metadata.auth)
           },token);
@@ -63,8 +64,11 @@ export function createCollectionDialogActions({
           window.dispatchEvent(new CustomEvent('pakpost:cloud-paged-refresh',{detail:{workspaceId:selectedWs,collectionId}}));
           const affected=openTabs.filter(tab=>tab.source?.scope==='workspace'&&tab.source.workspaceId===selectedWs&&tab.source.collectionId===collectionId&&tab.source.requestId===requestId);
           for(const tab of affected){
-            if(draftsRef.current[tab.id])draftsRef.current[tab.id]={...draftsRef.current[tab.id],responseExamples:examples};
-            if(tab.id===activeTabRef.current)setResponseExamples(examples);
+            const previous=tab.id===activeTabRef.current?snapshot():draftsRef.current[tab.id];
+            if(!previous)continue;
+            const kept=(previous.responseExamples||[]).filter(example=>!ids.includes(example.id));
+            draftsRef.current[tab.id]={...previous,responseExamples:kept};
+            if(tab.id===activeTabRef.current)setResponseExamples(kept);
           }
         }
       }); if(!success)return; }

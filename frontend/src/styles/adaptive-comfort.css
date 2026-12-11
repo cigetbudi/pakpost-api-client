@@ -21,7 +21,7 @@
   padding-inline: 10px;
   font-size: 12px;
 }
-.pp-adaptive-workbench .pp-request-body {
+.pp-adaptive-workbench :is(.pp-request-body,.pp-response-body) {
   padding: var(--aw-content-inset);
   box-sizing: border-box;
 }
@@ -129,9 +129,8 @@
 @container aw-request (max-width: 640px) {
   .pp-adaptive-workbench .pp-auth-form.pp-request-auth {grid-template-columns: minmax(0,1fr);}
 }
-.pp-adaptive-workbench .pp-response-body {padding: 8px 10px; box-sizing:border-box;}
 .pp-adaptive-workbench .pp-response-code {min-height: 100%;}
-.pp-adaptive-workbench .pp-pane-footer {padding-inline: 10px; gap: 6px;}
+.pp-adaptive-workbench .pp-pane-footer {padding-inline: var(--aw-content-inset); gap: 6px;}
 .pp-adaptive-workbench .pp-pane-footer > span {min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .pp-adaptive-workbench .pp-pane-footer > svg {flex:none;}
 .pp-adaptive-workbench .pp-response-pane {container-type:inline-size; container-name:aw-response;}
@@ -151,7 +150,6 @@
 }
 /* Narrow panels: one input per line, with actions aligned to the first row. */
 @container aw-request (max-width: 460px) {
-  .pp-adaptive-workbench .pp-request-body {padding: 12px 10px;}
   .pp-adaptive-workbench .pp-kv-detail-heading {display: none;}
   .pp-adaptive-workbench .pp-kv-detail-row {grid-template-columns: 20px minmax(0,1fr) var(--aw-field-action);}
   .pp-adaptive-workbench .pp-kv-detail-row > :nth-child(3) {grid-area: 2 / 2;}
@@ -167,7 +165,6 @@
   .pp-adaptive-workbench .pp-body-format-select {width:100%;}
 }
 @container aw-response (max-width: 460px) {
-  .pp-adaptive-workbench .pp-response-body {padding:6px;}
   .pp-adaptive-workbench .pp-response-metrics {gap:5px;}
   .pp-adaptive-workbench .pp-response-metrics > span {gap:3px;}
   .pp-adaptive-workbench .pp-response-heading {gap:4px;}

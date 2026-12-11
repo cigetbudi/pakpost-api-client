@@ -2,6 +2,7 @@ const uid=()=>typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'
   ? crypto.randomUUID()
   : `example-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+import {sanitizeRequestExampleSnapshot} from './requestExampleSnapshot.js';
 const MAX_EXAMPLES=15;
 const MAX_BODY=64000;
 
@@ -67,6 +68,7 @@ export function sanitizeResponseExamples(list){
     isBinary:!!example?.isBinary,
     truncated:!!example?.truncated||String(example?.body||'').length>MAX_BODY,
     createdAt:String(example?.createdAt||new Date().toISOString()),
+    ...(sanitizeRequestExampleSnapshot(example?.requestSnapshot)?{requestSnapshot:sanitizeRequestExampleSnapshot(example.requestSnapshot)}:{}),
   }));
 }
 
@@ -85,16 +87,18 @@ export function createResponseExample(result,{name,description=''}={}){
     isBinary:!!result?.isBinary,
     truncated:!!result?.truncated||String(result?.body||'').length>MAX_BODY,
     createdAt:new Date().toISOString(),
+    requestSnapshot:result?.requestSnapshot,
   }])[0];
 }
 
 export function statusTone(statusCode){
   const code=Number(statusCode||0);
+  if(!Number.isInteger(code)||code<100||code>599)return 'neutral';
   if(code>=500)return 'bad';
-  if(code>=400)return 'bad';
-  if(code>=300)return 'warn';
+  if(code>=400)return 'client-error';
+  if(code>=300)return 'redirect';
   if(code>=200)return 'good';
-  return 'neutral';
+  return 'info';
 }
 
 export function exampleToResult(example){
@@ -107,6 +111,7 @@ export function exampleToResult(example){
     elapsedMs:Number(example.elapsedMs||0)||0,
     isBinary:!!example.isBinary,
     truncated:!!example.truncated,
+    ...(sanitizeRequestExampleSnapshot(example.requestSnapshot)?{requestSnapshot:sanitizeRequestExampleSnapshot(example.requestSnapshot)}:{}),
   };
 }
 

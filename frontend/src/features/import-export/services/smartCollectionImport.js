@@ -5,7 +5,7 @@ import {readZipDocuments} from './safeZipImport.js';
 
 export const MAX_IMPORT_FILES=200;
 export const importFileList=value=>Array.isArray(value)?value:value?[value]:[];
-const labels={postman:'Postman',curl:'cURL',openapi:'OpenAPI',insomnia:'Insomnia v4',bruno:'Bruno JSON',environment:'Environment',pakpost:'Pakpost session'};
+const labels={postman:'Postman',curl:'cURL',openapi:'OpenAPI',insomnia:'Insomnia v4',bruno:'Bruno JSON',hoppscotch:'Hoppscotch JSON',environment:'Environment',pakpost:'Pakpost session'};
 const limitations={postman:'Scripts are imported as text; runtime compatibility is not guaranteed.',curl:'Only supported cURL options are imported. Shell commands are never executed.',openapi:'Contract import; external references and executable scripts are not imported.',insomnia:'Legacy v4 JSON; native script subset supported, review imported scripts before Send.',bruno:'HTTP JSON with native script subset; review scripts and omitted configuration before Send.'};
 /** All files are parsed and counted before any storage mutation. */
 export async function prepareCollectionImport(value,destination,{desktop=isDesktopImport(),parse=parseImportText,allowEnvironments=false,allowSession=false}={}){

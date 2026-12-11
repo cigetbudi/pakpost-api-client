@@ -29,7 +29,10 @@ test('Cloud row selection remains separate from active-tab state and modifiers d
   const tree=(read('../../src/features/collections/components/CloudFolderTree.jsx')+'\n'+read('../../src/features/collections/components/renderCloudFolderNodes.jsx'));
   const explorer=read('../../src/features/collections/components/WorkbenchExplorer.jsx');
   const style=read('../../src/styles/layers/cloud-folder-polish.css');
-  assert.match(tree,/activeRequestId\?requestKey\(activeRequestId\)/);
+  // Tab activation must not select an unrelated row for a destructive action.
+  assert.match(tree,/inside&&activeRequestId&&focused\.dataset\.cloudSelectKey===requestKey\(activeRequestId\)\?requestKey\(activeRequestId\):''/);
+  assert.match(tree,/setSelection\(key\?\[key\]:\[\]\);anchorRef\.current=key/);
+  assert.match(tree,/return !event\.ctrlKey&&!event\.metaKey&&!event\.shiftKey/);
   const rows=read('../../src/features/collections/components/CloudRequestRows.jsx');
   assert.match(rows,/onClick: event => choose\(event, key\)/);
   assert.match(explorer,/selectionProps\.onClick\?\.\(e\)!==false/);

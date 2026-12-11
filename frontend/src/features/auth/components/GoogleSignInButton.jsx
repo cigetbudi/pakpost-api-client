@@ -38,7 +38,8 @@ export function GoogleSignInButton({clientId, onCredential, onError, disabled = 
         },
       });
       containerRef.current.replaceChildren();
-      gsi.renderButton(containerRef.current, {type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width: 290});
+      const availableWidth = containerRef.current.parentElement?.clientWidth || 290;
+      gsi.renderButton(containerRef.current, {type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width: Math.min(290, availableWidth)});
     }).catch(error => {
       if (active) { setLoadError(error.message); errorRef.current?.(error.message); }
     });

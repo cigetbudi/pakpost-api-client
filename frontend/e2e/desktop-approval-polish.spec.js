@@ -1,24 +1,47 @@
 import {test,expect} from '@playwright/test';
 
-test('desktop approval keeps inline emphasis and refreshes before approving',async({page})=>{
-  let authenticated=false,approved=false;
-  await page.route('**/api/auth/session',route=>route.fulfill({json:authenticated?{authenticated:true,user:{displayName:'Test user'},csrfToken:'test-csrf'}:{authenticated:false}}));
-  await page.route('**/api/desktop-auth/approve',async route=>{
-    expect(route.request().headers()['x-pakpost-csrf']).toBe('test-csrf');
-    expect(route.request().postDataJSON()).toEqual({requestId:'a'.repeat(43)});
-    approved=true;await route.fulfill({json:{}});
+test('desktop approval refreshes session and requires explicit approval',async({page})=>{
+  const requestId='a'.repeat(43);
+  let authenticated=false,approvals=0,sessionChecks=0;
+  // Isolate the provider UI; this case tests refresh/approval, not Google itself.
+  await page.addInitScript(()=>{
+    window.google={accounts:{id:{initialize(){},renderButton(container){
+      const button=document.createElement('button');button.textContent='Mock Google sign-in';
+      container.append(button);
+    }}}};
   });
-  await page.goto('/desktop-connect?request='+'a'.repeat(43));
-  const step=page.locator('.pp-desktop-approval-checklist.is-steps li').nth(2);
-  await expect(step).toHaveText('Return here and press Check sign-in.');
-  await expect(step.locator('strong')).toHaveCSS('display','inline');
-  await expect(page.getByRole('status')).toHaveText('Sign-in required');
+  await page.route('**/api/auth/session',route=>{
+    sessionChecks++;
+    return route.fulfill({json:authenticated?{authenticated:true,user:{displayName:'Test user'},csrfToken:'test-csrf'}:{authenticated:false}});
+  });
+  await page.route('**/api/desktop-auth/approve',async route=>{
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()['x-pakpost-csrf']).toBe('test-csrf');
+    expect(route.request().postDataJSON()).toEqual({requestId});
+    approvals++;await route.fulfill({json:{}});
+  });
+  await page.goto('/desktop-connect?request='+requestId);
+  const status=page.locator('.pp-desktop-approval-status');
+  const refresh=page.getByRole('button',{name:'Refresh session',exact:true});
+  const approve=page.getByRole('button',{name:'Approve desktop access',exact:true});
+  await expect(page.getByRole('heading',{name:'Sign in to connect',exact:true})).toBeVisible();
+  await expect.poll(()=>sessionChecks).toBeGreaterThan(0);
+  await expect(status).toHaveText('Sign-in required');
+  await expect(refresh).toBeEnabled();
+  await expect(approve).toHaveCount(0);
+  expect(approvals).toBe(0);
+  const beforeRefresh=sessionChecks;
   authenticated=true;
-  await page.getByRole('button',{name:'Check sign-in',exact:true}).click();
-  await expect(page.getByRole('status')).toHaveText('Ready to approve');
-  await page.getByRole('button',{name:'Approve desktop access'}).click();
+  await refresh.click();
+  await expect(status).toHaveText('Ready to approve');
+  expect(sessionChecks).toBeGreaterThan(beforeRefresh);
+  await expect(page.getByText('Test user',{exact:true})).toBeVisible();
+  await expect(approve).toBeEnabled();
+  expect(approvals).toBe(0);
+  await approve.click();
   await expect(page.getByRole('heading',{name:'Desktop access approved'})).toBeVisible();
-  expect(approved).toBe(true);
+  await expect(status).toHaveText('Approved');
+  expect(approvals).toBe(1);
 });
 
 test('web appearance keeps browser-native zoom and existing editor preference',async({page})=>{

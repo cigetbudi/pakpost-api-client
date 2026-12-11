@@ -406,9 +406,9 @@ export function useWorkbenchController() {
   function openBoundRequest(...args) { return collectionActions.openBoundRequest(...args); }
   function openLocalRequest(...args) { collectionWorkbench.request(); cloudOpenEpoch.current++; return collectionActions.openLocalRequest(...args); }
   function previewSavedExample(...args) { return collectionActions.previewSavedExample(...args); }
-  function openLocalExample(...args) { collectionWorkbench.request(); cloudOpenEpoch.current++; return collectionActions.openLocalExample(...args); }
-  async function openWorkspaceExample(...args) {
-    collectionWorkbench.request();
+  function openLocalExample(...args) { cloudOpenEpoch.current++; return collectionActions.openLocalExample(...args); }
+  function openWorkspaceExample(...args) {
+    // Keep the current view active until the dedicated example tab is activated.
     return cloudRequestOpenActions.openWorkspaceExample(...args);
   }
   function downloadJson(...args) { return collectionActions.downloadJson(...args); }
@@ -720,6 +720,11 @@ export function useWorkbenchController() {
     applyLocalAction, blankDraft, busyAction, canEditCloud, currentTokenRef, selectedWorkspaceRef, collectionImportBusy, collectionImportDestination,
     collectionImportFile, collectionImportSources, collections, collectionsScope, decodeStoredHeaders, doAction,
     draftsRef, encodeStoredHeaders, exampleToResult, findBoundTab, freshRequest, getMessage,
+    openExampleTab:target=>{
+      const sourceCollections=target.scope==='workspace'?collections:localCollections;
+      const collectionName=sourceCollections.find(c=>c.id===target.collectionId)?.name||'Collection';
+      collectionWorkbench.open({...target,collectionName});setPage('tester');
+    },
     importRequestsAndEnvironments, loadSavedRequest, localCollectionName, localCollections, openCollectionRunner, openCollectionVariables,
     openDocumentation, openExportChoice, openRequestHistory, openTabs, openTabsRef, parseImportText,
     pendingSource, readSavedCollectionVariables, renameResponseExample, requestFingerprint, responseExamples, restoreDraft,

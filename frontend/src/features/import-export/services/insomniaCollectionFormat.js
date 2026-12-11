@@ -1,6 +1,7 @@
 import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
 /** Insomnia v4 JSON import/export, with native script source preservation; plugins remain unsupported. */
 import {blankDraft} from './draftFormat.js';
+import {insomniaExamples} from './importedExampleSnapshots.js';
 import {safeExportDraft} from './postmanExport.js';
 import {s,obj,list,row,trimName,toText,uniqueId} from './portableFormatPrimitives.js';
 import {insomniaHooks,hasHooks,joinPortableScripts} from './portableScriptSource.js';
@@ -72,6 +73,7 @@ export function parseInsomniaV4(doc,{maxRequests}={}){
     draft.postScript=joinPortableScripts(...parents.map(h=>h.postScript),hooks.postScript);
     if(parents.some(hasHooks))warnings.add('Folder hooks are flattened into request scripts.');
     if(hasHooks(draft)||hasHooks(collection))warnings.add('Imported JavaScript runs only on Send or Runner; review scripts and unsupported APIs before execution.');
+    draft.responseExamples=insomniaExamples(resources,source._id);
     collection.requests.push(normalizeImportedAuthorization(draft));
   }
   for(const group of groups){

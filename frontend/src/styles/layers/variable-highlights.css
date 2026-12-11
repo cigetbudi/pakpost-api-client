@@ -51,3 +51,62 @@
 /* CodeMirror raw body: syntax-safe token marks, no interpolation during editing. */
 .pp-cm-env-token {font-weight:750;color:var(--green);border-bottom:1px dotted currentColor;cursor:help}
 .pp-cm-env-token-missing,.pp-cm-env-token-restricted {color:var(--red)}
+
+/* Variable tokens share a dedicated palette, independent of JSON string syntax.
+   Scope all overrides to token markup; plain text and response syntax stay intact. */
+:root {
+  --pp-variable-resolved: #60d5ad;
+  --pp-variable-missing: #f0808d;
+  --pp-variable-restricted: #f2ca7c;
+}
+:root[data-theme='light'] {
+  --pp-variable-resolved: #087457;
+  --pp-variable-missing: #b82d48;
+  --pp-variable-restricted: #80570b;
+}
+:root :is(.pp-var-token,.pp-cm-env-token,.pp-url-suggest-label,.pp-var-status,.pp-var-popover-name) {
+  --pp-variable-tone: var(--pp-variable-resolved);
+}
+:root :is(.pp-var-token.pp-env-token-missing,.pp-cm-env-token-missing,.pp-var-status-missing) {
+  --pp-variable-tone: var(--pp-variable-missing);
+}
+:root :is(.pp-var-token.pp-env-token-restricted,.pp-cm-env-token-restricted,.pp-var-status-restricted) {
+  --pp-variable-tone: var(--pp-variable-restricted);
+}
+/* Preserve ordinary input font metrics as much as possible (no bold tokens). */
+:root .pp-variable-highlight > .pp-var-token {
+  color: var(--pp-variable-tone) !important;
+  font-style: italic !important;
+  font-weight: inherit !important;
+}
+/* CodeMirror may nest syntax spans inside variable decorations or vice versa.
+   Only paint the decoration and its children, never the surrounding string. */
+:root .cm-editor .cm-content .pp-cm-env-token,
+:root .cm-editor .cm-content .pp-cm-env-token * {
+  color: var(--pp-variable-tone) !important;
+  font-style: italic !important;
+  font-weight: inherit !important;
+}
+:root .pp-cm-env-token-restricted {
+  border-bottom-style: none;
+  text-decoration: underline wavy;
+  text-underline-offset: 3px;
+}
+:root .pp-url-suggestions .pp-url-suggest-label,
+:root .pp-url-suggestions .pp-url-suggest-label strong {
+  color: var(--pp-variable-tone) !important;
+  font-style: italic !important;
+  font-weight: inherit !important;
+}
+:root .pp-var-status { color: var(--pp-variable-tone); }
+:root .pp-var-popover-name {
+  color: var(--pp-variable-tone);
+  font-style: italic;
+  font-weight: 400;
+}
+:root .pp-var-popover-head:has(.pp-var-status-missing) .pp-var-popover-name {
+  --pp-variable-tone: var(--pp-variable-missing);
+}
+:root .pp-var-popover-head:has(.pp-var-status-restricted) .pp-var-popover-name {
+  --pp-variable-tone: var(--pp-variable-restricted);
+}

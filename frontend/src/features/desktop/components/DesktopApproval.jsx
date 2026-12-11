@@ -1,4 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { GoogleSignInButton } from '../../auth/components/GoogleSignInButton.jsx';
+import { createAuthTabSync } from '../../auth/services/authTabSync.js';
+import { safeGoogleAvatar } from '../../auth/services/googleAvatar.js';
+import { api } from '../../../services/httpClient.js';
+
+import './desktop-approval-signin.css';
+
+const GOOGLE_CLIENT_ID=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()||'';
+
+// Display the same verified Google photo as ProfileMenu; never load arbitrary URLs.
+function ApprovalAvatar({url, initials}) {
+  const [failed,setFailed] = useState(false);
+  return <div className="pp-desktop-approval-avatar" aria-hidden="true">
+    {url && !failed ? <img src={url} alt="" referrerPolicy="no-referrer"
+      onError={()=>setFailed(true)}/> : initials}
+  </div>;
+}
 
 // Rendered in a normal SYSTEM BROWSER at /desktop-connect?request=<public-id>.
 // The desktop secret is deliberately not present in the URL or this page.
@@ -11,9 +28,13 @@ export function DesktopApproval() {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const signingInRef = useRef(false);
+  const mountedRef = useRef(false);
   const checkRef = useRef(null);
   const approvingRef = useRef(false);
 
+  const avatarUrl = safeGoogleAvatar(session?.user?.avatarUrl);
   const displayName =
     session?.user?.displayName?.trim() ||
     session?.user?.email?.trim() ||
@@ -57,15 +78,39 @@ export function DesktopApproval() {
   }
 
   useEffect(() => {
+    mountedRef.current = true;
     check();
     return () => {
+      mountedRef.current = false;
       checkRef.current?.abort();
       checkRef.current = null;
     };
   }, []);
 
+  async function signIn(credential) {
+    if (!isValidRequest || done || session?.authenticated || !credential ||
+        checkRef.current || approvingRef.current || signingInRef.current) return;
+    signingInRef.current = true;
+    setSigningIn(true);
+    setError('');
+    try {
+      // The credential is used only for the existing server-side login. The
+      // server rotates/establishes an HttpOnly cookie. Do not persist tokens.
+      await api('/api/auth/google', 'POST', { credential });
+      const sync = createAuthTabSync();
+      try { sync.announceSession(); } catch { /* advisory only */ }
+      finally { sync.close(); }
+      if (mountedRef.current) await check();
+    } catch (e) {
+      if (mountedRef.current) setError(String(e.message || e));
+    } finally {
+      signingInRef.current = false;
+      if (mountedRef.current) setSigningIn(false);
+    }
+  }
+
   async function approve() {
-    if (!isValidRequest || done || !session?.authenticated || !session?.csrfToken || checkRef.current || approvingRef.current) return;
+    if (!isValidRequest || done || !session?.authenticated || !session?.csrfToken || checkRef.current || approvingRef.current || signingInRef.current) return;
     approvingRef.current = true;
     setBusy(true);
     setError('');
@@ -100,7 +145,7 @@ export function DesktopApproval() {
   return (
     <main className="pp-desktop-approval-page">
       <section className="pp-desktop-approval-card">
-        <div className="pp-desktop-approval-badge">PakPost Desktop approval</div>
+        <div className="pp-desktop-approval-badge"><img className="pp-auth-brand-mark" src="/branding/pakpost-favicon.svg" alt=""/> PakPost Desktop</div>
 
         <header className="pp-desktop-approval-header">
           <div>
@@ -124,9 +169,11 @@ export function DesktopApproval() {
                 ? 'Approved'
                 : !isValidRequest
                   ? 'Invalid request'
-                  : checking
-                    ? 'Checking sign-in…'
-                    : busy
+                  : signingIn
+                    ? 'Signing in…'
+                    : checking
+                      ? 'Checking sign-in…'
+                      : busy
                       ? 'Approving…'
                       : session?.authenticated
                         ? 'Ready to approve'
@@ -174,9 +221,7 @@ export function DesktopApproval() {
           ) : session?.authenticated ? (
             <>
               <div className="pp-desktop-approval-account">
-                <div className="pp-desktop-approval-avatar" aria-hidden="true">
-                  {initials}
-                </div>
+                <ApprovalAvatar key={avatarUrl} url={avatarUrl} initials={initials}/>
                 <div className="pp-desktop-approval-account-text">
                   <strong>{displayName}</strong>
                   <span>
@@ -200,12 +245,12 @@ export function DesktopApproval() {
                 <button
                   className="pp-desktop-button is-primary"
                   type="button"
-                  disabled={busy || checking || !session?.csrfToken}
+                  disabled={busy || checking || signingIn || !session?.csrfToken}
                   onClick={approve}
                 >
                   {busy ? 'Approving…' : 'Approve desktop access'}
                 </button>
-                <button className="pp-desktop-button" type="button" disabled={checking || busy} onClick={check}>
+                <button className="pp-desktop-button" type="button" disabled={checking || busy || signingIn} onClick={check}>
                   {checking ? 'Refreshing…' : 'Refresh session'}
                 </button>
                 <a className="pp-desktop-button" href="/" target="_blank" rel="noopener noreferrer">
@@ -218,30 +263,21 @@ export function DesktopApproval() {
               <div className="pp-desktop-approval-state">
                 <div className="pp-desktop-approval-icon">1</div>
                 <div>
-                  <h2>Sign in with your browser first</h2>
-                  <p>
-                    To approve this desktop request, sign in to this PakPost instance in
-                    your browser, then come back here and continue.
-                  </p>
+                  <h2>Sign in to connect</h2>
+                  <p>Continue with your Google account here. After sign-in, review the account and explicitly approve desktop access.</p>
                 </div>
               </div>
-
-              <div className="pp-desktop-approval-checklist is-steps">
-                <h3>How to connect</h3>
-                <ol>
-                  <li>Open PakPost in a new tab.</li>
-                  <li>Sign in with your Google account.</li>
-                  <li>Return here and press <strong>Check sign-in</strong>.</li>
-                  <li>Approve the desktop request.</li>
-                </ol>
+              <div className="pp-desktop-approval-checklist pp-desktop-approval-signin">
+                {GOOGLE_CLIENT_ID ? <>
+                  <GoogleSignInButton clientId={GOOGLE_CLIENT_ID} disabled={checking || signingIn}
+                    onCredential={signIn} onError={setError}/>
+                  {(checking || signingIn) && <p role="status" aria-live="polite">{signingIn?'Signing in…':'Checking sign-in…'}</p>}
+                  <p>New accounts are created after Google verification. PakPost never receives your Google password.</p>
+                </> : <p role="alert">Google sign-in is not configured on this PakPost instance. Contact the administrator.</p>}
               </div>
-
               <div className="pp-desktop-approval-actions">
-                <a className="pp-desktop-button is-primary" href="/" target="_blank" rel="noopener noreferrer">
-                  Open PakPost login
-                </a>
-                <button className="pp-desktop-button" type="button" disabled={checking} onClick={check}>
-                  {checking ? 'Checking…' : 'Check sign-in'}
+                <button className="pp-desktop-button" type="button" disabled={checking || signingIn} onClick={check}>
+                  {checking ? 'Checking…' : 'Refresh session'}
                 </button>
               </div>
             </>

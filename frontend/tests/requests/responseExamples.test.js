@@ -11,8 +11,11 @@ const response={statusCode:400,reasonPhrase:'Bad Request',headers:{'content-type
 
 test('status code colors and suggested names support success and failure cases',()=>{
   assert.equal(statusTone(200),'good');
-  assert.equal(statusTone(302),'warn');
-  assert.equal(statusTone(401),'bad');
+  assert.equal(statusTone(100),'info');
+  assert.equal(statusTone(302),'redirect');
+  assert.equal(statusTone(401),'client-error');
+  assert.equal(statusTone(0),'neutral');
+  assert.equal(statusTone(600),'neutral');
   assert.equal(statusTone(503),'bad');
   assert.equal(suggestExampleName(response),'Failed - Invalid Amount');
   assert.equal(suggestExampleName({...response,statusCode:200,reasonPhrase:'OK',body:'{}'}),'Success');

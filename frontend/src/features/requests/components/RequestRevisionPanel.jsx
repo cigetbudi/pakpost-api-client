@@ -9,6 +9,7 @@ export default function RequestRevisionPanel({mode='history',localDraft={},remot
   const [restoreConfirmed,setRestoreConfirmed]=useState(false);
   const comparison=useMemo(()=>compareRequestVersions(localDraft,remoteDraft||{},baseDraft),[localDraft,remoteDraft,baseDraft]);
   const different=comparison.filter(field=>!field.same);
+  const activeSelection=selected.filter(key=>different.some(field=>field.key===key));
   useEffect(()=>{
     setSelected(comparison.filter(f=>f.suggestedCloud&&!f.same).map(f=>f.key));
     setRestoreConfirmed(false);
@@ -31,18 +32,18 @@ export default function RequestRevisionPanel({mode='history',localDraft={},remot
       {!remoteDraft?<p className="pp-revision-empty">Select a revision to compare. Your unsaved draft is preserved.</p>:<>
         <p className="pp-revision-info">Choose <strong>Take version</strong> for the fields you want. All other fields stay as your draft. Nothing is saved automatically.</p>
         {baseDraft&&<p className="pp-revision-info">Three-way comparison uses your original saved revision. Fields changed on both sides are marked <strong>Conflict</strong>.</p>}
-        <div className="pp-revision-field-list" role="group" aria-label="Fields for selective merge">
+        {!different.length?<p className="pp-revision-empty">No differences between these versions.</p>:<div className="pp-revision-field-list" role="group" aria-label="Fields for selective merge">
           <div className="pp-revision-field-header"><span>Take</span><span>Field</span><span>My draft</span><span>{mode==='conflict'?'Latest Cloud':'Saved revision'}</span></div>
-          {comparison.map(field=><label key={field.key} className={'pp-revision-field '+(field.conflict?'conflict':'')}>
-            <input type="checkbox" checked={selected.includes(field.key)} disabled={field.same||busy}
+          {different.map(field=><label key={field.key} className={'pp-revision-field '+(field.conflict?'conflict':'')}>
+            <input type="checkbox" checked={activeSelection.includes(field.key)} disabled={busy}
               onChange={e=>setSelected(old=>e.target.checked?[...old,field.key]:old.filter(x=>x!==field.key))}/>
             <span className="pp-revision-field-name">{field.label}<small>{field.same?'Matched':field.conflict?'Conflict — both changed':field.suggestedCloud?'Only Cloud changed':field.yourChange&&!field.cloudChange?'Only you changed':'Different'}</small></span>
             <span className="pp-revision-field-preview" title={field.key==='auth'?'Authorization hidden':undefined}>{safeVersionSummary(field.key,localDraft[field.key])}</span>
             <span className="pp-revision-field-preview" title={field.key==='auth'?'Authorization hidden':undefined}>{safeVersionSummary(field.key,remoteDraft[field.key])}</span>
           </label>)}
-        </div>
+        </div>}
         <div className="pp-revision-actions">
-          <button type="button" disabled={busy||!selected.length} onClick={()=>onMerge?.(selected,applyFieldMerge(localDraft,remoteDraft,selected))}>Apply selected fields to draft</button>
+          <button type="button" disabled={busy||!activeSelection.length} onClick={()=>onMerge?.(activeSelection,applyFieldMerge(localDraft,remoteDraft,activeSelection))}>Apply selected fields to draft</button>
         </div>
         {mode==='history'&&canRestore&&<div className="pp-revision-restore">
           <label><input type="checkbox" checked={restoreConfirmed} onChange={e=>setRestoreConfirmed(e.target.checked)} disabled={busy}/>
