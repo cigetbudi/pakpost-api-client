@@ -3,6 +3,7 @@ import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
 import {toLocalCollection,validateLibrary} from './localCollections.js';
 import {createLocalPostmanExport} from '../../import-export/services/importExport.js';
 import {renameResponseExample} from '../../requests/services/responseExamples.js';
+import {duplicateLocalFolder} from './duplicateLocalFolder.js';
 
 const uid=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():`local-${Math.random().toString(36).slice(2)}`;
 const nameOf=r=>String(r.requestName||r.name||'Request');
@@ -74,7 +75,7 @@ export function applyLocalAction(collections,action,idFactory=uid){
     }
     case 'duplicateRequest': {
       if(!request)throw Error('Request not found');
-      const copy={...request,id:idFactory(),name:`${nameOf(request)} (copy)`,requestName:`${nameOf(request)} (copy)`,responseExamples:(request.responseExamples||[]).map(example=>({...example,headers:{...(example.headers||{})}})),result:null,scriptLog:[],scriptTests:[],scriptError:''};
+      const copy={...request,id:idFactory(),name:`${nameOf(request)} (copy)`,requestName:`${nameOf(request)} (copy)`,responseExamples:(request.responseExamples||[]).map(example=>({...example,id:idFactory(),headers:{...(example.headers||{})}})),result:null,scriptLog:[],scriptTests:[],scriptError:''};
       col.requests.splice(col.requests.indexOf(request)+1,0,copy);break;
     }
     case 'deleteRequest': col.requests=col.requests.filter(r=>r.id!==action.requestId);break;
@@ -111,12 +112,8 @@ export function applyLocalAction(collections,action,idFactory=uid){
       for(const key of Object.keys(col.folderDocs||{})){try{if(pathEquals(JSON.parse(key).slice(0,path.length),path))delete col.folderDocs[key]}catch{}}break;
     }
     case 'duplicateFolder': {
-      const path=action.folderPath||[];if(!path.length)throw Error('Folder path required');
-      const clones=col.requests.filter(r=>pathEquals((r.folderPath||[]).slice(0,path.length),path)).map(r=>({
-        ...r,id:idFactory(),folderPath:[...path.slice(0,-1),`${path.at(-1)} (copy)`,...(r.folderPath||[]).slice(path.length)],
-        result:null,scriptLog:[],scriptTests:[],scriptError:''
-      }));col.requests.push(...clones);
-      for(const [key,value] of Object.entries(col.folderDocs||{})){let entry;try{entry=JSON.parse(key)}catch{continue}if(pathEquals(entry.slice(0,path.length),path))col.folderDocs[JSON.stringify([...path.slice(0,-1),`${path.at(-1)} (copy)`,...entry.slice(path.length)])]=value;}break;
+      const copy=duplicateLocalFolder(col,action.folderPath,idFactory);
+      col.requests=copy.requests;col.folderDocs=copy.folderDocs;break;
     }
     case 'moveFolder': {
       const source=action.folderPath;

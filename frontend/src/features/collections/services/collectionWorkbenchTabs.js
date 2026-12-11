@@ -1,9 +1,11 @@
 // Collection tab identifiers cannot collide with request IDs (t1, t2, ...).
 export function collectionTabId(target) {
+  if(target.kind==='example')return 'example:'+JSON.stringify([target.scope,target.workspaceId||'',target.collectionId,target.requestId,target.exampleId]);
   return 'collection:'+JSON.stringify([target.scope,target.workspaceId||'',target.collectionId]);
 }
 export function openCollectionTab(tabs,target) {
   const id=collectionTabId(target);
+  if(target.kind==='example'&&tabs.some(t=>t.id===id))return tabs.map(t=>t.id===id?{...t,target:{...target}}:t);
   return tabs.some(t=>t.id===id)?tabs: [...tabs,{id,target:{...target},dirty:false,busy:false}];
 }
 // Respect request-store ordering, retain collection placement and discard closed IDs.

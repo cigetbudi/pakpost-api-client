@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.5
+
+### Added
+
+- Native Desktop Local Mock Server.
+- Password-protected encrypted backups.
+- Built-in dynamic variables.
+- Request execution timeline.
+- URL undo and redo.
+- Request body variable autocomplete.
+- Recursive folder duplication.
+- Explorer keyboard navigation and bulk selection.
+- Dedicated read-only request and response example workbench.
+
+### Improved
+
+- Postman, Bruno, Insomnia, Hoppscotch and OpenAPI compatibility.
+- Imported request and response example snapshots.
+- Cloud example navigation without unnecessary endpoint loading.
+- Active request and example highlighting.
+- Request and response editor spacing.
+- Workbench layout controls.
+- Unified Beautify and Comment toolbar.
+- Google sign-in and Desktop approval interfaces.
+- Five-second auto-close countdown after successful Desktop approval,
+  where supported by the browser.
+
+### Quality
+
+- Expanded frontend, backend, desktop and browser regression coverage.
+- Validated production bundle performance budgets.
+- Preserved existing authentication, encryption and permission policies.
+
 ## 0.1.0 — Initial REST release
 
 Feature baseline (not a commit-by-commit chronology):

@@ -15,6 +15,7 @@ public sealed class CollectionFoldersController(ISender sender,IWorkspaceChangeP
     private string Instance=>Request.Headers["X-PakPost-Instance"].ToString();
     public sealed record CreateBody(string Name,Guid? ParentFolderId);
     public sealed record RenameBody(string Name,int Version);
+    public sealed record DuplicateBody(int Version);
     public sealed record MoveBody(Guid? ParentFolderId,int Version,Guid? TargetCollectionId=null);
     public sealed record DeleteItemsBody(List<FolderDeleteTarget> Folders,List<Guid> RequestIds);
     [HttpPost("delete-items")]
@@ -34,6 +35,14 @@ public sealed class CollectionFoldersController(ISender sender,IWorkspaceChangeP
     {
         var saved=await sender.Send(new CreateFolderCommand(User.GetUserId(),workspaceId,collectionId,body.ParentFolderId,body.Name),ct);
         await realtime.PublishAsync(workspaceId,"folder.created",collectionId,null,null,Instance,ct);
+        return Ok(saved);
+    }
+    [HttpPost("{folderId:guid}/duplicate")]
+    public async Task<IActionResult> Duplicate(Guid workspaceId,Guid collectionId,Guid folderId,[FromBody] DuplicateBody body,CancellationToken ct)
+    {
+        var saved=await sender.Send(new DuplicateFolderCommand(User.GetUserId(),workspaceId,collectionId,folderId,body.Version),ct);
+        await realtime.PublishAsync(workspaceId,"folder.created",collectionId,null,null,Instance,ct);
+        await realtime.PublishAsync(workspaceId,"request.created",collectionId,null,null,Instance,ct);
         return Ok(saved);
     }
     [HttpPut("{folderId:guid}")]

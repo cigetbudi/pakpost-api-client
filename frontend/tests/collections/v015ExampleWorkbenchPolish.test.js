@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {exampleTabLabel,exampleRequestRows} from '../../src/features/requests/services/exampleWorkbenchView.js';
+const read=path=>readFileSync(new URL('../../src/'+path,import.meta.url),'utf8');
+test('example tab title includes endpoint and example names',()=>{assert.equal(exampleTabLabel({collectionName:'Limit Engine',requestName:'Check Limit',name:'Success'}),'Check Limit - Success');});
+test('query row order and duplicate keys are preserved; credentials remain redacted',()=>{const s={url:'https://example.test/?a=1&a=2&token=%5BREDACTED%5D',headers:{Authorization:'[REDACTED]'}};const r=exampleRequestRows(s);assert.deepEqual(r.params,[{key:'a',value:'1'},{key:'a',value:'2'},{key:'token',value:'[REDACTED]'}]);assert.deepEqual(r.headers,[{key:'Authorization',value:'[REDACTED]'}]);});
+test('legacy examples have no invented request; multipart file names only',()=>{assert.deepEqual(exampleRequestRows(null),{params:[],headers:[],formFields:[]});assert.deepEqual(exampleRequestRows({url:'https://example.test',formFields:[{key:'upload',fileName:'test.csv',base64:'do not display'}]}).formFields,[{key:'upload',value:'[File] test.csv'}]);});
+test('viewer shares workbench classes and response pane, without Send or Save handler',()=>{const src=read('features/requests/components/ExampleWorkbenchPanel.jsx');for(const token of ['pp-tester','pp-url-bar','pp-panes','pp-request-pane','pp-panel-tabs','pp-splitter','<ResponsePane savedExample','<TextEditor readOnly','snapshot=result?.requestSnapshot'])assert.ok(src.includes(token),token);assert.doesNotMatch(src,/sendRequest|saveCurrent|onSaveExample=/);});
+test('tab has same status class as endpoint and icon without large EXAMPLE text',()=>{const src=read('features/requests/components/RequestTabs.jsx');assert.ok(src.includes('exampleTabLabel(collection.target)'));assert.ok(src.includes('collection.target.result.statusCode>=400'));assert.ok(src.includes('aria-label="Saved example"'));assert.ok(!src.includes('EXAMPLE</span>'));});

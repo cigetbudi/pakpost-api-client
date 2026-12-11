@@ -109,6 +109,64 @@ public sealed class CloudFolderHandlerTests
         await context.Transaction.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task DuplicateFolderCopiesTreeAndExamplesWithIndependentIdentities()
+    {
+        var context = MakeContext(WorkspaceAccessRole.Developer);
+        var root = new CollectionFolder(context.Collection.Id, null, "Payments");
+        var child = new CollectionFolder(context.Collection.Id, root.Id, "Nested");
+        var existing = new CollectionFolder(context.Collection.Id, null, "Payments (copy)");
+        IReadOnlyList<CollectionFolder> source = [root, child, existing];
+        context.Folders.ListAsync(context.Collection.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(source));
+        var requests = Substitute.For<ISavedRequestRepository>();
+        var revisions = Substitute.For<ISavedRequestRevisionRepository>();
+        var cipher = Substitute.For<IEnvironmentValueCipher>();
+        cipher.Protect(Arg.Any<string>()).Returns(call => call.Arg<string>());
+        var original = new SavedRequest(context.Collection.Id, "Payment", "POST", "https://example.test/",
+            "{\"__pakpost_request_meta_v1__\":{\"version\":2,\"headers\":[],\"responseExamples\":[{\"id\":\"old-example\",\"body\":\"{}\"}]}}", "{}", folderId: child.Id);
+        IReadOnlyList<MovedFolderRequestReference> refs = [new(original.Id, original.Revision)];
+        requests.ListFolderRequestReferencesAsync(context.Collection.Id, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(refs));
+        requests.FindInCollectionAsync(original.Id, context.Collection.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<SavedRequest?>(original));
+        var addedFolders = new List<CollectionFolder>();
+        var addedRequests = new List<SavedRequest>();
+        context.Folders.When(r => r.Add(Arg.Any<CollectionFolder>())).Do(c => addedFolders.Add(c.Arg<CollectionFolder>()));
+        requests.When(r => r.Add(Arg.Any<SavedRequest>())).Do(c => addedRequests.Add(c.Arg<SavedRequest>()));
+        var handler = new DuplicateFolderHandler(context.Workspaces, context.Collections, context.Folders,
+            requests, revisions, cipher, context.UnitOfWork, context.Transactions);
+        var result = await handler.Handle(new DuplicateFolderCommand(context.ActorId, context.WorkspaceId,
+            context.Collection.Id, root.Id, root.Version), CancellationToken.None);
+        Assert.Equal("Payments (copy 2)", result.Name);
+        Assert.Equal(2, addedFolders.Count);
+        var nested = Assert.Single(addedFolders.Where(f => f.ParentFolderId == result.Id));
+        var copied = Assert.Single(addedRequests);
+        Assert.Equal(nested.Id, copied.FolderId);
+        Assert.NotEqual(original.Id, copied.Id);
+        Assert.DoesNotContain("old-example", copied.HeadersJson);
+        Assert.Contains("old-example", original.HeadersJson);
+        Assert.Equal(original.Body, copied.Body);
+        revisions.Received(1).Add(Arg.Any<SavedRequestRevision>());
+        await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await context.Transaction.Received(1).CommitAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DuplicateFolderRejectsQaBeforeSaving()
+    {
+        var context = MakeContext(WorkspaceAccessRole.QA);
+        var handler = new DuplicateFolderHandler(context.Workspaces, context.Collections, context.Folders,
+            Substitute.For<ISavedRequestRepository>(), Substitute.For<ISavedRequestRevisionRepository>(),
+            Substitute.For<IEnvironmentValueCipher>(), context.UnitOfWork, context.Transactions);
+        var error = await Assert.ThrowsAsync<AppException>(async () =>
+        {
+            await handler.Handle(new DuplicateFolderCommand(context.ActorId, context.WorkspaceId,
+                context.Collection.Id, Guid.NewGuid(), 1), CancellationToken.None);
+        });
+        Assert.Equal(403, error.StatusCode);
+        context.Folders.DidNotReceive().Add(Arg.Any<CollectionFolder>());
+        await context.UnitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        await context.Transaction.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
+    }
+
     private static TestContext MakeContext(WorkspaceAccessRole role)
     {
         var workspaceId = Guid.NewGuid();

@@ -1,4 +1,5 @@
 import {setHeader} from '../../requests/services/generatedHeaders.js';
+import {dynamicVariableScope} from '../../requests/services/dynamicVariables.js';
 /** V8.2 Collection Runner: sequential, bounded, entirely browser-session state.
  * Transport and QuickJS script executor are injected so this remains testable.
  * No Cloud Collection or Environment write occurs during a run.
@@ -92,13 +93,14 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
         method:String(request.method||'GET').toUpperCase(),iteration,status:null,elapsedMs:null,passed:false,
         tests:[],logs:[],error:''};
       try{
+        const dynamicScope=dynamicVariableScope();
         const pre=await runCollectionPhase(script,collectionPreScript,request.preScript||'','pre',env,
-          postmanRequestSnapshot({method:row.method,url:request.url,headers:Object.fromEntries((request.rows||[]).filter(r=>r.key&&r.enabled!==false).map(r=>[r.key,r.value])),body:request.body||'',format:request.format},resolvedScriptVariables(collection,{...env,...dataVars},local)),
+          postmanRequestSnapshot({method:row.method,url:request.url,headers:Object.fromEntries((request.rows||[]).filter(r=>r.key&&r.enabled!==false).map(r=>[r.key,r.value])),body:request.body||'',format:request.format},dynamicVariableScope(resolvedScriptVariables(collection,{...env,...dataVars},local),dynamicScope)),
           null,local,collection,data,{iteration:iteration-1,iterationCount:iterations});
         const logs=[...(pre.logs||[])];
         if(pre.error){row.logs=logs.slice(-MAX_VISIBLE_LOGS).map(safeText);throw Error('Pre-request: '+pre.error);}
         env={...pre.environmentVariables};collection={...pre.collectionVariables};local={...pre.localVariables};
-        const variables=resolvedScriptVariables(collection,{...env,...dataVars},local);
+        const variables=dynamicVariableScope(resolvedScriptVariables(collection,{...env,...dataVars},local),dynamicScope);
         const command=prepareRequest(request,variables);
         for(const [name,value] of Object.entries(pre.requestHeaderOverrides||{})){
           setHeader(command.headers,name,value);

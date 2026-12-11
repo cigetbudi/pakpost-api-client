@@ -1,0 +1,75 @@
+/* Shared UI semantic colors. Keep method dropdown, selected trigger, Explorer,
+   request tabs and drag previews in sync, including the active tab. */
+:root {
+  --pp-ui-font: 'DM Sans', system-ui, sans-serif;
+  --pp-code-font: 'JetBrains Mono', ui-monospace, monospace;
+  --pp-http-get: var(--green);
+  --pp-http-post: var(--yellow);
+  --pp-http-put: var(--accent);
+  --pp-http-patch: var(--accent);
+  --pp-http-delete: var(--red);
+  --pp-http-other: var(--text2);
+  --pp-status-info: var(--accent);
+  --pp-status-redirect: #4fb8cb;
+  --pp-status-client-error: var(--yellow);
+}
+:root[data-theme='light'] { --pp-status-redirect: #0e7490; }
+:is(.pp-method.get,.pp-http-label.get,.pp-option-get) {--pp-method-color:var(--pp-http-get)}
+:is(.pp-method.post,.pp-http-label.post,.pp-option-post) {--pp-method-color:var(--pp-http-post)}
+:is(.pp-method.put,.pp-http-label.put,.pp-option-put) {--pp-method-color:var(--pp-http-put)}
+:is(.pp-method.patch,.pp-http-label.patch,.pp-option-patch) {--pp-method-color:var(--pp-http-patch)}
+:is(.pp-method.delete,.pp-http-label.delete,.pp-option-delete) {--pp-method-color:var(--pp-http-delete)}
+:is(.pp-method.head,.pp-method.options,.pp-http-label.head,.pp-http-label.options,.pp-option-head,.pp-option-options) {--pp-method-color:var(--pp-http-other)}
+:root .pp-method-wrap .pp-method .pp-select-trigger,
+:root .pp-method-wrap .pp-method .pp-select-trigger .pp-select-label,
+:root .pp-method-wrap .pp-method .pp-select-trigger .pp-select-chevron,
+:root .pp-select-popover .pp-select-option[class*='pp-option-']>span {
+  color:var(--pp-method-color,var(--pp-http-other)) !important;
+}
+:root .pp-http-label,
+:root .pp-main-frame .pp-open-tab.current .pp-http-label {
+  color:var(--pp-method-color,var(--pp-http-other)) !important;
+  background:color-mix(in srgb,var(--pp-method-color,var(--pp-http-other)) 13%,transparent) !important;
+  font-family:var(--pp-ui-font);
+  letter-spacing:0;
+}
+/* Equal specificity for the previous per-method !important active-tab rules. */
+:root .pp-main-frame .pp-open-tab.current .pp-http-label:is(.get,.post,.put,.patch,.delete,.head,.options) {
+  color:var(--pp-method-color,var(--pp-http-other)) !important;
+  background:color-mix(in srgb,var(--pp-method-color,var(--pp-http-other)) 13%,transparent) !important;
+}
+:is(.pp-status,.pp-example-status).info {--pp-status-color:var(--pp-status-info)}
+:is(.pp-status,.pp-example-status).good {--pp-status-color:var(--green)}
+:is(.pp-status,.pp-example-status).redirect {--pp-status-color:var(--pp-status-redirect)}
+:is(.pp-status,.pp-example-status).client-error {--pp-status-color:var(--pp-status-client-error)}
+:is(.pp-status,.pp-example-status).bad {--pp-status-color:var(--red)}
+:is(.pp-status,.pp-example-status).neutral {--pp-status-color:var(--muted)}
+:root :is(.pp-status,.pp-example-status) {
+  font-family:var(--pp-ui-font);
+  font-variant-numeric:tabular-nums;
+  color:var(--pp-status-color,var(--muted));
+  background:color-mix(in srgb,var(--pp-status-color,var(--muted)) 13%,transparent);
+}
+/* UI text only. Preserve URL/CodeMirror/code/script typography. Do not set a
+   universal font on every descendant (would break editor measurement). */
+:root body {font-family:var(--pp-ui-font)}
+:root :is(.pp-retro-select,.pp-select-popover,.pp-collection-popup,.pp-tree-name,.pp-tree-example,.pp-tree-request,.pp-tree-row,.pp-open-tab,.pp-pane-meta,.pp-response-metrics,.pp-env-editor-modal,.pp-env-action-dialog,.pp-cv-dialog,.pp-action-dialog-buttons,.pp-settings-shortcuts dd,.pp-system-health-label small,.pp-history-item,.pp-history-ok,.pp-history-bad,.pp-body-format-select .pp-select-trigger) {font-family:var(--pp-ui-font)}
+:root :is(.pp-env-editor-modal,.pp-env-dialog,.pp-cv-dialog) input:not([type='checkbox']),
+:root :is(.pp-env-editor-modal,.pp-env-dialog,.pp-cv-dialog) :is(button,select),
+:root :is(.pp-keyvalue-row,.pp-kv-detail-row,.pp-auth-form,.pp-request-auth) input {font-family:var(--pp-ui-font)}
+/* The overlay and real input must use identical glyph widths. */
+:root .pp-variable-field:not(.pp-url-field) > :is(input.pp-variable-input,.pp-variable-highlight),
+:root .pp-mime-input > :is(input,.pp-variable-highlight) {font-family:var(--pp-ui-font)}
+:root .pp-url-field.pp-variable-field > :is(input.pp-variable-input,.pp-variable-highlight) {font-family:var(--pp-code-font)}
+:root .pp-url-field .pp-variable-highlight .pp-var-token {font-family:inherit}
+:root :is(.pp-url-suggest-label,.pp-var-popover-name,.pp-var-value,.pp-var-edit-form input) {font-family:var(--pp-ui-font)}
+:root .pp-history-main strong {font-family:var(--pp-code-font)} /* request URL */
+/* Selected examples stay visibly selected without changing the active request. */
+:root .pp-tree-example[aria-pressed='true'] {background:var(--accent-soft);color:var(--text)}
+.pp-tree-example {user-select:none;-webkit-user-select:none}
+/* Shared editor action row: right aligned, with script diagnostics on the left. */
+.pp-body-toolbar:is(.pp-script-format-tools,.pp-body-editor-tools) {justify-content:flex-end;gap:6px 8px;min-height:0;padding:6px 10px;border-bottom:1px solid var(--border-soft);font-family:var(--pp-ui-font);flex:none}
+:is(.pp-script-format-tools,.pp-body-editor-tools)>button {flex:none;white-space:nowrap}
+:is(.pp-script-format-tools,.pp-body-editor-tools)>button:disabled {opacity:.5;cursor:default}
+.pp-body-toolbar.pp-script-format-tools>[role='status'] {flex:1 1 180px;min-width:0;margin:0 auto 0 0;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.pp-body-toolbar.pp-script-format-tools>[data-error='true'] {color:var(--red)}

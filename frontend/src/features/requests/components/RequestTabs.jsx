@@ -1,6 +1,7 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import { useStore } from 'zustand';
-import { AlertTriangle, FolderClosed, History, Layers3, Plus, Pin, X } from 'lucide-react';
+import { AlertTriangle, FileJson, FolderClosed, History, Layers3, Plus, Pin, X } from 'lucide-react';
+import {exampleTabLabel} from '../services/exampleWorkbenchView.js';
 import { hasUnsavedMarker, freshRequest } from '../services/draftLifecycle';
 import { activeTabScrollDelta } from '../services/tabActions';
 import {mixedTabOrder,moveMixedTab} from '../../collections/services/collectionWorkbenchTabs.js';
@@ -63,9 +64,9 @@ export function RequestTabs({ store, page, remoteAlerts, snapshot, draftsRef,
                 onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setDropTarget(null);}}
                 onDrop={e=>{e.preventDefault();e.stopPropagation();if(tabDragRef.current)dropTab(tabDragRef.current,id,position(e));tabDragRef.current=null;setDropTarget(null);}}
                 onDragEnd={()=>{tabDragRef.current=null;setDropTarget(null);}}>
-                <FolderClosed size={14} className="pp-collection-tab-icon"/>{collection.pinned&&<Pin size={12} aria-label="Pinned tab"/>}<span className="pp-tab-name">{collection.target.name}</span>
+                {collection.target.kind==='example'?<FileJson size={14} style={{color:'var(--accent)',flexShrink:0}} aria-label="Saved example"/>:<FolderClosed size={14} className="pp-collection-tab-icon"/>}{collection.pinned&&<Pin size={12} aria-label="Pinned tab"/>}<span className="pp-tab-name" title={collection.target.kind==='example'?exampleTabLabel(collection.target):undefined}>{collection.target.kind==='example'?exampleTabLabel(collection.target):collection.target.name}</span>{collection.target.kind==='example'&&!!collection.target.result?.statusCode&&<span className={`pp-tab-status ${collection.target.result.statusCode>=400?'error':''}`}>{collection.target.result.statusCode}</span>}
                 {collection.dirty&&<span className="pp-unsaved-dot" title="Unsaved collection settings" aria-label="Unsaved changes"/>}
-                <span className="pp-tab-x" title="Close collection tab" onClick={e=>{e.stopPropagation();closeTab(id);}}><X size={13}/></span>
+                <span className="pp-tab-x" title={collection.target.kind==='example'?'Close example tab':'Close collection tab'} onClick={e=>{e.stopPropagation();closeTab(id);}}><X size={13}/></span>
               </button>;
               const t=requestsById.get(id);if(!t)return null;
               return <button role="tab" aria-selected={page === 'tester' && !activeCollectionId && activeTabId === t.id} key={t.id} className={`pp-open-tab ${page === 'tester' && !activeCollectionId && activeTabId === t.id ? 'current' : ''} ${dropTarget?.id===t.id?`pp-tab-drop-${dropTarget.placement}`:''}`} onClick={() => selectTab(t.id)} draggable onDragStart={e=>{tabDragRef.current=t.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',t.id);}} onDragOver={e=>{if(!tabDragRef.current||tabDragRef.current===t.id)return;

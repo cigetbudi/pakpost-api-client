@@ -7,17 +7,15 @@ export function createCloudRequestOpenActions({
   selectedWs, selectedCol, token, openTabs, tabActions, collectionActions,
   setNotice, getMessage,
 }) {
-  async function openWorkspaceExample(request,collectionId,example) {
-    const selection=++cloudOpenEpoch.current;
-    if(!request?.isIndex)return collectionActions.openWorkspaceExample(request,collectionId,example);
-    const workspaceId=selectedWs,auth=token;
-    try {
-      const full=await api(`/api/workspaces/${workspaceId}/collections/${collectionId}/requests/${request.id}`,'GET',undefined,auth);
-      if(currentTokenRef.current!==auth||selectedWorkspaceRef.current!==workspaceId||selection!==cloudOpenEpoch.current)return;
-      return collectionActions.openWorkspaceExample(full,collectionId,example);
-    } catch(error) {
-      if(currentTokenRef.current===auth&&selection===cloudOpenEpoch.current)setNotice(`Cannot open response example: ${getMessage(error)}`);
-    }
+  function openWorkspaceExample(request,collectionId,example) {
+    // The authorized Cloud index already includes the complete saved example
+    // in HeadersJson. Opening it must not hydrate the mutable parent request.
+    // Cancel earlier pending endpoint opens before activating the example.
+    ++cloudOpenEpoch.current;
+    if(!token||!selectedWs||currentTokenRef.current!==token||selectedWorkspaceRef.current!==selectedWs)return;
+    if(!collectionId||!request?.id||!example?.id)return;
+    if(request.collectionId&&request.collectionId!==collectionId)return;
+    return collectionActions.openWorkspaceExample(request,collectionId,example);
   }
   async function loadSavedRequest(item) {
     const selection=++cloudOpenEpoch.current;

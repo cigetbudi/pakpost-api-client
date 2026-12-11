@@ -6,6 +6,8 @@ import React, { useEffect, useState } from 'react';
 import { Play, Terminal } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
 const CollectionWorkbenchPanel=React.lazy(()=>import('../../features/collections/components/CollectionWorkbenchPanel.jsx'));
+const ExampleWorkbenchPanel=React.lazy(()=>import('../../features/requests/components/ExampleWorkbenchPanel.jsx'));
+const LocalMockWorkbench=React.lazy(()=>import('../../features/requests/components/LocalMockControls.jsx'));
 
 /** Pure workbench renderer. No data fetching or workspace mutations. */
 export function WorkbenchView({ model }) {
@@ -116,7 +118,7 @@ export function WorkbenchView({ model }) {
         updateStorageScope, workspaces, setPage, setSettingsCategory,
         onOpenSecurity:()=>{setSettingsCategory('security');setPage('settings');},}}/>
 
-    <div className={`pp-main-frame ${page==='settings'?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
+    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':page==='settings'?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
 <WorkbenchNavigation {...{        Code2, FileUp, History, Layers3, PanelLeftClose, PanelLeftOpen,
         Settings2, Variable, endRightResize, explorerTab, openContext,
         page, resizeRight, resizingRight, setPage, setRightWidth, setSidebarCollapsed,
@@ -128,6 +130,7 @@ export function WorkbenchView({ model }) {
     explorerTab, token, envScope, selectedWs, workspaces,
     environmentContext, currentEnvironments, activeEnvId, activeWorkspace, selfMember,
     theme, openTabs, activeTabId, localEnvironments, localCollections,
+    activeCollectionTarget:collectionActive?collectionWorkbench.tabs.find(t=>t.id===collectionWorkbench.activeId&&t.target.kind!=='example')?.target||null:null,
     recent, collectionsScope, explorerSearch,
     collectionSort, busyAction, canEditCloud, creatingLocalCollection, localCollectionName,
     storageScope, collections, visibleLocalCollections, localExpandAllSignal, revealLocalDraft,
@@ -152,6 +155,7 @@ export function WorkbenchView({ model }) {
   }}
 />}
       <main className="pp-content">
+        {globalThis.window?.__TAURI_INTERNALS__&&<Suspense fallback={page==='mock'?<div className="pp-feature-loading" role="status"><Spinner label="Opening Mock Server…"/></div>:null}><LocalMockWorkbench collections={localCollections} visible={page==='mock'} api={api} token={token} workspaceId={selectedWs} workspaceName={activeWorkspace?.name} currentTokenRef={currentTokenRef} selectedWorkspaceRef={selectedWorkspaceRef} onNotice={setNotice}/></Suspense>}
         {page==='settings'&&<WorkbenchSettings category={settingsCategory} onCategoryChange={setSettingsCategory} theme={theme} onThemeChange={setTheme} token={token} me={me} split={split} onSplitChange={setSplit} interceptorMode={interceptorMode} onInterceptorChange={setInterceptorMode} extensionStatus={extensionStatus} onCheckExtension={refreshExtensionStatus} onBack={()=>setPage('tester')} onOpenEnvironments={()=>{setPage('tester');openContext('environments')}} onOpenImportExport={()=>{setPage('tester');openContext('exchange')}}/>}
         <RequestTabs collectionWorkbench={collectionWorkbench} onActivateCollection={id=>{collectionWorkbench.activate(id);setPage('tester');}} store={requestWorkbenchStore} page={page} remoteAlerts={remoteAlerts} snapshot={snapshot} draftsRef={draftsRef} tabDragRef={tabDragRef} selectTab={selectTab} closeTab={closeTab} showTabContext={showTabContext} setTabMenu={setTabMenu} addTab={addTab} navigate={navigate} token={token} collectionsScope={collectionsScope} realtimeStatus={realtimeStatus} openRequestHistory={openRequestHistory}/>
         {workspaceMenu&&<div className="pp-collection-popup" role="menu" style={{'--pp-menu-x':`${workspaceMenu.x}px`,'--pp-menu-y':`${workspaceMenu.y}px`}}>
@@ -187,9 +191,9 @@ export function WorkbenchView({ model }) {
           <AlertTriangle size={17}/><span><strong>{remoteAlerts[activeTabId].kind==='deleted'?'Cloud request deleted or moved':'A newer Cloud version is available'}</strong><small>Your current draft was not overwritten. Review before saving.</small></span>
           <button type="button" onClick={()=>showConflictDialog(activeTabId)}>Review / Resync</button>
         </div>}
-        {collectionWorkbench.tabs.map(tab=><Suspense key={tab.id} fallback={collectionActive&&collectionWorkbench.activeId===tab.id?<div className="pp-feature-loading"><Spinner label="Opening collection settings…"/></div>:null}>
-          <CollectionWorkbenchPanel tab={tab} active={collectionActive&&collectionWorkbench.activeId===tab.id}
-            context={collectionPanelContext} onReport={collectionWorkbench.report} onClose={closeTab}/>
+        {collectionWorkbench.tabs.map(tab=><Suspense key={tab.id} fallback={collectionActive&&collectionWorkbench.activeId===tab.id?<div className="pp-feature-loading"><Spinner label={tab.target.kind==='example'?'Opening example…':'Opening collection settings…'}/></div>:null}>
+          {tab.target.kind==='example'?(collectionActive&&collectionWorkbench.activeId===tab.id?<ExampleWorkbenchPanel target={tab.target} theme={theme} isDark={isDarkAppearance(theme)} TextEditor={TextEditor} ResponsePane={ResponsePane} RetroSelect={RetroSelect} split={effectiveSplit} wideLayout={wideLayout} setSplit={setSplit} splitPercent={splitPercent} setSplitPercent={setSplitPercent} responseMode={responseMode} setResponseMode={setResponseMode} panesRef={panesRef} draggingRef={draggingRef} onSplitterMove={onSplitterMove} onSplitterEnd={onSplitterEnd} onNotice={setNotice}/>:null):<CollectionWorkbenchPanel tab={tab} active={collectionActive&&collectionWorkbench.activeId===tab.id}
+            context={collectionPanelContext} onReport={collectionWorkbench.report} onClose={closeTab}/>}
         </Suspense>)}
         {page === 'tester' ? !collectionActive&&<RequestWorkbench key={`${me?.id||'guest'}:${selectedWs||'local'}:${activeTabId}`} responseMode={responseMode} setResponseMode={setResponseMode} {...{        AUTH_OPTIONS, ChevronRight, Code2, Columns2, History, KeyValueEditor,
         LayoutPanelTop, Link2, METHODS, Pencil, RequestBody, ResponsePane,

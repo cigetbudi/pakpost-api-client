@@ -59,20 +59,17 @@ test('Cloud index request preserves collection detail path and current-auth bind
   assert.deepEqual(scope.loaded.map(x=>x.body),['detail']);
 });
 
-test('stale response example is discarded after workspace changes',async()=>{
-  const remote=deferred();
-  const scope=fixture(()=>remote.promise);
-  const pending=scope.actions.openWorkspaceExample({id:'r1',isIndex:true},'col-a',{name:'Example'});
+test('stale response example is discarded after workspace changes',()=>{
+  const scope=fixture(()=>assert.fail('must not fetch an example'));
   scope.selectedWorkspaceRef.current='ws-b';
-  remote.resolve({id:'r1',body:'secret'});
-  await pending;
+  scope.actions.openWorkspaceExample({id:'r1',isIndex:true},'col-a',{id:'e1',name:'Example'});
   assert.deepEqual(scope.openedExamples,[]);
 });
 
 test('already-hydrated requests are opened without fetching',async()=>{
   const scope=fixture(()=>{throw Error('must not request');});
   assert.equal(await scope.actions.loadSavedRequest({id:'r1',name:'Full request'}),true);
-  await scope.actions.openWorkspaceExample({id:'r1',name:'Full request'},'col-a',{name:'Default'});
+  await scope.actions.openWorkspaceExample({id:'r1',name:'Full request'},'col-a',{id:'e1',name:'Default'});
   assert.equal(scope.loaded.length,1);
   assert.equal(scope.openedExamples.length,1);
 });

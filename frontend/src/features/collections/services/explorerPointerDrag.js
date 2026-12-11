@@ -49,7 +49,7 @@ export function installExplorerPointerDrag(root) {
       heading.textContent=`${group.count} items`;node.append(heading);
       for(const item of group.rows){
         const entry=doc.createElement('div');entry.className='pp-drag-group-row';
-        if(item.method){const method=doc.createElement('span');method.className='pp-http-label';method.textContent=item.method;entry.append(method);}
+        if(item.method){const method=doc.createElement('span');method.className=`pp-http-label ${String(item.method).toLowerCase()}`;method.textContent=item.method;entry.append(method);}
         const label=doc.createElement('span');label.className='pp-drag-label';label.textContent=item.label;entry.append(label);node.append(entry);
       }
       if(group.count>group.rows.length){const more=doc.createElement('div');more.className='pp-drag-group-more';more.textContent=`+${group.count-group.rows.length} more`;node.append(more);}
@@ -126,7 +126,7 @@ export function installExplorerPointerDrag(root) {
   function down(e) {
     if (session || e.button !== 0 || !e.isPrimary || e.pointerType === 'touch' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const el = e.target;
-    if (!el?.closest || el.closest('input,textarea,select,[contenteditable],.pp-tree-action,.pp-endpoint-example-toggle,[data-collection-disclosure]')) return;
+    if (!el?.closest || el.closest('input,textarea,select,[contenteditable],.pp-tree-action,.pp-tree-example,.pp-endpoint-example-toggle,[data-collection-disclosure]')) return;
     const source = el.closest('[draggable="true"]');
     if (!source || !root.contains(source) || !source.closest('.pp-tree-item-container')) return;
     session = {id:e.pointerId, source, x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY,
@@ -160,7 +160,7 @@ export function installExplorerPointerDrag(root) {
   function cancel() { finish(false); }
   function key(e) { if (e.key === 'Escape' && session) { e.preventDefault(); cancel(); } }
   function nativeStart(e) { if (e.isTrusted && session && root.contains(e.target)) e.preventDefault(); }
-  function click(e) { if (suppressClick && root.contains(e.target) && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation(); suppressClick = false; } }
+  function click(e) { if (e.ctrlKey||e.metaKey||e.shiftKey) { suppressClick=false; return; } if (suppressClick && root.contains(e.target) && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation(); suppressClick = false; } }
   const listeners = [[root,'pointerdown',down,true],[win,'pointermove',move,{capture:true,passive:false}],
     [win,'pointerup',up,true],[win,'pointercancel',cancel,true],[win,'blur',cancel,false],
     [win,'keydown',key,true],[root,'dragstart',nativeStart,true],[win,'click',click,true]];

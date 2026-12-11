@@ -3,6 +3,7 @@ import {normalizeImportedAuthorization} from '../../requests/services/importedAu
 import {EMPTY,safeString,sanitizeRows,blankDraft,mimeFromHeaders} from './draftFormat.js';
 import {splitQuery} from './curlImport.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
+import {postmanRequestSnapshot} from './importedExampleSnapshots.js';
 import {boundedImportLimit} from './importLimits.js';
 function pmUrl(url){if(typeof url==='string')return url;if(!url||typeof url!=='object')return '';return safeString(url.raw||([url.protocol||'https',':','//',(Array.isArray(url.host)?url.host.join('.'):url.host||''),'/',(Array.isArray(url.path)?url.path.join('/'):url.path||'')].join('')));}
 export function pmScript(events,listen){return (Array.isArray(events)?events:[]).filter(e=>e?.listen===listen&&e.disabled!==true).map(e=>Array.isArray(e.script?.exec)?e.script.exec.join('\n'):safeString(e.script?.exec)).filter(Boolean).join('\n\n');}
@@ -62,7 +63,7 @@ export function parsePostmanCollection(doc,{maxRequests}={}){
 }
 function parsePmResponses(list){
   if(!Array.isArray(list))return [];
-  return sanitizeResponseExamples(list.map((item,index)=>({
+  return sanitizeResponseExamples(list.slice(0,15).map((item,index)=>({
     id:`pm-${index}-${String(item?.name||'example').replace(/\s+/g,'-').toLowerCase()}`,
     name:safeString(item?.name||item?.status||`Example ${index+1}`),
     statusCode:Number(item?.code||0)||0,
@@ -71,6 +72,7 @@ function parsePmResponses(list){
     body:safeString(item?.body||''),
     contentType:Array.isArray(item?.header)?safeString(item.header.find(x=>String(x.key).toLowerCase()==='content-type')?.value||''):'',
     description:'',
+    requestSnapshot:postmanRequestSnapshot(item?.originalRequest),
     elapsedMs:0,
     isBinary:false,
     truncated:false

@@ -1,4 +1,5 @@
 import React from 'react';
+import {handleExplorerDisclosure} from '../services/explorerKeyboard.js';
 import {ChevronRight,ChevronDown,FolderClosed,Settings2} from 'lucide-react';
 import {CloudRequestRows} from './CloudRequestRows.jsx';
 import {CloudPagedRequestRows} from './CloudPagedRequestRows.jsx';
@@ -36,6 +37,7 @@ export function renderCloudFolderNodes(branch,depth,ctx){
             onDrop={e=>{e.preventDefault();e.stopPropagation();setDropTarget('');folderMove(e,folder.id);endFolderDrag();}}
             className={`pp-tree-row pp-local-folder pp-cloud-folder-row pp-explorer-tree-row ${selectedKeys.has(key)?'pp-cloud-selected':''}`} aria-expanded={isOpen}
             onContextMenu={e=>openMenu(e,folder)}
+            onKeyDown={e=>handleExplorerDisclosure(e,isOpen,()=>setExpanded(x=>({...x,[folder.id]:!isOpen})))}
             onClick={e=>{if(choose(e,key))setExpanded(x=>({...x,[folder.id]:!isOpen}));}}>
             {isOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}<FolderClosed className="pp-cloud-folder-icon" size={14}/><span>{folder.name}</span>
           </button>

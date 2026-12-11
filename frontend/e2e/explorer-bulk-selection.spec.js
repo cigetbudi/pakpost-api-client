@@ -53,6 +53,10 @@ test('Shift range bulk delete is confirmed; editor input Delete cannot delete ex
   const url=page.getByRole('textbox',{name:'Request URL',exact:true});
   await url.click();await url.press('Delete');
   await expect(page.getByRole('dialog',{name:'Delete Local items?'})).toHaveCount(0);
+  await expect(page.locator('.pp-explorer [aria-pressed="true"][data-local-select-key]')).toHaveCount(0);
+  // Clicking the URL now intentionally clears the previous Explorer selection.
+  await request(page,'First endpoint').click();
+  await request(page,'Third endpoint').click({modifiers:['Shift']});
   await request(page,'Third endpoint').focus();await page.keyboard.press('Delete');
   await expect(page.getByRole('dialog',{name:'Delete Local items?'})).toBeVisible();
   await page.getByRole('button',{name:'Delete selected',exact:true}).click();
@@ -120,4 +124,49 @@ test('selected endpoints reorder within one folder and show all selected labels 
   await page.reload();
   await page.getByRole('button',{name:'Expand all collections and folders'}).click();
   await expect.poll(async()=>{const data=await state(page);return data[0].requests.map(r=>r.id);}).toEqual(['r-3','r-1','r-2']);
+});
+
+
+test('Arrow navigation discloses folders and examples without activating tabs',async({page})=>{
+  await seed(page);
+  const source=page.locator('[data-collection-select-key="bulk-a"]');
+  const folder=page.getByRole('button',{name:'Source',exact:true});
+  const first=request(page,'First endpoint'),second=request(page,'Second endpoint');
+  const example=page.locator('.pp-tree-example').filter({hasText:'Example success'});
+  const tabs=await page.locator('.pp-open-tab').allTextContents();
+  await source.focus();await page.keyboard.press('ArrowLeft');
+  await expect(source).toHaveAttribute('aria-expanded','false');
+  await expect(folder).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');await expect(folder).toBeVisible();
+  await page.keyboard.press('ArrowDown');await expect(folder).toBeFocused();
+  await page.keyboard.press('ArrowLeft');await expect(folder).toHaveAttribute('aria-expanded','false');
+  await page.keyboard.press('ArrowRight');await expect(first).toBeVisible();
+  await page.keyboard.press('ArrowDown');await expect(first).toBeFocused();
+  await page.keyboard.press('ArrowLeft');await expect(first).toHaveAttribute('aria-expanded','false');
+  await page.keyboard.press('ArrowRight');await expect(example).toBeVisible();
+  await expect(first).toBeFocused();
+  await page.keyboard.press('ArrowDown');await expect(example).toBeFocused();
+  await page.keyboard.press('ArrowDown');await expect(second).toBeFocused();
+  await page.keyboard.press('ArrowUp');await expect(example).toBeFocused();
+  await page.keyboard.press('ArrowUp');await expect(first).toBeFocused();
+  await page.keyboard.press('ArrowLeft');await expect(example).toHaveCount(0);
+  expect(await page.locator('.pp-open-tab').allTextContents()).toEqual(tabs);
+});
+
+test('collection count is bulk-only and Escape/click-away clear every selection',async({page})=>{
+  await seed(page);
+  const source=page.locator('[data-collection-select-key="bulk-a"]');
+  const destination=page.locator('[data-collection-select-key="bulk-b"]');
+  const toolbar=page.locator('.pp-cloud-selection-toolbar');
+  const pressed=page.locator('.pp-explorer [data-collection-select-key][aria-pressed="true"],.pp-explorer [data-local-select-key][aria-pressed="true"]');
+  await source.click();await expect(toolbar).toHaveCount(0);
+  await destination.click({modifiers:['ControlOrMeta']});await expect(toolbar).toContainText('2 collection(s) selected');
+  await page.keyboard.press('Escape');await expect(toolbar).toHaveCount(0);await expect(pressed).toHaveCount(0);
+  await expect(destination).not.toBeFocused();
+  await source.click();await destination.click({modifiers:['ControlOrMeta']});await expect(toolbar).toContainText('2 collection(s) selected');
+  await page.locator('.pp-explorer-search input').click();
+  await expect(toolbar).toHaveCount(0);await expect(pressed).toHaveCount(0);
+  await request(page,'First endpoint').click();await request(page,'Second endpoint').click({modifiers:['ControlOrMeta']});
+  await expect(toolbar).toContainText('2 selected');
+  await page.keyboard.press('Escape');await expect(toolbar).toHaveCount(0);await expect(pressed).toHaveCount(0);
 });

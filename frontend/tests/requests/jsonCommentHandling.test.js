@@ -68,7 +68,8 @@ test('Save uses Ctrl/Cmd+S and binding survives session cache',()=>{
   const cache=readFileSync(new URL('../../src/features/workspace/services/workspaceCache.js',import.meta.url),'utf8');
   assert.match(app,/e\.key\.toLowerCase\(\) === 's'/);
   assert.match(app,/e\.preventDefault\(\)/);
-  assert.match(app,/findBoundTab\(openTabs,source\)/);
+  assert.match(app,/findBoundTab\(dependencies\.openTabsRef\?\.current\|\|openTabs,source\)/);
+  assert.match(app,/if\(current\)\{selectTab\(current\.id\);return;\}/);
   assert.match(cache,/source:t\.source\|\|null/);
   assert.match(app,/async function saveCurrent\(/);
 });

@@ -1,0 +1,5 @@
+/* The saved example uses the standard REST workbench classes, not a separate card layout. */
+.pp-example-readonly .pp-example-url{flex:1;min-width:0;width:100%;border:0;background:transparent;outline:none;color:var(--text);font:inherit;cursor:text}
+.pp-example-readonly .pp-example-readonly-note{padding:6px 12px;color:var(--muted);font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:72px;overflow:auto;flex:none}
+.pp-example-readonly .pp-editable-request-name{cursor:default;min-width:0}
+.pp-example-readonly input[readonly]{user-select:text;cursor:text}
