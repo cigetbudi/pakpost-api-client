@@ -1,6 +1,6 @@
 [package]
 name = "pakpost-desktop"
-version = "0.1.4"
+version = "0.1.5"
 description = "PakPost API Workbench Desktop"
 authors = ["cigetbudi"]
 license = "GPL-3.0-only"
