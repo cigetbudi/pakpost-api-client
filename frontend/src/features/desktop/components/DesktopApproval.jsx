@@ -26,6 +26,8 @@ export function DesktopApproval() {
   const [session, setSession] = useState(null);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(5);
+  const [closeAttempted, setCloseAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -139,8 +141,24 @@ export function DesktopApproval() {
   }
 
   function closePage() {
-    window.close();
+    setCloseAttempted(true);
+    // System browsers may refuse to close tabs opened by a native app.
+    // Leave the approved screen usable if closing is blocked.
+    try { window.close(); } catch { /* manual close remains available */ }
   }
+
+  useEffect(() => {
+    if (!done || closeAttempted) return;
+    const deadline = Date.now() + 5000;
+    const ticker = window.setInterval(() => {
+      setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    }, 250);
+    const timeout = window.setTimeout(closePage, 5000);
+    return () => {
+      window.clearInterval(ticker);
+      window.clearTimeout(timeout);
+    };
+  }, [done, closeAttempted]);
 
   return (
     <main className="pp-desktop-approval-page">
@@ -207,6 +225,11 @@ export function DesktopApproval() {
                 <p>
                   Approval was successful. Return to the PakPost Desktop app to finish
                   the connection and start using your remote workspace.
+                </p>
+                <p className="pp-desktop-approval-countdown">
+                  {closeAttempted
+                    ? 'You can safely close this tab manually.'
+                    : <>This tab will close in <strong>{secondsLeft}</strong> {secondsLeft === 1 ? 'second' : 'seconds'}.</>}
                 </p>
               </div>
               <div className="pp-desktop-approval-actions">

@@ -16,7 +16,7 @@ import {ScriptFormatTools} from './ScriptFormatTools.jsx';
 import {extraCodeLanguage} from '../services/extraCodeLanguages';
 import {keymap, ViewPlugin, Decoration} from '@codemirror/view';
 import {toggleLineComment} from '../services/commentEditing';
-import {MessageSquareText} from 'lucide-react';
+import {MessageSquareText, WandSparkles} from 'lucide-react';
 import {codeMirrorVariableDecoration} from '../services/codeMirrorVariables.js';
 import {bodyVariableCompletions} from '../services/bodyVariableCompletion.js';
 import {variableDescriptors} from '../../environments/services/variableExperience.js';
@@ -49,7 +49,7 @@ const jsoncCommentHighlight=ViewPlugin.fromClass(class {
   }
 },{decorations:plugin=>plugin.decorations});
 
-export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,defaultWrap,syncExternalValueImmediately=false}) {
+export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,defaultWrap,syncExternalValueImmediately=false,onBeautifyBody}) {
   const wordWrap=useWorkbenchPreferences(prefs=>prefs.wordWrap);
   const editorFontSize=useWorkbenchPreferences(prefs=>prefs.editorFontSize);
   const [localWrap,setLocalWrap]=useState(null);
@@ -58,6 +58,8 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const [query,setQuery]=useState('');
   const [findStatus,setFindStatus]=useState('');
   const editorView=useRef(null);
+  const bodyTools=!readOnly&&typeof onBeautifyBody==='function';
+  const commentSelection=()=>{if(editorView.current)toggleLineComment(editorView.current,lang);};
   const captureEditor=useCallback(view=>{editorView.current=view;},[]);
   // Apply explicit external document changes before UIW's typing latch.
   useLayoutEffect(()=>{
@@ -172,7 +174,11 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   return <div className={'pp-editor-wrap'+(fill?' pp-editor-wrap-fill':'')} style={{'--pp-editor-font':`${editorFontSize}px`,...(defaultWrap===true?{minWidth:0,maxWidth:'100%',width:'100%'}:{})}} onMouseOver={handleTokenEnter} onMouseOut={handleTokenLeave}>
     {lang==='javascript'&&scriptDiagnostics&&!readOnly&&<ScriptFormatTools editorView={editorView} value={value} formatSource={formatSource}
       onComment={allowComments?()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}:undefined}/>}
-    {allowComments&&!readOnly&&!(lang==='javascript'&&scriptDiagnostics)&&<button className="pp-editor-comment" type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}}><MessageSquareText size={14}/> <span>Comment</span></button>}
+    {bodyTools&&<div className="pp-body-toolbar pp-body-editor-tools" role="group" aria-label="Request body editor tools">
+      <button type="button" title="Beautify request body" onClick={onBeautifyBody}><WandSparkles size={15} aria-hidden="true"/> Beautify</button>
+      {allowComments&&<button type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={commentSelection}><MessageSquareText size={15} aria-hidden="true"/> Comment</button>}
+    </div>}
+    {allowComments&&!readOnly&&!bodyTools&&!(lang==='javascript'&&scriptDiagnostics)&&<button className="pp-editor-comment" type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}}><MessageSquareText size={14}/> <span>Comment</span></button>}
     {readOnly&&outputTools&&<div className="pp-ux-editor-tools"><button type="button" aria-expanded={findOpen} title="Find in output (case sensitive)" onClick={()=>{setFindOpen(v=>!v);setFindStatus('');}}><Search size={14}/> Find</button><button type="button" aria-pressed={wrap} title="Toggle word wrap" onClick={()=>setLocalWrap(!wrap)}><WrapText size={14}/> Wrap</button></div>}
     {readOnly&&outputTools&&findOpen&&<form className="pp-ux-editor-search" onSubmit={e=>{e.preventDefault();findNext(false);}}><input autoFocus aria-label="Find text in output" placeholder="Find text…" value={query} onChange={e=>{setQuery(e.target.value);setFindStatus('');}} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setFindOpen(false);}}}/><button type="button" disabled={!query} onClick={()=>findNext(true)}>Previous</button><button disabled={!query} type="submit">Next</button><span role="status">{findStatus}</span></form>}
     <CodeMirror value={value} theme={theme === 'dark' ? 'dark' : 'light'}

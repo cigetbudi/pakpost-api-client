@@ -11,6 +11,11 @@
 .pp-adaptive-workbench .pp-response-code > .pp-editor-wrap {min-height:100%;}
 .pp-adaptive-workbench :is(.pp-request-pane,.pp-response-pane) .pp-cm-editor .cm-content {padding-block:8px;}
 .pp-adaptive-workbench .pp-body-toolbar {gap:8px;}
+/* Reserve the toolbar height outside the scrolling CodeMirror document. */
+.pp-body-code:has(.pp-body-editor-tools) {min-height:310px;}
+.pp-body-code > .pp-editor-wrap-fill:has(.pp-body-editor-tools) {height:auto;min-height:0;}
+.pp-body-editor-tools + .pp-cm-fill {height:auto;min-height:260px;}
+.pp-body-editor-tools ~ .pp-cm-editor .cm-content {padding-right:8px;}
 /* Keep the provider-rendered Google button and all authentication handlers intact. */
 .pp-auth-brand-mark {width:36px;height:36px;object-fit:contain;flex:none;}
 .dialog.pp-signin-dialog {width:min(100%,400px);padding:24px;border-radius:12px;}

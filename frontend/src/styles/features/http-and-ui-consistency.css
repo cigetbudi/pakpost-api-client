@@ -67,10 +67,9 @@
 /* Selected examples stay visibly selected without changing the active request. */
 :root .pp-tree-example[aria-pressed='true'] {background:var(--accent-soft);color:var(--text)}
 .pp-tree-example {user-select:none;-webkit-user-select:none}
-/* Use the existing Request Body toolbar button styles; keep all script
-   actions in one right-aligned, wrapping row, with diagnostics on the left. */
-.pp-body-toolbar.pp-script-format-tools {justify-content:flex-end;gap:6px 8px;min-height:0;padding:6px 10px;border-bottom:1px solid var(--border-soft);font-family:var(--pp-ui-font);flex:none}
-.pp-script-format-tools>button {flex:none;white-space:nowrap}
-.pp-script-format-tools>button:disabled {opacity:.5;cursor:default}
+/* Shared editor action row: right aligned, with script diagnostics on the left. */
+.pp-body-toolbar:is(.pp-script-format-tools,.pp-body-editor-tools) {justify-content:flex-end;gap:6px 8px;min-height:0;padding:6px 10px;border-bottom:1px solid var(--border-soft);font-family:var(--pp-ui-font);flex:none}
+:is(.pp-script-format-tools,.pp-body-editor-tools)>button {flex:none;white-space:nowrap}
+:is(.pp-script-format-tools,.pp-body-editor-tools)>button:disabled {opacity:.5;cursor:default}
 .pp-body-toolbar.pp-script-format-tools>[role='status'] {flex:1 1 180px;min-width:0;margin:0 auto 0 0;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 .pp-body-toolbar.pp-script-format-tools>[data-error='true'] {color:var(--red)}
