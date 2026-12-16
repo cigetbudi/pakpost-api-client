@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-result="__RESULT__" data-theme="__THEME__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>__TITLE__</title>
+<style>
+/* Snapshot of PakPost's effective theme tokens (workbench-details.css). */
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:root,:root[data-theme="dark"]{color-scheme:dark;--bg:#0e1119;--panel:#141925;--surface2:#1a2030;--text:#eef1f9;--muted:#8894aa;--line:#303749;--accent:#83a5ff;--icon:#83a5ff;--control:#203352;--control-hover:#22293a;--ok:#69d7a5;--err:#ee8f9d;--shadow:0 9px 30px rgba(0,0,0,.25)}
+:root[data-theme="light"]{color-scheme:light;--bg:#f6f8fc;--panel:#fff;--surface2:#f0f3fa;--text:#182235;--muted:#73819b;--line:#cbd3e1;--accent:#2b4ad6;--icon:#2b4ad6;--control:#e4edff;--control-hover:#edf1fa;--ok:#23805b;--err:#bf4d62;--shadow:0 8px 24px rgba(37,67,103,.12)}
+:root[data-theme="oled"]{color-scheme:dark;--bg:#000;--panel:#080a10;--surface2:#10131b;--text:#f4f5fb;--muted:#8791a6;--line:#303443;--accent:#8ab1ff;--icon:#8ab1ff;--control:#152747;--control-hover:#161a25;--ok:#76d9a7;--err:#f298a6;--shadow:0 10px 26px rgba(0,0,0,.6)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);position:relative;isolation:isolate}main{position:relative;z-index:1;width:min(100%,420px);text-align:center}.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:36px 28px 28px;box-shadow:var(--shadow)}.brand{display:flex;align-items:center;justify-content:center;gap:10px;font-size:23px;font-weight:750;letter-spacing:-.7px}.brand svg{width:34px;height:34px;flex:none}.tag{margin:4px 0 29px;font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:650}.status{width:76px;height:76px;margin:0 auto 22px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 15%,var(--panel));color:var(--ok)}.status svg{width:42px;height:42px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.check{stroke-dasharray:40;stroke-dashoffset:0;animation:draw .55s ease-out both}h1{font-size:27px;letter-spacing:-.8px;line-height:1.2;margin:0 0 12px}p{font-size:14px;line-height:1.65;color:var(--muted);margin:0}.details{border-top:1px solid var(--line);margin-top:25px;padding-top:21px}.label{font-size:13px;font-weight:650;color:var(--ok);display:flex;align-items:center;justify-content:center;gap:7px;margin-bottom:16px}.dot{width:7px;height:7px;border-radius:50%;background:currentColor}button{font:inherit;font-weight:650;font-size:14px;width:100%;border:0;border-radius:9px;padding:12px 16px;background:var(--control);color:var(--text);cursor:pointer}button:hover{background:var(--control-hover)}button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.hint{font-size:12px;min-height:40px;margin-top:12px}.footer{font-size:11px;letter-spacing:.15px;margin:20px 0 0}.failure,.success{display:none}[data-result="success"] .success,[data-result="failure"] .failure{display:block}[data-result="success"] .status.success,[data-result="failure"] .status.failure{display:grid}[data-result="success"] .label.success,[data-result="failure"] .label.failure{display:flex}[data-result="failure"] .status{color:var(--err);background:color-mix(in srgb,var(--err) 15%,var(--panel))}[data-result="failure"] .label{color:var(--err)}[hidden]{display:none!important}@keyframes draw{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}@media(max-width:400px){body{padding:16px}.card{padding:28px 20px 22px}h1{font-size:24px}}
+
+/* Decorative, GPU-friendly coding symbols; no external images or animation JS. */
+.coding-background{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;user-select:none;color:var(--icon)}
+.coding-icon{position:absolute;display:block;opacity:.19;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;animation:float-code var(--duration) ease-in-out infinite;animation-delay:var(--delay)}
+:root[data-theme="light"] .coding-icon{opacity:.16}
+@keyframes float-code{0%,100%{transform:translate3d(-6px,8px,0) rotate(var(--tilt))}50%{transform:translate3d(14px,-18px,0) rotate(calc(var(--tilt) + 13deg))}}
+@media(max-width:650px){.coding-icon:nth-child(2n){display:none}.coding-icon{opacity:.11}}
+@media(prefers-reduced-motion:reduce){.coding-icon{transform:rotate(var(--tilt))}}
+.hint kbd{font:600 12px system-ui,sans-serif;color:var(--text);background:var(--surface2);border:1px solid var(--line);border-radius:5px;padding:2px 5px;white-space:nowrap}
+.coding-icon:nth-child(1){left:7%;top:13%;width:54px;height:54px;--tilt:-13deg;--duration:18s;--delay:-4s}
+.coding-icon:nth-child(2){left:24%;top:28%;width:43px;height:43px;--tilt:12deg;--duration:21s;--delay:-11s}
+.coding-icon:nth-child(3){left:13%;top:51%;width:58px;height:58px;--tilt:-9deg;--duration:24s;--delay:-6s}
+.coding-icon:nth-child(4){left:24%;top:77%;width:50px;height:50px;--tilt:10deg;--duration:19s;--delay:-9s}
+.coding-icon:nth-child(5){left:6%;top:88%;width:45px;height:45px;--tilt:-16deg;--duration:22s;--delay:-17s}
+.coding-icon:nth-child(6){left:33%;top:8%;width:44px;height:44px;--tilt:10deg;--duration:25s;--delay:-4s}
+.coding-icon:nth-child(7){left:66%;top:9%;width:52px;height:52px;--tilt:-12deg;--duration:20s;--delay:-13s}
+.coding-icon:nth-child(8){left:87%;top:17%;width:56px;height:56px;--tilt:15deg;--duration:24s;--delay:-8s}
+.coding-icon:nth-child(9){left:76%;top:36%;width:42px;height:42px;--tilt:-12deg;--duration:18s;--delay:-12s}
+.coding-icon:nth-child(10){left:91%;top:55%;width:48px;height:48px;--tilt:9deg;--duration:21s;--delay:-2s}
+.coding-icon:nth-child(11){left:71%;top:67%;width:51px;height:51px;--tilt:-11deg;--duration:26s;--delay:-14s}
+.coding-icon:nth-child(12){left:86%;top:86%;width:56px;height:56px;--tilt:14deg;--duration:23s;--delay:-5s}
+.coding-icon:nth-child(13){left:35%;top:91%;width:38px;height:38px;--tilt:-12deg;--duration:18s;--delay:-9s}
+.coding-icon:nth-child(14){left:64%;top:90%;width:40px;height:40px;--tilt:13deg;--duration:22s;--delay:-6s}
+</style>
+</head>
+<body>
+<div class="coding-background" aria-hidden="true">
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-17-4 22"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="M9 3H7a2 2 0 0 0-2 2v4a3 3 0 0 1-3 3 3 3 0 0 1 3 3v4a2 2 0 0 0 2 2h2m6-18h2a2 2 0 0 1 2 2v4a3 3 0 0 0 3 3 3 3 0 0 0-3 3v4a2 2 0 0 1-2 2h-2"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10m12-10v2c0 4-3 6-7 6H6"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M12 6.5h5M12 17.5h5"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="m10.7 7.7-4.4 8.6m7-8.6 4.4 8.6M8 19h8"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6m-10 4-3 3 3 3m4-6 3 3-3 3"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4m-4 5v2"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="M5 5v7m-2-5 2-2m8 0h3v7h-3zM4 16h3v5H4zm11 0v5m-2-3 2-2"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 10 9-5m-9 5L3 7m9 5v10M7.5 4.5l9 5"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="M9 3H5v18h4m6-18h4v18h-4"/></svg>
+<svg class="coding-icon" viewBox="0 0 24 24" focusable="false"><path d="m13 2-9 12h7l-1 8 10-12h-8z"/></svg>
+</div>
+<main>
+<section class="card" aria-labelledby="heading">
+<div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(5.6 8.2) scale(0.269)" fill="#086AE8" fill-rule="evenodd"><path d="M 5 176 C 0 176 -1 173 1 165 L 17 109 C 23 90 37 81 60 81 H 91 C 96 71 104 66 115 66 C 126 66 135 73 138 81 H 143 C 159 81 166 70 166 54 C 166 40 157 33 144 33 H 70 C 65 44 56 49 45 49 C 29 49 18 38 18 24 C 18 10 29 1 44 1 C 51 1 57 3 62 8 C 70 2 79 0 91 0 H 144 C 174 0 193 19 193 54 C 193 91 171 115 137 115 H 66 C 54 115 49 121 45 137 L 40 155 C 37 170 28 176 14 176 Z M 56 24 A 12 12 0 1 1 32 24 A 12 12 0 1 1 56 24 Z M 124 88 A 9 9 0 1 1 106 88 A 9 9 0 1 1 124 88 Z"/></g></svg>PakPost</div>
+<p class="tag">API WORKBENCH</p>
+<div class="status success" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path class="check" d="m14 24 7 7 13-14"/></svg></div>
+<div class="status failure" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path d="m18 18 12 12m0-12L18 30"/></svg></div>
+<h1 id="heading">__HEADING__</h1>
+<p class="success">Your Google account is now connected to PakPost Desktop. Return to the app to continue working.</p>
+<p class="failure">Sign-in was not completed. Return to PakPost Desktop and try again.</p>
+<div class="details">
+<div class="label success"><span class="dot"></span>Authentication complete</div>
+<div class="label failure"><span class="dot"></span>Authentication incomplete</div>
+<button type="button" id="close-tab" hidden>Close tab</button>
+<p class="hint" id="hint">You can safely close this browser tab manually.</p>
+<p class="hint" id="manual-close" hidden role="status">Close this tab with <kbd id="close-shortcut">Ctrl+W</kbd> or the browser tab’s close button.</p>
+</div>
+</section>
+<p class="footer">Secure authentication &middot; PakPost Desktop</p>
+</main>
+<script>
+(() => {
+  // Remove the OAuth query from this history entry without making another request.
+  try { history.replaceState(null, '', '/oauth2redirect'); } catch (_) {}
+  const hint = document.getElementById('hint');
+  const button = document.getElementById('close-tab');
+  const manual = document.getElementById('manual-close');
+  const shortcut = document.getElementById('close-shortcut');
+  shortcut.textContent = /Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform || navigator.platform || '') ? '⌘+W' : 'Ctrl+W';
+  let timer, attempted = false;
+  function closeTab() {
+    if (attempted) return;
+    attempted = true;
+    clearInterval(timer);
+    // An external browser tab is not necessarily script-closable. Make one
+    // best-effort request; if it remains open, show the real manual action.
+    try { window.close(); } catch (_) {}
+    button.hidden = true;
+    hint.hidden = true;
+    manual.hidden = false;
+  }
+  button.hidden = false;
+  button.addEventListener('click', closeTab);
+  if (document.documentElement.dataset.result !== 'success') return;
+  const deadline = Date.now() + 5000;
+  function tick() {
+    const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    if (!seconds) { closeTab(); return; }
+    hint.textContent = `Attempting to close this tab in ${seconds}s. You can close it manually anytime.`;
+  }
+  timer = setInterval(tick, 250);
+  tick();
+})();
+</script>
+</body>
+</html>

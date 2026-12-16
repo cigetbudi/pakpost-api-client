@@ -6,9 +6,14 @@ using Pakpost.Application.Common.Interfaces;
 namespace Pakpost.Infrastructure.Services;
 public sealed class GoogleIdentityVerifier(IConfiguration configuration) : IGoogleIdentityVerifier
 {
-    public async Task<GoogleIdentity> VerifyAsync(string idToken, CancellationToken ct)
+    public Task<GoogleIdentity> VerifyAsync(string idToken, CancellationToken ct)
+        => VerifyAudienceAsync(idToken, configuration["Google:ClientId"], ct);
+
+    public Task<GoogleIdentity> VerifyDesktopAsync(string idToken, CancellationToken ct)
+        => VerifyAudienceAsync(idToken, configuration["Google:DesktopClientId"], ct);
+
+    private static async Task<GoogleIdentity> VerifyAudienceAsync(string idToken, string? clientId, CancellationToken ct)
     {
-        var clientId = configuration["Google:ClientId"];
         if (string.IsNullOrWhiteSpace(clientId))
             throw AppException.BadRequest("Google sign-in is not enabled");
         if (string.IsNullOrWhiteSpace(idToken) || idToken.Length > 8192)

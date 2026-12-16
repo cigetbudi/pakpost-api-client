@@ -16,7 +16,9 @@ public sealed class GoogleLoginHandler(
 {
     public async ValueTask<LoginResult> Handle(GoogleLoginCommand command, CancellationToken ct)
     {
-        var google = await verifier.VerifyAsync(command.Credential, ct);
+        var google = command.DesktopOAuth
+            ? await verifier.VerifyDesktopAsync(command.Credential, ct)
+            : await verifier.VerifyAsync(command.Credential, ct);
         var linked = await identities.FindByProviderSubjectAsync("google", google.Subject, ct);
         User user;
         if (linked is not null)
