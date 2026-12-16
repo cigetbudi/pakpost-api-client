@@ -13,8 +13,9 @@ export function variableDescriptors(text,values={},definitions=[]) {
     const definition=details.get(part.key);
     const restricted=Boolean(definition?.isRedacted);
     const defined=Object.prototype.hasOwnProperty.call(values,part.key)&&!restricted;
-    return {...part,type:restricted?'restricted':defined?'known':'missing',
-      sensitive:isSensitiveVariable(part.key,definition),value:defined?String(values[part.key]??''):null};
+    const value=defined?String(values[part.key]??''):null;
+    return {...part,type:restricted?'restricted':!defined?'missing':value===''?'empty':'known',
+      sensitive:isSensitiveVariable(part.key,definition),value};
   });
 }
 

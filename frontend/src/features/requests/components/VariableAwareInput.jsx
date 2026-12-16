@@ -23,14 +23,15 @@ export function VariablePopover({item,anchor,source,onEditVariable,onOpenEnviron
   const width=Math.min(300,Math.max(220,window.innerWidth-16));
   const left=Math.max(8,Math.min(anchor.left,window.innerWidth-width-8));
   const top=anchor.bottom+8+198>window.innerHeight?Math.max(8,anchor.top-218):anchor.bottom+8;
-  const known=item.type==='known';
+  const empty=item.type==='empty';
+  const known=item.type==='known'||empty;
   const restricted=item.type==='restricted';
-  const masked=item.sensitive&&!revealed;
+  const masked=item.sensitive&&!revealed&&!empty;
   async function save(e){e.preventDefault();if(!onEditVariable)return;
     setBusy(true);setError('');try{await onEditVariable(item.key,draft);onClose();}catch(err){setError(err?.message||'Could not save variable.');}finally{setBusy(false);}}
   return createPortal(<div className="pp-var-popover" role="dialog" aria-label={`Variable ${item.key}`} style={{left,top,width}}
     onMouseDown={e=>e.stopPropagation()} onMouseEnter={onMouseEnter} onMouseLeave={e=>{if(!editing)onMouseLeave?.(e)}}>
-    <div className="pp-var-popover-head"><span className="pp-var-popover-name">{'{{'+item.key+'}}'}</span><span className={`pp-var-status pp-var-status-${item.type}`}>{item.dynamic?'Dynamic':restricted?'Restricted':known?'Resolved':'Unresolved'}</span><button type="button" className="pp-var-close" onClick={onClose} aria-label="Close variable details"><X size={14}/></button></div>
+    <div className="pp-var-popover-head"><span className="pp-var-popover-name">{'{{'+item.key+'}}'}</span><span className={`pp-var-status pp-var-status-${item.type}`}>{item.dynamic?'Dynamic':restricted?'Restricted':empty?'Empty value':known?'Resolved':'Unresolved'}</span><button type="button" className="pp-var-close" onClick={onClose} aria-label="Close variable details"><X size={14}/></button></div>
     <div className="pp-var-popover-source">{item.dynamic?'Generated locally per request':source||'Active environment'}</div>
     {item.dynamic?<p className="pp-var-message">{item.description}. Generated when building a request; repeated references share a value within that request.</p>:editing?<form onSubmit={save} className="pp-var-edit-form">
       <label>Variable value<input ref={input} type={item.sensitive&&!revealed?'password':'text'} value={draft} onChange={e=>setDraft(e.target.value)} autoComplete="off" spellCheck={false}/></label>
@@ -38,7 +39,7 @@ export function VariablePopover({item,anchor,source,onEditVariable,onOpenEnviron
       {error&&<p role="alert" className="pp-var-edit-error">{error}</p>}
       <div className="pp-var-edit-actions"><button type="button" onClick={()=>setEditing(false)} disabled={busy}>Cancel</button><button type="submit" disabled={busy}><Check size={13}/> {busy?'Saving…':'Save'}</button></div>
     </form>:<>
-      {known?<div className="pp-var-value-row"><span className="pp-var-value" aria-label={masked?'Hidden secret value':'Resolved variable value'}>{masked?'••••••••••••':item.value||'(empty value)'}</span>{item.sensitive&&<button type="button" className="pp-var-reveal" aria-label={revealed?'Hide value':'Reveal value'} onClick={()=>setRevealed(v=>!v)}>{revealed?<EyeOff size={15}/>:<Eye size={15}/>}</button>}</div>
+      {known?<div className="pp-var-value-row"><span className="pp-var-value" aria-label={empty?'Empty variable value':masked?'Hidden secret value':'Resolved variable value'}>{masked?'••••••••••••':item.value||'(empty value)'}</span>{item.sensitive&&!empty&&<button type="button" className="pp-var-reveal" aria-label={revealed?'Hide value':'Reveal value'} onClick={()=>setRevealed(v=>!v)}>{revealed?<EyeOff size={15}/>:<Eye size={15}/>}</button>}</div>
       :<p className="pp-var-message">{restricted?'This workspace variable is restricted for your account.':'No value in the active variable scopes.'}</p>}
       {restricted?<p className="pp-var-message">Ask a workspace administrator to manage this value.</p>
       :onEditVariable?<button type="button" className="pp-var-edit-trigger" onClick={()=>{setDraft(known?item.value:'');setEditing(true);}}><Pencil size={14}/> {known?'Edit variable':'Create variable'}</button>
@@ -63,7 +64,7 @@ export function VariableOverlay({value,variables={},definitions=[],source,onEdit
   return <>
     {value&&<div className={`pp-variable-highlight ${className}`} aria-hidden="false" ref={visualRef}>
       {items.map((part,i)=>!part.key?<span className="pp-var-text" aria-hidden="true" key={i}>{part.text}</span>
-        :<button type="button" key={i} className={`pp-env-token pp-env-token-${part.type} pp-var-token`} aria-label={`Variable ${part.key}, ${part.type==='known'?'resolved':part.type==='restricted'?'restricted':'unresolved'}`} onMouseEnter={e=>{clear();setActive(part.key);setPosition(e.currentTarget.getBoundingClientRect());}}
+        :<button type="button" key={i} className={`pp-env-token pp-env-token-${part.type} pp-var-token`} aria-label={`Variable ${part.key}, ${part.type==='known'?'resolved':part.type==='empty'?'empty value':part.type==='restricted'?'restricted':'unresolved'}`} onMouseEnter={e=>{clear();setActive(part.key);setPosition(e.currentTarget.getBoundingClientRect());}}
           onMouseLeave={leave} onFocus={e=>{clear();setActive(part.key);setPosition(e.currentTarget.getBoundingClientRect());}}
           onClick={e=>{e.preventDefault();clear();setActive(part.key);setPosition(e.currentTarget.getBoundingClientRect());}}>{part.text}</button>)}
     </div>}

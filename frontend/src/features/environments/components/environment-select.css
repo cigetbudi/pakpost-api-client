@@ -1,0 +1,10 @@
+/* Match existing RetroSelect surfaces; search stays above five scrollable rows. */
+.pp-select-popover.pp-environment-select-menu {overflow:hidden;padding:5px;}
+.pp-environment-select-search {height:31px;display:flex;align-items:center;gap:7px;margin:0 0 6px;padding:0 8px;border:1px solid var(--border);border-radius:5px;background:var(--editor);color:var(--muted);box-sizing:border-box;}
+.pp-environment-select-search:focus-within {border-color:var(--accent);}
+.pp-environment-select-search svg {flex:none;}
+.pp-environment-select-search input {width:100%;min-width:0;height:100%;border:0;background:transparent;outline:none;color:var(--text);font:inherit;font-size:12px;}
+.pp-environment-select-list {position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;}
+.pp-environment-select-list .pp-select-option {height:36px;min-height:36px;max-height:36px;box-sizing:border-box;padding:0 10px;}
+.pp-environment-select-list .pp-select-option span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pp-environment-select-empty {height:36px;display:flex;align-items:center;padding:0 10px;color:var(--muted);font-size:12px;}
