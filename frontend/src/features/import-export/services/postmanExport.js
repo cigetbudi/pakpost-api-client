@@ -3,16 +3,20 @@ import {blankDraft,sanitizeRows} from './draftFormat.js';
 import {isCredentialName,isHeaderReference,isVariableReference,redactCredentialUrl} from '../../requests/services/credentialPolicy.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
 import {postmanExampleRequest} from '../../requests/services/requestExampleSnapshot.js';
+import {toPostmanUrl} from '../../requests/services/postmanUrl.js';
+import {formatPostmanResponse,postmanExampleLabel,postmanResponseCode,postmanResponseStatus} from './postmanResponseFormat.js';
 import {collectionPostmanEvents} from '../../collections/services/collectionScripts.js';
 function pmEvent(listen,code){return {listen,script:{type:'text/javascript',exec:code.split('\n')}};}
 function pmResponse(example){
+  const code=postmanResponseCode(example.statusCode,example.reasonPhrase);
+  const formatted=example.isBinary?{body:String(example.body||''),language:'text'}:formatPostmanResponse(example.body,example.contentType);
   return {
-    name:example.name||'Example',
-    status:example.reasonPhrase||'',
-    code:Number(example.statusCode||0)||0,
+    name:postmanExampleLabel(code,example.name),
+    status:postmanResponseStatus(code,example.reasonPhrase),
+    code,
     header:Object.entries(example.headers||{}).map(([key,value])=>({key,value:String(value??'')})),
-    body:String(example.body||''),
-    _postman_previewlanguage:String(example.contentType||'').includes('json')?'json':'text'
+    body:formatted.body,
+    _postman_previewlanguage:formatted.language
   };
 }
 export function safeExportDraft(draft,includeSecrets=false){
@@ -29,8 +33,7 @@ export function safeExportDraft(draft,includeSecrets=false){
 export function createPostmanCollection(drafts,{includeSecrets=false,name='Pakpost requests'}={}){
   const items=drafts.map(d=>{
     const r=safeExportDraft(d,includeSecrets);
-    const enabledParams=r.params.filter(x=>x.key&&x.enabled!==false);
-    const request={method:r.method||'GET',header:r.rows.filter(x=>x.key).map(x=>({key:x.key,value:x.value,type:'text',description:x.description||'',disabled:x.enabled===false})),url:{raw:r.url+(enabledParams.length?(r.url.includes('?')?'&':'?')+new URLSearchParams(enabledParams.map(x=>[x.key,x.value])).toString():'') ,query:r.params.filter(x=>x.key).map(x=>({key:x.key,value:x.value,description:x.description||'',disabled:x.enabled===false}))},description:r.documentation||'Exported from Pakpost'};
+    const request={method:r.method||'GET',header:r.rows.filter(x=>x.key).map(x=>({key:x.key,value:x.value,type:'text',description:x.description||'',disabled:x.enabled===false})),url:toPostmanUrl(r.url,r.params),description:r.documentation||'Exported from Pakpost'};
     if(r.authType==='bearer')request.auth={type:'bearer',bearer:[{key:'token',value:r.bearerToken,type:'string'}]};
     if(r.authType==='basic')request.auth={type:'basic',basic:[{key:'username',value:r.basicUsername||'',type:'string'},{key:'password',value:r.basicPassword||'',type:'string'}]};
     if(r.authType==='apiKey')request.auth={type:'apikey',apikey:[{key:'key',value:r.apiKeyName||'X-API-Key',type:'string'},{key:'value',value:r.apiKeyValue||'',type:'string'},{key:'in',value:r.apiKeyIn||'header',type:'string'}]};

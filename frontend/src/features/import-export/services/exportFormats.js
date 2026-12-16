@@ -1,10 +1,11 @@
 import {exportBrunoCollection,exportBrunoEnvironment} from './brunoJson.js';
+import {exportHoppscotchCollection,exportHoppscotchEnvironment} from './hoppscotchExport.js';
 /** Small, dependency-free exporters. Never send data to a remote conversion service. */
 import {createPostmanCollection,createLocalPostmanExport,safeExportDraft} from './importExport.js';
 import {exportInsomniaV4Collection} from './portableFormats.js';
 
 const safeName = name => String(name || 'Pakpost export').replace(/[^a-z0-9_-]+/gi,'_').slice(0,90);
-export const exportFileName=(name,format,kind='collection')=>`${safeName(name)}.${format==='openapi'?'openapi.json':format==='insomnia'?'insomnia_v4.json':format==='bruno'?(kind==='environment'?'bruno_environment.json':'bruno_collection.json'):kind==='environment'?'postman_environment.json':'postman_collection.json'}`;
+export const exportFileName=(name,format,kind='collection')=>`${safeName(name)}.${format==='openapi'?'openapi.json':format==='insomnia'?'insomnia_v4.json':format==='hoppscotch'?(kind==='environment'?'hoppscotch_environment.json':'hoppscotch_collection.json'):format==='bruno'?(kind==='environment'?'bruno_environment.json':'bruno_collection.json'):kind==='environment'?'postman_environment.json':'postman_collection.json'}`;
 export const exportPostmanEnvironment=(environment,{includeSecrets=false}={})=>({
   id:String(environment.id||'pakpost-export'),name:environment.name||'Pakpost environment',
   values:(environment.variables||[]).filter(v=>v.key?.trim()).map(v=>({
@@ -146,6 +147,7 @@ export function exportOpenApiCollection(drafts,{name='Pakpost collection',includ
 }
 export function exportCollectionByFormat(drafts,{name='Pakpost collection',format='postman',includeSecrets=false,localCollection=null,documentation='',folderDocs={}}={}){
   const doc=localCollection?.documentation??documentation;const folders=localCollection?.folderDocs??folderDocs;
+  if(format==='hoppscotch')return exportHoppscotchCollection(drafts,{name,includeSecrets,localCollection,documentation:doc,folderDocs:folders});
   if(format==='bruno')return exportBrunoCollection(drafts,{name,includeSecrets,localCollection,documentation:doc,folderDocs:folders});
   if(format==='openapi')return exportOpenApiCollection(drafts,{name,includeSecrets,documentation:doc,folderDocs:folders});
   if(format==='insomnia')return exportInsomniaV4Collection(drafts,{name,includeSecrets,documentation:doc,folderDocs:folders,preScript:localCollection?.preScript,postScript:localCollection?.postScript});
@@ -153,6 +155,7 @@ export function exportCollectionByFormat(drafts,{name='Pakpost collection',forma
   const exported=createPostmanCollection(drafts,{name,includeSecrets});return {...exported,info:{...exported.info,description:doc||exported.info.description}};
 }
 export function exportEnvironmentByFormat(env,{format='postman',includeSecrets=false}={}){
+  if(format==='hoppscotch')return exportHoppscotchEnvironment(env,{includeSecrets});
   if(format==='bruno')return exportBrunoEnvironment(env,{includeSecrets});
   return format==='openapi'?exportOpenApiEnvironment(env,{includeSecrets}):format==='insomnia'?exportInsomniaV4Environment(env,{includeSecrets}):exportPostmanEnvironment(env,{includeSecrets});
 }

@@ -1,0 +1,7 @@
+.pp-history-payload{display:grid;gap:10px;min-width:0;max-height:65vh;overflow:auto;padding:2px 2px 12px}
+.pp-history-url{overflow-wrap:anywhere;color:var(--text2);font:12px/1.6 'JetBrains Mono',monospace}
+.pp-history-payload-tabs{display:flex;gap:8px}
+.pp-history-payload-tabs button{border:1px solid var(--border);padding:7px 12px;border-radius:6px;color:var(--text2)}
+.pp-history-payload-tabs button[aria-pressed='true']{background:var(--action);border-color:var(--action);color:#fff}
+.pp-history-payload pre{margin:0;max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;background:var(--editor);color:var(--text);padding:10px;font:12px/1.5 'JetBrains Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.pp-history-payload strong{font-size:12px}

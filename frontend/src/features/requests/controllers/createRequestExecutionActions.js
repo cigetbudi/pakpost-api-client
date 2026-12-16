@@ -1,3 +1,4 @@
+import {createSessionHistoryEntry} from '../services/sessionHistory.js';
 // Request workbench actions. Stateless factory: shared logic remains scoped to the mounted App.
 // Dependencies are passed from the current render; no singleton store or persist middleware.
 export function createRequestExecutionActions(dependencies) {
@@ -65,6 +66,7 @@ export function createRequestExecutionActions(dependencies) {
       const controller=new AbortController();
       const canCancel=interceptorMode==='browser'||interceptorMode==='native'||(interceptorMode==='proxy'&&!globalThis.window?.__TAURI_INTERNALS__);
       const tabId=activeTabRef.current;
+      const historyEpochAtSend=dependencies.historyEpoch?.current;
       executionRef.current={controller,canCancel,tabId};
       setOpenTabs(tabs=>tabs.some(t=>t.id===tabId&&(t.preview||t.implicitFallback))?tabs.map(t=>t.id===tabId?{...t,preview:false,implicitFallback:false}:t):tabs);
       const executionId=globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -88,7 +90,7 @@ export function createRequestExecutionActions(dependencies) {
           environmentValues,collectionValues,trace,
           loadCollectionSettings:sourceAtSend?.collectionId?async()=>{
             if(sourceAtSend.scope==='workspace'&&sourceAtSend.workspaceId!==selectedWs)throw Error('Select the request workspace before sending.');
-            const savedData=await readSavedCollectionVariables(sourceAtSend,{reload:true});
+            const savedData=await readSavedCollectionVariables(sourceAtSend);
             return {values:readCollectionVariables(sessionCollectionVariables.current,collectionKey,savedCollectionVariableMap(savedData.variables)),
               preScript:savedData.preScript||'',postScript:savedData.postScript||''};
           }:null,
@@ -111,8 +113,11 @@ export function createRequestExecutionActions(dependencies) {
         draftsRef.current[tabId]={...draftsRef.current[tabId],result:r,resTab:'body',scriptLog:logs,scriptTests:tests,scriptError,scriptDiagnostic};
         if(tabId===activeTabRef.current){setResult(r);setResTab('body');setScriptLog(logs);setScriptTests(tests);setScriptError(scriptError);setScriptDiagnostic(scriptDiagnostic);}
         setOpenTabs(t=>t.map(x=>x.id===tabId?{...x,status:r.statusCode}:x));
-        if(!isReadOnlyCloudTab(openTabsRef.current.find(t=>t.id===tabId),canEditCloud,selectedWs))
-          setRecent(old=>[{method,url:command.url,status:r.statusCode,elapsed:r.elapsedMs,body,rows:rows.map(x=>({...x}))},...old].slice(0,20));
+        if(historyEpochAtSend===dependencies.historyEpoch?.current&&(!dependencies.historyIsCurrent||dependencies.historyIsCurrent())&&!isReadOnlyCloudTab({source:sourceAtSend},canEditCloud,selectedWs)){
+          try{const entry=createSessionHistoryEntry(command,r,dependencies.historyScope);
+            setRecent(old=>[entry,...old].slice(0,20));
+          }catch{/* History capture must not change a successful HTTP response. */}
+        }
       }catch(e){
         if(runToken!==currentTokenRef.current)return;
         if(controller.signal.aborted){

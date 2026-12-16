@@ -1,6 +1,7 @@
 import {useCollectionGroup} from './CollectionGroupControls.jsx';
 import {Skeleton,EmptyState} from '../../../components/ui/AsyncFeedback.jsx';
-import React, {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
+import React, {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {HistoryPayloadDialog} from '../../requests/components/HistoryPayloadDialog.jsx';
 import {installExplorerPointerDrag} from '../services/explorerPointerDrag.js';
 import {installExplorerKeyboard,handleExplorerDisclosure} from '../services/explorerKeyboard.js';
 import {createPortal} from 'react-dom';
@@ -31,6 +32,8 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
   const { explorerTab, token, envScope, selectedWs, workspaces, environmentContext } = data;
   const { currentEnvironments, activeEnvId, activeWorkspace, selfMember, theme, openTabs } = data;
   const { activeTabId, localEnvironments, localCollections, recent, activeCollectionTarget=null } = data;
+  const [historyEntry,setHistoryEntry]=useState(null);
+  useEffect(()=>{if(historyEntry&&(explorerTab!=='history'||!recent.includes(historyEntry)))setHistoryEntry(null);},[recent,historyEntry,explorerTab]);
   const activeRequestTabId=activeCollectionTarget?null:activeTabId;
   const activeRequestTab=openTabs.find(t=>t.id===activeRequestTabId);
   const localActive=activeExplorerTarget(activeRequestTab,activeCollectionTarget,'local');
@@ -91,7 +94,8 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
           <ImportExportSidebar requests={openTabs.map(t=>({...draftsRef.current[t.id],...(t.id===activeTabId?snapshot():{}),name:t.name}))}
             environments={localEnvironments} localCollections={localCollections} canEditCloud={canEditCloud} canEditEnvironments={canWorkspace(selfMember,'environment.write')} cloudCollections={collections} cloudEnvironments={envScope===STORAGE_WORKSPACE?currentEnvironments:[]} onCloudExport={openExportChoice} onImport={importRequestsAndEnvironments} onMessage={setNotice} authenticated={!!token} workspaceName={activeWorkspace?.name||''} onLogin={()=>{setAuthMode('login');setAuthOpen(true)}} theme={isDarkAppearance(theme)?'dark':'light'}/> : explorerTab === 'history' ? <>
           <div className="pp-side-subhead"><span>RECENT REQUESTS</span><span>{recent.length}</span></div>
-          {recent.length ? <div className="pp-side-scroll">{recent.map((r, i) => <button key={`${i}-${r.url}`} className="pp-history-item" onClick={() => loadRequest(r)}><span className={`pp-http-label ${r.method.toLowerCase()}`}>{r.method}</span><span className="pp-history-main"><strong>{(() => { try { return new URL(r.url).pathname || '/'; } catch { return r.url; } })()}</strong><small>{r.url}</small></span><span className={r.status < 400 ? 'pp-history-ok' : 'pp-history-bad'}>{r.status}</span></button>)}</div> : <div className="pp-explorer-empty"><History size={23}/><strong>No history yet</strong><span>Requests you send during this session will appear here.</span></div>}
+          {recent.length ? <div className="pp-side-scroll">{recent.map((r, i) => <button key={`${i}-${r.url}`} className="pp-history-item" onClick={() => setHistoryEntry(r)}><span className={`pp-http-label ${r.method.toLowerCase()}`}>{r.method}</span><span className="pp-history-main"><strong>{(() => { try { return new URL(r.url).pathname || '/'; } catch { return r.url; } })()}</strong><small>{r.url}</small></span><span className={r.status < 400 ? 'pp-history-ok' : 'pp-history-bad'}>{r.status}</span></button>)}</div> : <div className="pp-explorer-empty"><History size={23}/><strong>No history yet</strong><span>Requests you send during this session will appear here.</span></div>}
+          {historyEntry&&recent.includes(historyEntry)&&<HistoryPayloadDialog entry={historyEntry} onClose={()=>setHistoryEntry(null)}/>}
         </> : <>
           {token&&collectionsScope===STORAGE_WORKSPACE&&<div className="pp-compact-workspace"><Layers3 size={15}/><span>Workspace</span><RetroSelect ariaLabel="Switch workspace" title="Switch workspace" value={selectedWs} onChange={setSelectedWs} options={workspaces.map(w=>({value:w.id,label:w.name}))}/><button type="button" title="Manage workspace" aria-label="Manage workspace" onClick={()=>navigate('workspace')}><Settings2 size={15}/></button></div>}
           <div className="pp-collections-toolbar">

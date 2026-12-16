@@ -1,3 +1,4 @@
+import {createCollectionSettingsCache} from '../../features/collections/services/collectionSettingsCache.js';
 import { loadDesktopEnvironments, saveDesktopEnvironments } from '../../features/environments/services/desktopEnvironmentRepository.js';
 import { loadDesktopHistory, saveDesktopHistory } from '../../features/requests/services/desktopHistoryRepository.js';
 import { createActiveEnvironmentBridge } from '../../features/environments/controllers/createActiveEnvironmentBridge.js';
@@ -250,6 +251,14 @@ export function useWorkbenchController() {
   const selectedWorkspaceRef=useRef(selectedWs);
   selectedWorkspaceRef.current=selectedWs;
   const collectionWorkbench=useCollectionWorkbenchTabs(JSON.stringify([token,me?.id,authSessionRevision,selectedWs,storageScope,membershipRevision]));
+  const settingsCacheRef=useRef(null);
+  if(!settingsCacheRef.current)settingsCacheRef.current=createCollectionSettingsCache();
+  const settingsCache=settingsCacheRef.current;
+  const historyScope=useMemo(()=>({}),[collectionWorkbench.scopeKey]);
+  const historyEpoch=useRef(0);
+  const cacheLiveRef=useRef(false);
+  const visibleHistory=useMemo(()=>recent.filter(entry=>!entry.historyScope||entry.historyScope===historyScope),[recent,historyScope]);
+  useEffect(()=>{settingsCache.clear();setRecent(old=>old.filter(entry=>!entry.historyScope||entry.historyScope===historyScope));},[historyScope,settingsCache]);
   useWorkspaceViewPreferencePersistence({
     token, me, storageScope, selectedWs, workspaces, storage: localStorage,
   });
@@ -416,6 +425,7 @@ export function useWorkbenchController() {
   function createCollectionDraft(...args) { collectionWorkbench.request(); return collectionActions.createCollectionDraft(...args); }
   const { collectionTargetKey, readSavedCollectionVariables, reloadCollectionVariables, saveCollectionVariableDefaults, applyCollectionVariableSession, resetCollectionVariableSession } = createCollectionVariableActions({
     api, canWorkspace, collectionVariableKey, collectionVariablesData, collectionVariablesFetchId, collectionVariablesTarget,
+    settingsCache,cacheLive:cacheLiveRef.current&&realtimeStatus==='live',selectedWs,scopeKey:collectionWorkbench.scopeKey,scopeRef:collectionWorkbench.scopeRef,
     getMessage, localCollections, me, refreshSessionEnvironment, resetCollectionVariables, rows,
     savedCollectionVariablesCache, selfMember, sessionCollectionVariables, setCollectionVariablesBusy, setCollectionVariablesData, setCollectionVariablesError,
     setCollectionVariablesLoading, setCollectionVariablesTarget, setLocalCollections, token, validateCollectionVariableRows, writeCollectionVariables,
@@ -579,9 +589,9 @@ export function useWorkbenchController() {
   useWorkspaceRealtimeLifecycle({
     enabled: membershipEnabled,
     token, workspaceId:selectedWs, sessionRevision:authSessionRevision,
-    onEvent:event=>{if(collectionsScope===STORAGE_WORKSPACE)enqueueWorkspaceChange(event);},
+    onEvent:event=>{if(event?.kind?.startsWith('collection.'))settingsCache.clear();if(collectionsScope===STORAGE_WORKSPACE)enqueueWorkspaceChange(event);},
     onMemberJoined:onWorkspaceMemberJoined,
-    onStatus:setRealtimeStatus,
+    onStatus:status=>{if(cacheLiveRef.current&&status!=='live')settingsCache.clear();cacheLiveRef.current=status==='live';setRealtimeStatus(status);},
     onDesktopPoll:(checkpoint,active)=>{
       if(collectionsScope!==STORAGE_WORKSPACE)return;
       const auth=currentTokenRef.current, ws=selectedWorkspaceRef.current;
@@ -597,10 +607,12 @@ export function useWorkbenchController() {
     },
 
     onReset:()=>{
+      cacheLiveRef.current=false;settingsCache.clear();
       realtimeQueueRef.current=[];
       if(realtimeTimerRef.current){clearTimeout(realtimeTimerRef.current);realtimeTimerRef.current=null;}
     },
     onAccessChanged:(workspaceId,auth)=>{
+      settingsCache.clear();historyEpoch.current++;setRecent(old=>old.filter(entry=>!entry.historyScope));
       const version=++membersLoadVersion.current;
       const epoch=authEpochRef.current;
       return api(`/api/workspaces/${workspaceId}/members`,'GET',undefined,auth)
@@ -761,6 +773,7 @@ export function useWorkbenchController() {
   });
   // Request operations use the same Workbench state as the old inline handlers.
   const requestActions = createRequestExecutionActions({
+    historyScope,historyIsCurrent:()=>collectionWorkbench.scopeRef.current===collectionWorkbench.scopeKey,historyEpoch,
     activeEnvironment, activeSessionEnvironmentKey, activeTabRef, api, appendConsoleEvent, applyScriptVariables,
     binaryFile, body, buildOutgoing, canEditCloud, canWriteEnvironment, collectionVariableKey,
     currentTokenRef, executionRef, dispatchRequest, draftsRef, envScope, executeWorkbenchRequest, formFields,
@@ -806,7 +819,7 @@ export function useWorkbenchController() {
     rightWidth, WorkbenchNavigation, Code2, FileUp, History, Layers3, PanelLeftClose,
     PanelLeftOpen, Variable, endRightResize, explorerTab, resizeRight, resizingRight,
     setPage, setRightWidth, setSidebarCollapsed, WorkbenchExplorer, environmentContext, selfMember, openTabs,
-    activeTabId, localEnvironments, localCollections, recent, collectionsScope,
+    activeTabId, localEnvironments, localCollections, recent:visibleHistory, collectionsScope,
     explorerSearch, collectionSort, busyAction, canEditCloud, creatingLocalCollection, localCollectionName, collections,
     visibleLocalCollections, localExpandAllSignal, revealLocalDraft, visibleCollections, expandedCollections, selectedCol, workspaceRequestLists,
     WORKSPACE_DRAG, workspaceSorted, expandedWorkspaceExamples, setSelectedWs, setExpandedCollections, navigate, setAuthMode, persistEnvironment,
@@ -857,7 +870,7 @@ export function useWorkbenchController() {
     setCollectionImportError, setCollectionImportFile, setCollectionImportOpen, setConflictDialog, setExampleDescription, setExampleName, setSaveCollection,
     setSaveExampleOpen, setSaveLocalCollection, setSaveName, setSaveOpen, setSaveScope, setSaveWs, setVersionDialog,
     statusTone, submitCollectionImport, versionDialog, workspaceDraft, runnerTarget, CollectionRunner, closeRunner,
-    collectionWorkbench, collectionPanelContext:{api,canWorkspace,localCollections,me,refreshSessionEnvironment,savedCollectionVariablesCache,selfMember,sessionCollectionVariables,setLocalCollections,token,theme,scopeKey:collectionWorkbench.scopeKey,scopeRef:collectionWorkbench.scopeRef},
+    collectionWorkbench, collectionPanelContext:{settingsCache,cacheLive:cacheLiveRef.current&&realtimeStatus==='live',selectedWs,api,canWorkspace,localCollections,me,refreshSessionEnvironment,savedCollectionVariablesCache,selfMember,sessionCollectionVariables,setLocalCollections,token,theme,scopeKey:collectionWorkbench.scopeKey,scopeRef:collectionWorkbench.scopeRef},
     api, dispatchRequest, PakpostConsole, consoleEvents, clearConsoleEvents, navigateConsoleEvent, FastTooltip,
   };
 }

@@ -1,7 +1,8 @@
 // Documentation snapshot of the transport command, not a wire capture.
 // Never retain binary/file bytes, auth configuration, or known credential values.
 import {isCredentialName} from './credentialPolicy.js';
-import {exampleSnapshotUrl,exampleSnapshotQueryRows} from './exampleSnapshotUrl.js';
+import {exampleSnapshotUrl} from './exampleSnapshotUrl.js';
+import {toPostmanUrl} from './postmanUrl.js';
 import {resolveVars} from './requestVariableResolution.js';
 const REDACTED='[REDACTED]';
 const sensitive=(name,custom='')=>isCredentialName(name,custom)||/token|secret|password|passwd|authorization|cookie|credential|signature|api[-_]?key|private[-_]?key/i.test(String(name));
@@ -42,8 +43,8 @@ export function captureRequestExample(command,auth={},vars={}){
 }
 export function postmanExampleRequest(snapshot){
   const s=sanitizeRequestExampleSnapshot(snapshot);if(!s)return null;
-  const request={method:s.method,header:Object.entries(s.headers).map(([key,value])=>({key,value,type:'text'})),url:{raw:s.url,query:exampleSnapshotQueryRows(s.url)},description:(s.source==='openapi'?'OpenAPI contract example, not a recorded request.':s.source==='imported'?'Imported request example (not a wire capture).':'Captured request snapshot (known credentials redacted; not a wire capture).')+(s.truncated?' Snapshot incomplete.':'')};
-  if(s.bodyMode==='raw')request.body={mode:'raw',raw:s.body};
+  const request={method:s.method,header:Object.entries(s.headers).map(([key,value])=>({key,value,type:'text'})),url:toPostmanUrl(s.url),description:(s.source==='openapi'?'OpenAPI contract example, not a recorded request.':s.source==='imported'?'Imported request example (not a wire capture).':'Captured request snapshot (known credentials redacted; not a wire capture).')+(s.truncated?' Snapshot incomplete.':'')};
+  if(s.bodyMode==='raw')request.body={mode:'raw',raw:s.body,options:{raw:{language:s.contentType.includes('json')?'json':s.contentType.includes('xml')?'xml':s.contentType.includes('html')?'html':'text'}}};
   if(s.bodyMode==='urlencoded'||s.bodyMode==='multipart')request.body={mode:s.bodyMode==='multipart'?'formdata':'urlencoded',[s.bodyMode==='multipart'?'formdata':'urlencoded']:s.formFields.map(f=>f.fileName?{key:f.key,type:'file',src:f.fileName}:{key:f.key,type:'text',value:f.value??''})};
   if(s.bodyMode==='binary')request.body={mode:'file',file:{src:s.fileName}};
   return request;

@@ -34,7 +34,7 @@ export function parseEnvironmentDocument(data){
   const doc=object(data);
   if(doc.info?.type==='bruno-environment')return prepared(brunoEnvironmentRows(doc));
   // Native Hoppscotch JSON: {id,v,name,variables:[{key,initialValue,currentValue,secret}]}.
-  if(Array.isArray(doc.variables)&&doc.variables.every(variable=>variable&&typeof variable==='object')&&
+  if(!Array.isArray(doc.requests)&&!Array.isArray(doc.folders)&&Array.isArray(doc.variables)&&doc.variables.every(variable=>variable&&typeof variable==='object')&&
     (doc.variables.some(variable=>Object.hasOwn(variable,'initialValue')||Object.hasOwn(variable,'currentValue')||Object.hasOwn(variable,'secret')) || (doc.v!=null&&doc.name))){
     const variables=doc.variables.map(variable=>({
       key:variable.key,

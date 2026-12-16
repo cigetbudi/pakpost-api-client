@@ -68,6 +68,10 @@ export function createEnvironmentActions(dependencies) {
           if(folderId){localCollection=selectFolderExport(localCollection,folderPathForId(folders,folderId));drafts=localCollection.requests;}
         }
         const documentation=scope==='workspace'?workspaceCollectionDocs[workspaceDocKey(selectedWs,collectionId)]||'':'';
+        if(scope==='workspace'&&exportFormat==='hoppscotch'){
+          const settings=await readSavedCollectionVariables({scope:'workspace',workspaceId:selectedWs,collectionId},{reload:true});
+          localCollection={...localCollection,variables:settings.variables||[],preScript:settings.preScript||'',postScript:settings.postScript||''};
+        }
         const output=exportCollectionByFormat(drafts,{name,format:exportFormat,includeSecrets:exportIncludeSecrets,localCollection,documentation});
         if(scope==='workspace'&&exportFormat==='postman'){
           const {collectionPostmanEvents}=await import('../../collections/services/collectionScripts.js');
@@ -77,7 +81,7 @@ export function createEnvironmentActions(dependencies) {
         }
         downloadJson(output,exportFileName(name,exportFormat));
       }
-      setNotice(`Exported ${name} as ${exportFormat==='openapi'?'OpenAPI 3.1':exportFormat==='insomnia'?'Insomnia v4':exportFormat==='bruno'?'Bruno JSON':'Postman'}`);setExportChoice(null);
+      setNotice(`Exported ${name} as ${exportFormat==='openapi'?'OpenAPI 3.1':exportFormat==='insomnia'?'Insomnia v4':exportFormat==='bruno'?'Bruno JSON':exportFormat==='hoppscotch'?'Hoppscotch JSON':'Postman'}`);setExportChoice(null);
     }catch(e){setNotice(`Export failed: ${getMessage(e)}`);}
   }
   async function persistEnvironment(env){
