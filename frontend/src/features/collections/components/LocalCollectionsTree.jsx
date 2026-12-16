@@ -259,7 +259,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
           </select></label>
         </>}
         <div className="pp-action-dialog-buttons"><button type="button" onClick={()=>setBulkDialog(null)}>Cancel</button>
-          <button autoFocus={bulkDialog.action==='bulkDelete'} type="submit" className="pp-modal-submit">{bulkDialog.action==='bulkDelete'?'Delete selected':'Move selected'}</button></div>
+          <button autoFocus={bulkDialog.action==='bulkDelete'} type="submit" className={bulkDialog.action==='bulkDelete'?'pp-modal-submit pp-destructive-confirm':'pp-modal-submit'}>{bulkDialog.action==='bulkDelete'?'Delete selected':'Move selected'}</button></div>
       </form>
     </Dialog>,document.body)}
     {moveDialog&&createPortal(<Dialog title="Move Local folder" subtitle="Move a folder and all nested requests/documentation to any Local collection." onClose={()=>setMoveDialog(null)}>

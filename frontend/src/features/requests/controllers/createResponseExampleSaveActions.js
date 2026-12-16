@@ -1,3 +1,5 @@
+import {saveExampleBlockedReason} from '../services/responseExampleSavePolicy.js';
+
 // Response-example storage and draft updates; shared with both Local and Cloud requests.
 export function createResponseExampleSaveActions(dependencies) {
   const {
@@ -12,6 +14,8 @@ export function createResponseExampleSaveActions(dependencies) {
 
   function openSaveExampleDialog(){
     if(!result||result.error)return;
+    const blocked=saveExampleBlockedReason(activeSource());
+    if(blocked){setNotice(blocked);return;}
     setExampleName(suggestExampleName(result));
     setExampleDescription('');
     setSaveExampleOpen(true);
@@ -43,15 +47,16 @@ export function createResponseExampleSaveActions(dependencies) {
   async function saveResponseExample(e){
     e?.preventDefault?.();
     if(!result||result.error)return;
+    const blocked=saveExampleBlockedReason(activeSource());
+    if(blocked){setSaveExampleOpen(false);setNotice(blocked);return;}
     const name=(exampleName||'').trim()||suggestExampleName(result);
     const example=createResponseExample(result,{name,description:exampleDescription});
     const nextExamples=upsertResponseExample(responseExamples,example);
-    const source=activeSource();
     const success=await doAction(async()=>{
       await persistResponseExamples(nextExamples);
       const sandbox=isReadOnlyCloudTab(openTabs.find(t=>t.id===activeTabRef.current),canEditCloud,selectedWs);
       setNotice(sandbox?`Example ${name} added to sandbox only. Cloud is unchanged.`:
-        !source||source.pending?`Added ${name} to draft. Save the request to keep it in a collection.`:`Saved example ${name}`);
+        `Saved example ${name}`);
     });
     if(success)setSaveExampleOpen(false);
   }

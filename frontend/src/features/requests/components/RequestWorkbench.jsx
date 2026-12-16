@@ -1,4 +1,5 @@
 import {keepPreview} from '../services/previewTabs.js';
+import {saveExampleBlockedReason} from '../services/responseExampleSavePolicy.js';
 import {authorizationHeaderPreview} from '../services/authorizationHeaderPreview.js';
 import {RequestHeadersView} from './RequestHeadersView.jsx';
 import {Spinner} from '../../../components/ui/AsyncFeedback.jsx';
@@ -111,6 +112,7 @@ export function RequestWorkbench(props) {
               exampleCount={responseExamples.length}
               onBeautify={beautifyResult}
               onSaveExample={openSaveExampleDialog}
+              saveExampleBlockedReason={saveExampleBlockedReason(openTabs.find(t=>t.id===activeTabId)?.source)}
               onCopy={() => { navigator.clipboard?.writeText(responseText); setNotice('Response copied'); }}
               isDark={isDarkAppearance(theme)}
               Editor={TextEditor}

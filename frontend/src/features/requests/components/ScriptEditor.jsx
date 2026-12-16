@@ -4,11 +4,8 @@ import {SCRIPT_SNIPPETS} from '../services/scriptSnippets.js';
 import { AlertTriangle } from 'lucide-react';
 import { isDarkAppearance } from '../../settings/services/appearance';
 
-// Presentation only: script execution stays inside the isolated QuickJS worker.
-export function ScriptEditor({ phase, onPhaseChange, preScript, setPreScript, postScript, setPostScript,
-  scriptDiagnostic, setScriptDiagnostic, scriptError, setScriptError, scriptJump,
-  setScriptJump, scriptLog, scriptTests, theme, TextEditor }) {
-  const snippetMenu = (kind, value, update) => (
+export function ScriptSnippetSelect({kind,value,update}) {
+  return (
     <div className="pp-script-snippet">
       <span>Insert snippet</span>
       <RetroSelect
@@ -24,17 +21,21 @@ export function ScriptEditor({ phase, onPhaseChange, preScript, setPreScript, po
       />
     </div>
   );
+}
+
+// Presentation only: script execution stays inside the isolated QuickJS worker.
+export function ScriptEditor({ phase, onPhaseChange, preScript, setPreScript, postScript, setPostScript,
+  scriptDiagnostic, setScriptDiagnostic, scriptError, setScriptError, scriptJump,
+  setScriptJump, scriptLog, scriptTests, theme, TextEditor }) {
   return (
 <div className="pp-script-panel">
                   {phase !== 'post' && <React.Fragment key="pre">
                   <div className="pp-script-label"><strong>Pre-request script</strong><span>Runs before resolving and sending HTTP request</span></div>
-                  {snippetMenu('pre',preScript,value=>{setPreScript(value);setScriptDiagnostic(null);setScriptError('');})}
-                  <TextEditor value={preScript} onChange={value=>{setPreScript(value);setScriptDiagnostic(previous=>previous?.phase==='pre'?null:previous);setScriptError('');}} lang="javascript" theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="180px" lint={false} allowComments scriptDiagnostics scriptDiagnostic={scriptDiagnostic?.phase==='pre'?scriptDiagnostic:null} jumpTo={scriptJump?.phase==='pre'?scriptJump:null}/>
+                  <TextEditor value={preScript} toolbarLeading={<ScriptSnippetSelect kind="pre" value={preScript} update={value=>{setPreScript(value);setScriptDiagnostic(null);setScriptError('');}}/>} onChange={value=>{setPreScript(value);setScriptDiagnostic(previous=>previous?.phase==='pre'?null:previous);setScriptError('');}} lang="javascript" theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="180px" lint={false} allowComments scriptDiagnostics scriptDiagnostic={scriptDiagnostic?.phase==='pre'?scriptDiagnostic:null} jumpTo={scriptJump?.phase==='pre'?scriptJump:null}/>
                   </React.Fragment>}
                   {phase !== 'pre' && <React.Fragment key="post">
                   <div className="pp-script-label"><strong>Post-response script</strong><span>Runs after receiving the HTTP response</span></div>
-                  {snippetMenu('post',postScript,value=>{setPostScript(value);setScriptDiagnostic(null);setScriptError('');})}
-                  <TextEditor value={postScript} onChange={value=>{setPostScript(value);setScriptDiagnostic(previous=>previous?.phase==='post'?null:previous);setScriptError('');}} lang="javascript" theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="180px" lint={false} allowComments scriptDiagnostics scriptDiagnostic={scriptDiagnostic?.phase==='post'?scriptDiagnostic:null} jumpTo={scriptJump?.phase==='post'?scriptJump:null}/>
+                  <TextEditor value={postScript} toolbarLeading={<ScriptSnippetSelect kind="post" value={postScript} update={value=>{setPostScript(value);setScriptDiagnostic(null);setScriptError('');}}/>} onChange={value=>{setPostScript(value);setScriptDiagnostic(previous=>previous?.phase==='post'?null:previous);setScriptError('');}} lang="javascript" theme={isDarkAppearance(theme) ? 'dark' : 'light'} minHeight="180px" lint={false} allowComments scriptDiagnostics scriptDiagnostic={scriptDiagnostic?.phase==='post'?scriptDiagnostic:null} jumpTo={scriptJump?.phase==='post'?scriptJump:null}/>
                   </React.Fragment>}
                   <p className="pp-script-note">Postman-compatible subset: require('crypto-js'), pm.request.url.path, pm.request.body.raw, pm.variables.get/set, pm.environment.get/set, pm.response.json(), pm.test(), console.log().
                   Bruno subset: bru.getEnvVar/setEnvVar, req.setHeader, res.getBody/getStatus, test/expect. Insomnia subset: insomnia.environment, insomnia.variables, insomnia.request.addHeader, insomnia.response.json, insomnia.test/expect. Scripts run in an isolated, time-limited QuickJS worker. Additional HTTP calls and external npm imports are not supported.</p>

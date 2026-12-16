@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ensureSyntaxTree} from '@codemirror/language';
 import {forceLinting} from '@codemirror/lint';
 import {WandSparkles, CheckCircle2, MessageSquareText} from 'lucide-react';
-export function ScriptFormatTools({editorView,value,formatSource,onComment}){
+export function ScriptFormatTools({editorView,value,formatSource,onComment,toolbarLeading=null}){
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(null);
   const live=useRef(false),job=useRef(false);
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -39,10 +39,13 @@ export function ScriptFormatTools({editorView,value,formatSource,onComment}){
       if(live.current&&editorView.current===view)setNotice({error:true,text:'Unable to beautify. Use Check syntax to locate parser errors.'});
     }finally{job.current=false;if(live.current)setBusy(false);}
   }
-  return <div className="pp-body-toolbar pp-script-format-tools" role="group" aria-label="Script editor tools">
-    {notice&&<span role="status" data-error={notice.error}>{notice.text}</span>}
-    <button type="button" title="Beautify script" disabled={busy||!String(value||'').trim()} onClick={beautify}><WandSparkles size={15} aria-hidden="true"/> {busy?'Formatting…':'Beautify'}</button>
-    <button type="button" title="Check JavaScript syntax without running it" disabled={busy} onClick={check}><CheckCircle2 size={15} aria-hidden="true"/> Check syntax</button>
-    {onComment&&<button type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={onComment}><MessageSquareText size={15} aria-hidden="true"/> Comment</button>}
-  </div>;
+  return <>
+    <div className="pp-body-toolbar pp-script-format-tools pp-combined-editor-toolbar" role="group" aria-label="Script editor tools">
+      {toolbarLeading&&<div className="pp-editor-toolbar-leading">{toolbarLeading}</div>}
+      <button type="button" title="Beautify script" disabled={busy||!String(value||'').trim()} onClick={beautify}><WandSparkles size={15} aria-hidden="true"/> {busy?'Formatting…':'Beautify'}</button>
+      <button type="button" title="Check JavaScript syntax without running it" disabled={busy} onClick={check}><CheckCircle2 size={15} aria-hidden="true"/> Check syntax</button>
+      {onComment&&<button type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={onComment}><MessageSquareText size={15} aria-hidden="true"/> Comment</button>}
+    </div>
+    {notice&&<p className="pp-editor-toolbar-notice" role="status" data-error={notice.error}>{notice.text}</p>}
+  </>;
 }

@@ -1,5 +1,7 @@
 import React, {useEffect,useLayoutEffect,useMemo,useState} from 'react';
 import {TextEditor} from '../../requests/components/Editors.jsx';
+import {ScriptSnippetSelect} from '../../requests/components/ScriptEditor.jsx';
+import {isDarkAppearance} from '../../settings/services/appearance.js';
 import {Eye,EyeOff,Plus,RefreshCw,Save,Trash2,X} from 'lucide-react';
 import {isSensitiveVariable} from '../../environments/services/variableExperience.js';
 import {savedCollectionVariableMap,validateCollectionVariableRows} from '../services/collectionVariableSession.js';
@@ -76,7 +78,8 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
         {tab!=='variables'?<div className="pp-cv-script" role="tabpanel">
           <p>Runs before the matching request-level script, in the same isolated sandbox. Use variables rather than hardcoding secrets.</p>
           <TextEditor key={tab} value={tab==='pre'?preScript:postScript} onChange={tab==='pre'?setPreScript:setPostScript}
-            readOnly={readOnly||blocked} lang="javascript" theme={theme} fill lint={false} scriptDiagnostics/>
+            readOnly={readOnly||blocked} lang="javascript" theme={isDarkAppearance(theme)?'dark':'light'} fill lint={false} allowComments scriptDiagnostics
+            toolbarLeading={!readOnly&&!blocked?<ScriptSnippetSelect kind={tab} value={tab==='pre'?preScript:postScript} update={tab==='pre'?setPreScript:setPostScript}/>:null}/>
           <small>{(tab==='pre'?preScript:postScript).length} / 64000 characters</small>
         </div>:<>
         <div className="pp-cv-scroll">

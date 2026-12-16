@@ -40,6 +40,7 @@ export function ResponsePane({
   exampleCount,
   onBeautify,
   onSaveExample,
+  saveExampleBlockedReason,
   onCopy,
   isDark,
   Editor,
@@ -96,9 +97,13 @@ export function ResponsePane({
         <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={() => onResponsePrettyChange(value => !value)} title="Toggle raw/pretty">
           {responsePretty ? 'Pretty' : 'Raw'}
         </button>
-        {!savedExample&&<button className="pp-copy-response" disabled={!hasResponse} onClick={onSaveExample} title="Save response example">
-          <Save size={14} /> Save example
-        </button>}
+        {!savedExample&&(saveExampleBlockedReason?
+          <span role="group" tabIndex={0} aria-label={saveExampleBlockedReason} data-pp-tip={saveExampleBlockedReason} style={{display:'flex'}}>
+            <button type="button" className="pp-copy-response" disabled style={{pointerEvents:'none'}}><Save size={14}/> Save example</button>
+          </span>:
+          <button type="button" className="pp-copy-response" disabled={!hasResponse} onClick={onSaveExample} title="Save response example">
+            <Save size={14}/> Save example
+          </button>)}
         <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={onCopy} title="Copy response">
           <Copy size={14} /> Copy
         </button>

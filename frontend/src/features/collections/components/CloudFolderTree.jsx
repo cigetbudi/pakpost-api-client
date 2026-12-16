@@ -357,7 +357,7 @@ export function CloudFolderTree({workspaceId,collectionId,token,open,requests=[]
     {confirmDelete&&createPortal(<Dialog title="Delete Cloud items?" subtitle="This action permanently deletes selected requests, all nested folder contents, and request revision history." onClose={()=>!busy&&setConfirmDelete(null)}>
       <p className="pp-cloud-delete-explainer">Delete {confirmDelete.filter(x=>x.startsWith('folder:')).length} selected folder(s) and {confirmDelete.filter(x=>x.startsWith('request:')).length} selected request(s)? Any requests and subfolders inside selected folders will also be removed. This cannot be undone.</p>
       {!!error&&<p role="alert" className="pp-env-error">{error}</p>}
-      <form className="pp-action-dialog-buttons" onSubmit={event=>{event.preventDefault();if(!busy)deleteSelected();}}><button type="button" disabled={busy} onClick={()=>setConfirmDelete(null)}>Cancel</button><button autoFocus type="submit" disabled={busy} className="pp-modal-submit">{busy?'Deleting…':'Delete permanently'}</button></form>
+      <form className="pp-action-dialog-buttons" onSubmit={event=>{event.preventDefault();if(!busy)deleteSelected();}}><button type="button" disabled={busy} onClick={()=>setConfirmDelete(null)}>Cancel</button><button autoFocus type="submit" disabled={busy} className="pp-modal-submit pp-destructive-confirm">{busy?'Deleting…':'Delete permanently'}</button></form>
     </Dialog>,document.body)}
   </div>;
 }
