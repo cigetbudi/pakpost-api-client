@@ -20,6 +20,7 @@ import { resolvedScriptVariables } from '../../collections/services/collectionVa
 export async function executeWorkbenchRequest({
   request, environmentValues, collectionValues, loadCollectionValues, loadCollectionSettings,
   saveCollectionValues, saveEnvironmentValues, buildOutgoing, dispatch, isCurrent = () => true,
+  prepareTransport=()=>null, sanitizeTransportResponse=response=>response,
   trace = () => {}, sandbox = runSandbox,
 }) {
   const { method, url, rows, body, format, preScript, postScript, formFields, binaryFile } = request;
@@ -81,11 +82,12 @@ export async function executeWorkbenchRequest({
       if (problem) throw new Error('Request body is invalid: ' + problem.message);
     }
     if (!isCurrent()) throw new Error('Request cancelled: account changed');
+    const transportTicket=prepareTransport(command);
     trace('info', 'network', 'HTTP request dispatched', { method: command.method || method, transport: request.interceptorMode });
     const sentHeaders=effectiveHeaders(command,rows,pre.requestHeaderOverrides,request.auth,variables);
     timeline.mark('prepare');
     const requestSnapshot=captureRequestExample(command,request.auth,variables);
-    const response = await dispatch(command);
+    const response = await dispatch(command,transportTicket);
     timeline.mark('transport');
     trace(response.statusCode >= 400 ? 'warn' : 'info', 'network', 'HTTP response received',
       { status: response.statusCode, elapsedMs: response.elapsedMs });
@@ -117,7 +119,7 @@ export async function executeWorkbenchRequest({
     timeline.mark('post');
     const effective=completeEffectiveHeaders(sentHeaders,command,response,request.interceptorMode);
     timeline.mark('finalize');
-    return { response:{...response,requestTimeline:timeline.finish(response.elapsedMs),requestSnapshot}, command, logs, tests, scriptError, scriptDiagnostic, effectiveHeaders:effective };
+    return { response:{...sanitizeTransportResponse(response),requestTimeline:timeline.finish(response.elapsedMs),requestSnapshot}, command, logs, tests, scriptError, scriptDiagnostic, effectiveHeaders:effective };
   } catch (error) {
     // Tauri Result<_, String> rejects with a primitive string. DOM/host errors
     // can also be immutable. Never mutate an exception owned by another layer.

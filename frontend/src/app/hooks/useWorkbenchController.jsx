@@ -1,3 +1,4 @@
+import {createNetworkSession} from '../../features/requests/services/networkSession.js';
 import {createCollectionSettingsCache} from '../../features/collections/services/collectionSettingsCache.js';
 import { loadDesktopEnvironments, saveDesktopEnvironments } from '../../features/environments/services/desktopEnvironmentRepository.js';
 import { loadDesktopHistory, saveDesktopHistory } from '../../features/requests/services/desktopHistoryRepository.js';
@@ -256,6 +257,7 @@ export function useWorkbenchController() {
   const settingsCache=settingsCacheRef.current;
   const historyScope=useMemo(()=>({}),[collectionWorkbench.scopeKey]);
   const historyEpoch=useRef(0);
+  const networkScopeRef=useRef(null);
   const cacheLiveRef=useRef(false);
   const visibleHistory=useMemo(()=>recent.filter(entry=>!entry.historyScope||entry.historyScope===historyScope),[recent,historyScope]);
   useEffect(()=>{settingsCache.clear();setRecent(old=>old.filter(entry=>!entry.historyScope||entry.historyScope===historyScope));},[historyScope,settingsCache]);
@@ -613,6 +615,7 @@ export function useWorkbenchController() {
     },
     onAccessChanged:(workspaceId,auth)=>{
       settingsCache.clear();historyEpoch.current++;setRecent(old=>old.filter(entry=>!entry.historyScope));
+      networkScopeRef.current?.session.jar.clear();networkScopeRef.current=null;
       const version=++membersLoadVersion.current;
       const epoch=authEpochRef.current;
       return api(`/api/workspaces/${workspaceId}/members`,'GET',undefined,auth)
@@ -772,7 +775,16 @@ export function useWorkbenchController() {
     setWsTab, token,
   });
   // Request operations use the same Workbench state as the old inline handlers.
+  const networkScopeKey=JSON.stringify([collectionWorkbench.scopeKey,activeEnvId,interceptorMode]);
+  if(networkScopeRef.current?.key!==networkScopeKey){
+    const holder={key:networkScopeKey,session:null};
+    holder.session=createNetworkSession({mode:interceptorMode,scope:storageScope,workspaceId:selectedWs,isCurrent:()=>networkScopeRef.current===holder&&currentTokenRef.current===token&&collectionWorkbench.scopeRef.current===collectionWorkbench.scopeKey});
+    networkScopeRef.current=holder;
+  }
+  const networkSession=networkScopeRef.current.session;
+  useEffect(()=>()=>networkSession.jar.clear(),[networkSession]);
   const requestActions = createRequestExecutionActions({
+    networkSession,
     historyScope,historyIsCurrent:()=>collectionWorkbench.scopeRef.current===collectionWorkbench.scopeKey,historyEpoch,
     activeEnvironment, activeSessionEnvironmentKey, activeTabRef, api, appendConsoleEvent, applyScriptVariables,
     binaryFile, body, buildOutgoing, canEditCloud, canWriteEnvironment, collectionVariableKey,
@@ -871,6 +883,6 @@ export function useWorkbenchController() {
     setSaveExampleOpen, setSaveLocalCollection, setSaveName, setSaveOpen, setSaveScope, setSaveWs, setVersionDialog,
     statusTone, submitCollectionImport, versionDialog, workspaceDraft, runnerTarget, CollectionRunner, closeRunner,
     collectionWorkbench, collectionPanelContext:{settingsCache,cacheLive:cacheLiveRef.current&&realtimeStatus==='live',selectedWs,api,canWorkspace,localCollections,me,refreshSessionEnvironment,savedCollectionVariablesCache,selfMember,sessionCollectionVariables,setLocalCollections,token,theme,scopeKey:collectionWorkbench.scopeKey,scopeRef:collectionWorkbench.scopeRef},
-    api, dispatchRequest, PakpostConsole, consoleEvents, clearConsoleEvents, navigateConsoleEvent, FastTooltip,
+    api, dispatchRequest, networkSession, PakpostConsole, consoleEvents, clearConsoleEvents, navigateConsoleEvent, FastTooltip,
   };
 }

@@ -100,10 +100,14 @@ export function createRequestExecutionActions(dependencies) {
           saveCollectionValues:values=>{if(isCurrent()){writeCollectionVariables(sessionCollectionVariables.current,collectionKey,values);refreshSessionEnvironment(v=>v+1);}},
           saveEnvironmentValues:values=>isCurrent()?applyScriptVariables(values,runEnvironment):undefined,
           buildOutgoing:vars=>buildOutgoing(vars),
-          dispatch:command=>{
+          prepareTransport:command=>dependencies.networkSession?.prepare(command,sourceAtSend),
+          sanitizeTransportResponse:response=>dependencies.networkSession?.publicResponse(response)??response,
+          dispatch:async(command,ticket)=>{
             if(!isCurrent())throw Error('Request cancelled');
             const options={signal:controller.signal};
-            return interceptorMode==='proxy'?api('/api/proxy/send','POST',command,'',options):dispatchRequest(command,interceptorMode,options);
+            const response=await (interceptorMode==='proxy'?api('/api/proxy/send','POST',command,'',options):dispatchRequest(command,interceptorMode,options));
+            if(!isCurrent())throw Error('Request cancelled');
+            return dependencies.networkSession?.receive(command,response,ticket)??response;
           },
         });
         if(runToken!==currentTokenRef.current)return;

@@ -29,6 +29,7 @@ pub struct NativeCommand {
     #[serde(default)]
     form_fields: Vec<FormField>,
     file_base64: Option<String>,
+    enable_alpn: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +50,7 @@ pub struct NativeResponse {
     elapsed_ms: u64,
     timing: NativeTiming,
     headers: HashMap<String, String>,
+    set_cookies: Vec<String>,
     prepared_transport_headers: HashMap<String, String>,
     body: String,
     truncated: bool,
@@ -204,8 +206,22 @@ pub async fn send_native_http(app: tauri::AppHandle, command: NativeCommand) -> 
         headers.insert(name, val);
     }
     apply_native_defaults(&mut headers, &app.package_info().version.to_string())?;
-    let client = native_client_builder()
-        .build()
+    let mut builder = native_client_builder();
+    if url.scheme() == "https" && command.enable_alpn == Some(false) {
+        // reqwest 0.12 http1_only alone still advertises http/1.1 in ALPN.
+        // Preserve native trust roots and normal certificate/hostname checks.
+        let mut roots = rustls::RootCertStore::empty();
+        let native = rustls_native_certs::load_native_certs();
+        roots.add_parsable_certificates(native.certs);
+        let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("Native TLS initialization failed: {e}"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        tls.alpn_protocols.clear();
+        builder = builder.http1_only().use_preconfigured_tls(tls);
+    }
+    let client = builder.build()
         .map_err(|e| format!("Native HTTP initialization failed: {e}"))?;
     let explicit_content_type = headers.contains_key(CONTENT_TYPE);
     let mut request = client.request(method.clone(), url).headers(headers);
@@ -289,6 +305,10 @@ pub async fn send_native_http(app: tauri::AppHandle, command: NativeCommand) -> 
     if status.is_redirection() {
         return Err("Redirect blocked. Send request to the destination URL directly.".into());
     }
+    // Each Set-Cookie field is independent, including Expires dates with commas.
+    let set_cookies: Vec<String> = response.headers().get_all("set-cookie").iter()
+        .filter_map(|value| value.to_str().ok())
+        .filter(|value| value.len() <= 4096).take(100).map(str::to_owned).collect();
     let response_headers: HashMap<String, String> = response
         .headers()
         .iter()
@@ -333,6 +353,7 @@ pub async fn send_native_http(app: tauri::AppHandle, command: NativeCommand) -> 
         elapsed_ms: total_ms,
         timing: NativeTiming{headers_ms,body_ms:total_ms.saturating_sub(headers_ms),total_ms},
         headers: response_headers,
+        set_cookies,
         prepared_transport_headers,
         body,
         truncated,

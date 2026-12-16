@@ -1,3 +1,4 @@
+import {NetworkSettings} from './NetworkSettings.jsx';
 import {WorkbenchExperience} from './WorkbenchExperience.jsx';
 import {PerformanceRendering} from './PerformanceRendering.jsx';
 import {InterfaceScale} from './InterfaceScale.jsx';
@@ -20,7 +21,7 @@ export function WorkbenchSettings({theme,onThemeChange,split,onSplitChange,inter
   const chooseCategory=onCategoryChange??setLocalCategory;
   const categories=[
     ['appearance','Appearance',Palette],['performance','Performance & rendering',Server],['layout','Request layout',LayoutPanelTop],
-    ['interceptor','Interceptor',Puzzle],
+    ['interceptor','Interceptor',Puzzle],['network','Network',Globe2],
     ...(isTauriDesktop() ? [['connections','Desktop connections',Server]] : []),['shortcuts','Keyboard shortcuts',Keyboard],
     ['environments','Environments',Variable],['exchange','Import / Export',FileUp],
     ['privacy','Privacy & proxy',ShieldCheck],['security','Security & sessions',ShieldCheck],
@@ -36,6 +37,7 @@ export function WorkbenchSettings({theme,onThemeChange,split,onSplitChange,inter
       {category==='connections'&&isTauriDesktop()&&<DesktopConnections/>}
       {category==='appearance'&&<><h2>Appearance</h2><p>Choose a theme for the entire workbench, including code editors.</p><AppearanceSidebar value={theme} onChange={onThemeChange}/><InterfaceScale/><WorkbenchExperience/></>}
       {category==='layout'&&<><h2>Request layout</h2><p>Choose how request and response share the available space.</p><div className="pp-settings-layouts"><button className={split==='horizontal'?'chosen':''} onClick={()=>onSplitChange('horizontal')}><LayoutPanelTop size={22}/>Stacked <small>Request above response</small></button><button className={split==='vertical'?'chosen':''} onClick={()=>onSplitChange('vertical')}><Code2 size={22}/>Side by side<small>Request left of response</small></button></div></>}
+      {category==='network'&&<NetworkSettings/>}
       {category==='interceptor'&&<>
         <h2>Request Interceptor</h2><p>Choose how Pakpost sends requests. Internal APIs must never be sent through the public proxy by accident.</p>
         <div className="pp-extension-options" role="radiogroup" aria-label="Request interceptor">
@@ -59,7 +61,7 @@ export function WorkbenchSettings({theme,onThemeChange,split,onSplitChange,inter
           <button type="button" className="pp-extension-check" onClick={onCheckExtension}><RefreshCw size={14}/> Check connection</button>
           <p className="pp-extension-hint">The extension does not use Pakpost's backend proxy and does not follow redirects. You must be on the appropriate LAN/VPN.</p>
         </div>}
-        {interceptorMode==='native'&&<p className="pp-extension-hint">Requests run on your computer, not on the PakPost server. Internal network and localhost are reachable. Cookies are not retained automatically; redirects are blocked.</p>}
+        {interceptorMode==='native'&&<p className="pp-extension-hint">Requests run on your computer, not on the PakPost server. Internal network and localhost are reachable. API cookies are kept in the current RAM-only jar; redirects are blocked.</p>}
         {interceptorMode==='browser'&&<p className="pp-extension-hint">Requests run in your webpage. Cross-origin APIs must allow Pakpost's origin via CORS; otherwise choose Browser Extension.</p>}
       </>}
       {category==='shortcuts'&&<><h2>Keyboard shortcuts</h2><p>Available while working in REST.</p><dl className="pp-settings-shortcuts"><div><dt>Send request</dt><dd>Ctrl / Cmd + Enter</dd></div><div><dt>Save request</dt><dd>Ctrl / Cmd + S</dd></div><div><dt>Quick search</dt><dd>Ctrl / Cmd + K</dd></div><div><dt>Toggle comment</dt><dd>Ctrl / Cmd + / (editor)</dd></div><div><dt>Find in editor</dt><dd>Ctrl / Cmd + F (editor focused)</dd></div><div><dt>Resize focused splitter</dt><dd>Arrow keys · Shift for larger steps</dd></div><div><dt>Reset splitter</dt><dd>Double-click</dd></div><div><dt>Zoom in / out</dt><dd>Ctrl / Cmd + + / −</dd></div><div><dt>Reset interface zoom</dt><dd>Ctrl / Cmd + 0</dd></div></dl></>}

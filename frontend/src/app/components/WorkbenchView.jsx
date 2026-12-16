@@ -3,8 +3,9 @@ import {applyExplorerRendering,readExplorerRendering} from '../../features/setti
 import {Spinner} from '../../components/ui/AsyncFeedback.jsx';
 import { WorkbenchOverlays } from './WorkbenchOverlays.jsx';
 import React, { useEffect, useState } from 'react';
-import { Play, Terminal } from 'lucide-react';
+import { Play, Terminal, Cookie } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
+const CookieManager=React.lazy(()=>import('../../features/requests/components/CookieManager.jsx').then(m=>({default:m.CookieManager})));
 const CollectionWorkbenchPanel=React.lazy(()=>import('../../features/collections/components/CollectionWorkbenchPanel.jsx'));
 const ExampleWorkbenchPanel=React.lazy(()=>import('../../features/requests/components/ExampleWorkbenchPanel.jsx'));
 const LocalMockWorkbench=React.lazy(()=>import('../../features/requests/components/LocalMockControls.jsx'));
@@ -35,7 +36,7 @@ export function WorkbenchView({ model }) {
     WorkbenchSettings, setTheme, split, setSplit, interceptorMode, setInterceptorMode,
     extensionStatus, refreshExtensionStatus, RequestTabs, requestWorkbenchStore, remoteAlerts, tabDragRef,
     closeTab, showTabContext, setTabMenu, addTab, runnerLoading, openRunnerForCurrentCollection,
-    runnerTarget, CollectionRunner, closeRunner, api, dispatchRequest,
+    runnerTarget, CollectionRunner, closeRunner, api, dispatchRequest, networkSession,
     consoleOpen, setConsoleOpen, PakpostConsole, consoleEvents, clearConsoleEvents, navigateConsoleEvent, realtimeStatus, openRequestHistory, workspaceMenu, MenuActionItem,
     handleWorkspaceMenu, setWorkspaceMenu, tabMenu, performTabAction, Copy, openSaveAs, Save,
     ArrowRight, AlertTriangle, showConflictDialog, RequestWorkbench, AUTH_OPTIONS, ChevronRight,
@@ -106,6 +107,8 @@ export function WorkbenchView({ model }) {
     return () => query.removeEventListener('change', adapt);
   }, [setSidebarCollapsed]);
   const [runnerMinimized, setRunnerMinimized] = useState(false);
+  const [cookieSession,setCookieSession]=useState(null);
+  useEffect(()=>setCookieSession(null),[networkSession]);
   // A newly opened Runner opens in the bottom dock. Switching to Console
   // hides (rather than unmounts) Runner so its run state and results survive.
   useEffect(() => { if (runnerTarget) { setRunnerMinimized(false); setConsoleOpen(false); } }, [runnerTarget, setConsoleOpen]);
@@ -242,9 +245,12 @@ export function WorkbenchView({ model }) {
         <CollectionRunner key={`${runnerTarget.scope}:${runnerTarget.workspaceId||''}:${runnerTarget.collectionId}`}
           target={runnerTarget} requests={runnerTarget.requests} environmentVariables={runnerTarget.environmentVariables}
           collectionVariables={runnerTarget.collectionVariables} onClose={closeRunner}
-          send={command=>runnerTarget.transport==='proxy'
-            ?api('/api/proxy/send','POST',command)
-            :dispatchRequest(command,runnerTarget.transport)}/>
+          send={command=>{
+            if(runnerTarget.transport!==networkSession.mode)throw Error('Interceptor changed. Reopen Collection Runner.');
+            return networkSession.send(command,prepared=>runnerTarget.transport==='proxy'
+              ?api('/api/proxy/send','POST',prepared)
+              :dispatchRequest(prepared,runnerTarget.transport),runnerTarget);
+          }}/>
       </Suspense>
     </div>}
     {consoleOpen && <Suspense fallback={<div className="pp-adaptive-console-loading" role="status"><Spinner label="Opening Console…"/></div>}>
@@ -253,8 +259,10 @@ export function WorkbenchView({ model }) {
     <footer className="pp-global-footer"><div className="pp-bottom-tools">
       <WorkbenchButton icon={Terminal} active={consoleOpen} aria-label="Toggle PakPost Console" aria-expanded={consoleOpen} onClick={()=>setConsoleOpen(v=>!v)}>Console</WorkbenchButton>
       <WorkbenchButton icon={Play} active={!!runnerTarget&&!consoleOpen&&!runnerMinimized} aria-expanded={!!runnerTarget&&!consoleOpen&&!runnerMinimized} disabled={runnerLoading} onClick={()=>{if(!runnerTarget){openRunnerForCurrentCollection();return;}if(consoleOpen){setRunnerMinimized(false);setConsoleOpen(false);}else setRunnerMinimized(v=>!v);}} title="Open Collection Runner">{runnerLoading?'Loading…':'Runner'}</WorkbenchButton>
+      <WorkbenchButton icon={Cookie} active={cookieSession===networkSession} aria-expanded={cookieSession===networkSession} onClick={()=>setCookieSession(cookieSession===networkSession?null:networkSession)} title="Manage session cookies">Cookies</WorkbenchButton>
       <span className="pp-bottom-brand">PakPost</span>
     </div><span className="pp-footer-center">{interceptorMode==='native'?'Desktop Native · Direct from this computer':interceptorMode==='proxy'?'Secure proxy · Private networks blocked':interceptorMode==='extension'?'Browser extension · Destination access managed in popup':'Browser · CORS restrictions apply'}</span><span>UTF-8 <span className="pp-footer-divider">·</span> {effectiveSplit === 'horizontal' ? 'Stacked' : 'Side-by-side'}</span></footer>
+      {cookieSession===networkSession&&<Suspense fallback={null}><CookieManager session={networkSession} onClose={()=>setCookieSession(null)}/></Suspense>}
       <WorkbenchOverlays model={model}/>
   </div>;
 }
