@@ -132,3 +132,15 @@ test('request headers and params use runner-scope variables and auth metadata',a
   assert.equal(new URL(calls[0].url).searchParams.get('trace'),'132456');
   assert.equal(JSON.stringify(result).includes('secret-token'),false);
 });
+
+test('runner supports next-request branching, skip and null stop without dispatching skipped targets',async()=>{
+  const calls=[];const requests=['a','b','c','d'].map(id=>sample(id,'https://example.test/'+id));
+  const script=async(code,phase,env,request,response,local,collection,_data,info)=>({...await noopScript(code,phase,env,request,response,local,collection),...(info.requestId==='a'&&phase==='post'?{nextRequest:'c'}:{}),...(info.requestId==='c'&&phase==='pre'?{skipRequest:true}:{}),...(info.requestId==='d'&&phase==='post'?{nextRequest:null}:{})});
+  const r=await executeCollectionRun({requests,selectedIds:['a','b','c','d'],script,send:async c=>{calls.push(c.url);return response;}});
+  assert.deepEqual(calls,['https://example.test/a','https://example.test/d']);assert.equal(r.skipped,1);assert.equal(r.passed,2);assert.equal(r.failed,0);assert.equal(r.status,'completed');
+});
+test('runner bounds script-created loops at 100 steps',async()=>{
+  const script=async(...args)=>({...await noopScript(...args),...(args[1]==='post'?{nextRequest:'a'}:{})});
+  const r=await executeCollectionRun({requests:[sample('a','https://example.test/a')],selectedIds:['a'],script,send:async()=>response});
+  assert.equal(r.completed,100);assert.equal(r.limitReached,true);assert.equal(r.status,'failed');
+});

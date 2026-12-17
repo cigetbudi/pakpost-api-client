@@ -25,10 +25,10 @@ test('cloud import transmits scripts atomically and separately',async()=>{
   assert.equal(sent.body.collections[0].preScript,'function helper(){}');
   assert.equal(sent.body.collections[0].requests[0].preRequestScript,'');
 });
-test('shared lexical helpers, execution order and request shadowing',()=>{
+test('shared lexical helpers, execution order and request shadowing',async()=>{
   const log=[];
   const {code}=composeCollectionScript('const value=3; function helper(x){return x+value}; log.push("collection")','const value=9; log.push(helper(value));');
-  vm.runInNewContext('(function(){'+code+'})()', {log});
+  await vm.runInNewContext('(async function(){'+code+'})()', {log});
   assert.deepEqual(log,['collection',12]);
 });
 test('collection-only code executes; empty collection does not rewrite request',()=>{

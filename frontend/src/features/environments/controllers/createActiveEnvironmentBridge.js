@@ -10,7 +10,7 @@ export function createActiveEnvironmentBridge({
 }) {
   const varsFromEnv=(allowSecrets=true)=>{
     const base=readableEnvironmentValues(activeEnvironment);
-    const variables=envScope===STORAGE_WORKSPACE?applySessionOverrides(base,activeSessionOverrides):base;
+    const variables=(!activeEnvironment||envScope===STORAGE_WORKSPACE)?applySessionOverrides(base,activeSessionOverrides):base;
     if(!allowSecrets){
       for(const key of Object.keys(variables)){
         const definition=activeEnvironment?.variables?.find(v=>v.key===key);
@@ -20,7 +20,7 @@ export function createActiveEnvironmentBridge({
     return variables;
   };
   function rememberSessionValues(key,environment,values){
-    if(!key||!environment)return;
+    if(!key)return;
     const next=sessionOverridesFromValues(readableEnvironmentValues(environment),values);
     if(storeSessionOverrides(sessionEnvironmentOverlays.current,key,next))refreshSessionEnvironment(v=>v+1);
   }
@@ -39,7 +39,7 @@ export function createActiveEnvironmentBridge({
     await persistEnvironment({...activeEnvironment,variables});
   }
   const variableUi={variables:varsFromEnv(),definitions:activeEnvironment?.variables||[],
-    source:activeEnvironment?`${envScope===STORAGE_WORKSPACE?`Cloud · ${workspaces.find(w=>w.id===selectedWs)?.name||'Workspace'}`:'Local · Browser'} / ${activeEnvironment.name}${envScope===STORAGE_WORKSPACE&&!canWriteEnvironment?' · Session-only edits':''}`:'No active environment',
+    source:activeEnvironment?`${envScope===STORAGE_WORKSPACE?`Cloud · ${workspaces.find(w=>w.id===selectedWs)?.name||'Workspace'}`:'Local · Browser'} / ${activeEnvironment.name}${envScope===STORAGE_WORKSPACE&&!canWriteEnvironment?' · Session-only edits':''}`:(Object.keys(activeSessionOverrides||{}).length?'Temporary environment · Session only':'No active environment'),
     onEditVariable:activeEnvironment?quickEditVariable:null,
     onOpenEnvironments:()=>setExplorerTab('environments')};
   return { varsFromEnv, rememberSessionValues, variableUi };

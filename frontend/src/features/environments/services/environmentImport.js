@@ -1,4 +1,6 @@
 import {brunoEnvironmentRows} from '../../import-export/services/brunoJson.js';
+import {insomniaV5Environments} from '../../import-export/services/insomniaV5.js';
+import {insomniaCredentialName} from '../../import-export/services/insomniaCredentials.js';
 /** Offline environment import. Never evaluates scripts, uploads input, or resolves remote URLs. */
 import {normalizeHoppscotchVariables} from '../../import-export/services/hoppscotchCompat.js';
 
@@ -32,6 +34,7 @@ const prepared=items=>{
 /** Returns null for non-environment documents, rather than accepting arbitrary JSON. */
 export function parseEnvironmentDocument(data){
   const doc=object(data);
+  const insomnia=insomniaV5Environments(doc);if(insomnia!==null)return prepared(insomnia);
   if(doc.info?.type==='bruno-environment')return prepared(brunoEnvironmentRows(doc));
   // Native Hoppscotch JSON: {id,v,name,variables:[{key,initialValue,currentValue,secret}]}.
   if(!Array.isArray(doc.requests)&&!Array.isArray(doc.folders)&&Array.isArray(doc.variables)&&doc.variables.every(variable=>variable&&typeof variable==='object')&&
@@ -65,7 +68,7 @@ export function parseEnvironmentDocument(data){
   if(doc.__export_format===4&&Array.isArray(doc.resources)){
     const envs=doc.resources.filter(r=>r?._type==='environment'&&r.data&&typeof r.data==='object'&&!Array.isArray(r.data));
     if(envs.length)return prepared(envs.map(e=>({name:e.name||'Insomnia environment',variables:Object.entries(e.data).map(([key,value])=>({
-      key,value:typeof value==='string'?value:JSON.stringify(value),isSecret:false
+      key,value:typeof value==='string'?value:JSON.stringify(value),isSecret:(Array.isArray(e.confidentialKeys)&&e.confidentialKeys.includes(key))||insomniaCredentialName(key)
     }))})));
   }
   return null;

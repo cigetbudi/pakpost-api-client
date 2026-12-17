@@ -3,6 +3,7 @@ import {isBrunoCollection,parseBrunoCollection} from './brunoJson.js';
 import {isHoppscotchCollection,parseHoppscotchCollection} from './hoppscotchCollectionImport.js';
 /** Stable public import/export API. Parsers are pure and never execute imported scripts. */
 import {parseOpenApiCollection,parseInsomniaV4} from './portableFormats.js';
+import {isInsomniaV5,parseInsomniaV5,parseInsomniaYaml} from './insomniaV5.js';
 import {parseEnvironmentDocument} from '../../environments/services/environmentImport.js';
 import {isSensitiveVariable} from '../../environments/services/variableExperience.js';
 import {safeString} from './draftFormat.js';
@@ -18,9 +19,11 @@ export {parseSession,createSessionExport} from './sessionFormats.js';
 export function parseImportText(text,options={}){
   if(isCurl(text))return {requests:[normalizeImportedAuthorization(parseCurl(text))],environments:[],kind:'curl'};
   let data;try{data=JSON.parse(text);}catch{
-    if(/^\s*(?:openapi:|type:\s*collection\.insomnia\.rest\/5\.0)/m.test(text))throw Error('YAML detected. Import OpenAPI 3.1 JSON or Insomnia v4 JSON. YAML is not supported in this lightweight importer yet.');
+    if(/^\s*type:\s*['"]?(?:collection|environment)\.insomnia\.rest\/5\.0/m.test(text))return parseInsomniaV5(parseInsomniaYaml(text),options);
+    if(/^\s*openapi:/m.test(text))throw Error('OpenAPI YAML is not supported. Import OpenAPI JSON instead.');
     throw Error('Invalid JSON. Paste cURL or choose OpenAPI 3.1, Insomnia v4, Postman, or Pakpost JSON.');
   }
+  if(isInsomniaV5(data))return parseInsomniaV5(data,options);
   if(isHoppscotchCollection(data))return parseHoppscotchCollection(data,options);
   if(isBrunoCollection(data)){const parsed=parseBrunoCollection(data,options);if(data.environments?.length)parsed.environments=parseEnvironmentDocument({info:{type:'bruno-environment'},environments:data.environments});return parsed;}
   if(data?.format==='pakpost-workbench-session')return {...parseSession(data),kind:'pakpost'};

@@ -13,7 +13,7 @@ export function createRequestPresentationActions({
     try{
       const lang=languageFromMime(format);
       if(lang==='json'&&hasJsonComments(body))throw Error('Remove JSON comments before Beautify (to avoid losing them).');
-      const formatted=await formatSource(body,lang), done=performance.now();
+      const formatted=await formatSource(body,lang,{template:true}), done=performance.now();
       if(formatted!==body)setBody(formatted);
       setNotice('Body formatted');timer.finish(done);
     }
@@ -29,8 +29,10 @@ export function createRequestPresentationActions({
     catch(e){setNotice(`Cannot format response: ${getMessage(e)}`)}
   }
   const commandRequest = () => ({method,url,rows,params,body,format,formFields,binaryFile,auth:currentAuth()});
-  function buildOutgoing(vars=varsFromEnv()) {
-    return buildRequestCommand(commandRequest(), vars);
+  function buildOutgoing(vars=varsFromEnv(),script={}) {
+    const draft=commandRequest();
+    if(script.requestBodyOverride!==undefined)draft.body=script.requestBodyOverride;
+    return buildRequestCommand(draft, vars);
   }
   function buildCodeRequest(allowSecrets=false){
     if (allowSecrets) return buildOutgoing(varsFromEnv(true));

@@ -2,7 +2,9 @@ import {useWorkbenchPreferences} from '../../settings/services/useWorkbenchPrefe
 import {Search, WrapText} from 'lucide-react';
 import React, {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import CodeMirror, {ExternalChange,EditorState} from '@uiw/react-codemirror';
-import {json} from '@codemirror/lang-json';
+import {json,jsonLanguage} from '@codemirror/lang-json';
+import {maskJsonTemplate} from '../services/jsonFormatting.js';
+import {stripJsonComments} from '../services/jsonComments.js';
 import {xml} from '@codemirror/lang-xml';
 import {html} from '@codemirror/lang-html';
 import {javascript,javascriptLanguage} from '@codemirror/lang-javascript';
@@ -46,6 +48,32 @@ const jsoncCommentHighlight=ViewPlugin.fromClass(class {
     if(update.docChanged||update.viewportChanged) {
       this.decorations=visibleJsoncComments(update.view);
     }
+  }
+},{decorations:plugin=>plugin.decorations});
+
+// Parse a shadow document only when bare placeholders would confuse JSON grammar.
+// Decorations preserve the real editor text, selection, history and variable hover.
+const templateJsonHighlight=ViewPlugin.fromClass(class {
+  constructor(view){this.updateTokens(view);}
+  update(update){if(update.docChanged||update.viewportChanged)this.updateTokens(update.view);}
+  updateTokens(view){
+    const source=view.state.doc.toString();
+    let clean;
+    try{clean=stripJsonComments(source);}catch{clean=source;}
+    const shadow=maskJsonTemplate(clean);
+    if(shadow===clean){this.decorations=Decoration.none;return;}
+    const ranges=[];
+    const tones={PropertyName:'property',String:'string',Number:'number',True:'literal',False:'literal',Null:'literal'};
+    const tree=jsonLanguage.parser.parse(shadow);
+    for(const {from,to} of view.visibleRanges){
+      tree.iterate({from,to,enter:node=>{
+        const tone=tones[node.name];
+        if(tone&&node.from<node.to&&source.slice(node.from,node.to)===shadow.slice(node.from,node.to)){
+          ranges.push(Decoration.mark({class:`pp-json-template-${tone}`}).range(node.from,node.to));
+        }
+      }});
+    }
+    this.decorations=Decoration.set(ranges,true);
   }
 },{decorations:plugin=>plugin.decorations});
 
@@ -131,6 +159,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
       }
     }
     if(lang==='jsonc')ex.push(jsoncCommentHighlight);
+    if((lang==='json'||lang==='jsonc')&&variableUi&&!readOnly)ex.push(templateJsonHighlight);
     if(lang==='xml')ex.push(xml());
     if(lang==='html')ex.push(html());
     if(lang==='javascript')ex.push(javascript());

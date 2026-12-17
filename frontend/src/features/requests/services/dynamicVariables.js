@@ -8,6 +8,9 @@ export const DYNAMIC_VARIABLES=Object.freeze({
   $timestamp:'Unix timestamp in seconds', $isoTimestamp:'ISO 8601 UTC timestamp',
   $randomInt:'Random integer (0–1000)', $randomEmail:'Synthetic example.test email',
   $randomHex:'16 lowercase hexadecimal characters', $randomNumeric:'12 decimal digits',
+  $randomFirstName:'Synthetic first name', $randomLastName:'Synthetic last name', $randomFullName:'Synthetic full name',
+  $randomPhoneNumber:'Synthetic US reserved phone number', $randomCity:'Synthetic city name', $randomCountry:'Country name', $randomPassword:'Random test password',
+  $randomBoolean:'Random boolean', $randomColor:'Random color', $randomIP:'Documentation IPv4 address',
 });
 export const isDynamicVariable=key=>Object.hasOwn(DYNAMIC_VARIABLES,key);
 const scopes=new WeakMap();
@@ -50,7 +53,19 @@ export function dynamicValue(key,scope){
     case '$randomEmail':value=`test-${hex(bytes(8))}@example.test`;break;
     case '$randomHex':value=hex(bytes(8));break;
     case '$randomNumeric':value=Array.from({length:12},()=>randomInt(9)).join('');break;
+    case '$randomFirstName':value=['Alex','Jordan','Taylor','Sam'][randomInt(3)];break;
+    case '$randomLastName':value=['Morgan','River','Lee','Case'][randomInt(3)];break;
+    case '$randomFullName':value=dynamicValue('$randomFirstName',scope)+' '+dynamicValue('$randomLastName',scope);break;
+    case '$randomPhoneNumber':value='202-555-01'+String(randomInt(99)).padStart(2,'0');break;
+    case '$randomCity':value=['Springfield','Riverside','Fairview','Lakeside'][randomInt(3)];break;
+    case '$randomCountry':value=['Indonesia','Japan','Canada','Brazil'][randomInt(3)];break;
+    case '$randomPassword':value='Aa1!'+hex(bytes(12));break;
+    case '$randomBoolean':value=String(Boolean(randomInt(1)));break;
+    case '$randomColor':value=['red','green','blue','orange'][randomInt(3)];break;
+    case '$randomIP':value='192.0.2.'+String(randomInt(253)+1);break;
     default:throw Error('Unsupported dynamic variable');
   }
   state.cache.set(name,value);return value;
 }
+
+export function dynamicScriptValues(scope){return Object.fromEntries(Object.keys(DYNAMIC_VARIABLES).map(key=>[key,dynamicValue(key,scope)]));}

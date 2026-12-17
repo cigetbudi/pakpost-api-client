@@ -12,7 +12,7 @@ export function codeMirrorVariableDecoration(variables={},definitions=[]){
       for(const match of text.matchAll(pattern)){
         const [part]=variableDescriptors(match[0],variables,definitions);
         marks.push(Decoration.mark({class:`pp-cm-env-token pp-cm-env-token-${part.type}`,
-          attributes:{'data-pp-variable-key':match[1],title:`${match[1]} · ${part.dynamic?'Dynamic · generated on Send':part.type==='known'?'Resolved':part.type==='empty'?'Empty value':part.type==='restricted'?'Restricted':'Unresolved'}`}}
+          attributes:{'data-pp-variable-key':match[1],'aria-label':`${match[1]} · ${part.dynamic?'Dynamic · generated on Send':part.type==='known'?'Resolved':part.type==='empty'?'Empty value':part.type==='restricted'?'Restricted':part.type==='runtime'?'Runtime variable · may be set on Send':'Unresolved'}`}}
         ).range(from+match.index,from+match.index+match[0].length));
       }
     }

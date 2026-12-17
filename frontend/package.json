@@ -32,12 +32,14 @@
     "@microsoft/signalr": "^10.0.0",
     "@tauri-apps/api": "^2",
     "@uiw/react-codemirror": "^4.25.12",
+    "@usebruno/lang": "0.12.0",
     "crypto-js": "4.2.0",
     "lucide-react": "^0.468.0",
     "prettier": "^3.6.0",
     "quickjs-emscripten-core": "0.32.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "yaml": "^2.9.1",
     "zustand": "5.1.0"
   },
   "devDependencies": {

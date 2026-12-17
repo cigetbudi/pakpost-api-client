@@ -14,8 +14,8 @@ export function variableDescriptors(text,values={},definitions=[]) {
     const restricted=Boolean(definition?.isRedacted);
     const defined=Object.prototype.hasOwnProperty.call(values,part.key)&&!restricted;
     const value=defined?String(values[part.key]??''):null;
-    return {...part,type:restricted?'restricted':!defined?'missing':value===''?'empty':'known',
-      sensitive:isSensitiveVariable(part.key,definition),value};
+    return {...part,type:restricted?'restricted':!defined?(definition?.runtimeHint===true?'runtime':'missing'):value===''?'empty':'known',
+      sensitive:isSensitiveVariable(part.key,definition),value,...(!restricted&&!defined&&definition?.runtimeHint?{runtimePreview:definition.runtimePreview}: {})};
   });
 }
 

@@ -1,3 +1,4 @@
+import {scriptGlobalSessionKey} from '../../collections/services/collectionVariableSession.js';
 import {createSessionHistoryEntry} from '../services/sessionHistory.js';
 // Request workbench actions. Stateless factory: shared logic remains scoped to the mounted App.
 // Dependencies are passed from the current render; no singleton store or persist middleware.
@@ -67,6 +68,7 @@ export function createRequestExecutionActions(dependencies) {
       const canCancel=interceptorMode==='browser'||interceptorMode==='native'||(interceptorMode==='proxy'&&!globalThis.window?.__TAURI_INTERNALS__);
       const tabId=activeTabRef.current;
       const historyEpochAtSend=dependencies.historyEpoch?.current;
+      const runtimePreviewTicket=dependencies.beginRuntimePreview?.();
       executionRef.current={controller,canCancel,tabId};
       setOpenTabs(tabs=>tabs.some(t=>t.id===tabId&&(t.preview||t.implicitFallback))?tabs.map(t=>t.id===tabId?{...t,preview:false,implicitFallback:false}:t):tabs);
       const executionId=globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -85,9 +87,17 @@ export function createRequestExecutionActions(dependencies) {
       const sourceAtSend=openTabsRef.current.find(t=>t.id===tabId)?.source;
       const collectionKey=collectionVariableKey(sourceAtSend,tabId,me?.id||'guest');
       const collectionValues=readCollectionVariables(sessionCollectionVariables.current,collectionKey);
+      const globalKey=scriptGlobalSessionKey(me?.id,sourceAtSend?.scope||envScope,sourceAtSend?.workspaceId||selectedWs);
+      const globalsCurrent=()=>isCurrent()&&(!dependencies.historyIsCurrent||dependencies.historyIsCurrent());
         const executed=await executeWorkbenchRequest({
-          request:{method,url,rows,body,format,formFields,binaryFile,preScript,postScript,interceptorMode,auth:draftsRef.current[tabId]},
+          request:{method,url,rows,body,format,formFields,binaryFile,preScript,postScript,interceptorMode,auth:draftsRef.current[tabId],requestName:draftsRef.current[tabId]?.requestName,requestId:sourceAtSend?.requestId},
           environmentValues,collectionValues,trace,
+          authorizeScriptHttp:origin=>typeof globalThis.confirm==='function'&&globalThis.confirm(`Allow this Send to execute up to 5 extra HTTP calls per script phase to ${origin}? These calls may change real data.`),
+          globalValues:readCollectionVariables(sessionCollectionVariables.current,globalKey),
+          saveGlobalValues:values=>{if(globalsCurrent()){writeCollectionVariables(sessionCollectionVariables.current,globalKey,values);refreshSessionEnvironment(v=>v+1);}},
+          onRuntimePreview:dependencies.publishRuntimePreview?(preview,collectionPre)=>{
+            if(isCurrent()&&historyEpochAtSend===dependencies.historyEpoch?.current&&(!dependencies.historyIsCurrent||dependencies.historyIsCurrent())&&openTabsRef.current.some(t=>t.id===tabId))dependencies.publishRuntimePreview(runtimePreviewTicket,preview,collectionPre);
+          }:undefined,
           loadCollectionSettings:sourceAtSend?.collectionId?async()=>{
             if(sourceAtSend.scope==='workspace'&&sourceAtSend.workspaceId!==selectedWs)throw Error('Select the request workspace before sending.');
             const savedData=await readSavedCollectionVariables(sourceAtSend);
@@ -99,7 +109,7 @@ export function createRequestExecutionActions(dependencies) {
           isCurrent,
           saveCollectionValues:values=>{if(isCurrent()){writeCollectionVariables(sessionCollectionVariables.current,collectionKey,values);refreshSessionEnvironment(v=>v+1);}},
           saveEnvironmentValues:values=>isCurrent()?applyScriptVariables(values,runEnvironment):undefined,
-          buildOutgoing:vars=>buildOutgoing(vars),
+          buildOutgoing:(vars,script)=>buildOutgoing(vars,script),
           prepareTransport:command=>dependencies.networkSession?.prepare(command,sourceAtSend),
           sanitizeTransportResponse:response=>dependencies.networkSession?.publicResponse(response)??response,
           dispatch:async(command,ticket)=>{

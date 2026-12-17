@@ -16,6 +16,7 @@ export default function CollectionRunner({target,requests=[],environmentVariable
   const [delayMs,setDelayMs]=useState(0);
   const [stopOnFailure,setStopOnFailure]=useState(true);
   const [confirmWrites,setConfirmWrites]=useState(false);
+  const [allowScriptHttp,setAllowScriptHttp]=useState(false);
   const [summary,setSummary]=useState(null);
   const [failure,setFailure]=useState('');
   const [expanded,setExpanded]=useState('');
@@ -33,10 +34,10 @@ export default function CollectionRunner({target,requests=[],environmentVariable
     try{
       await executeCollectionRun({requests,selectedIds:selected,iterations,delayMs,stopOnFailure,
         environmentVariables,collectionVariables,collectionPreScript:target?.preScript,collectionPostScript:target?.postScript,iterationData:dataset,signal:aborter.signal,
-        script:runSandbox,send,
+        script:runSandbox,send,allowScriptHttp,globalVariables:target?.globalVariables,
         onProgress:setSummary,
-        onStep:row=>appendConsoleEvent({executionId:row.runId,phase:'runner',level:row.passed?'info':'error',
-          message:`${row.method} ${row.name} · iteration ${row.iteration} · ${row.passed?'passed':row.error||'failed'}`,
+        onStep:row=>appendConsoleEvent({executionId:row.runId,phase:'runner',level:row.passed||row.skipped?'info':'error',
+          message:`${row.method} ${row.name} · iteration ${row.iteration} · ${row.skipped?'skipped':row.passed?'passed':row.error||'failed'}`,
           method:row.method,status:row.status??undefined,elapsedMs:row.elapsedMs,passed:row.passed})});
     }catch(error){setFailure(String(error?.message||error).slice(0,400));}
     finally{setRunning(false);controller.current=null;}
@@ -71,6 +72,7 @@ export default function CollectionRunner({target,requests=[],environmentVariable
           {dataError&&<p className="form-error" role="alert">{dataError}</p>}
           <p className="pp-runner-hint">Requests are sent to real endpoints. Run uses the selected Environment and Collection values as a private snapshot. Script variables can chain across requests; no Save/Cloud write is performed.</p>
           {dangerous&&<label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={confirmWrites} onChange={e=>setConfirmWrites(e.target.checked)}/><span>I understand: selected POST/PUT/PATCH/DELETE requests may create or change real data on the target API.</span></label>}
+          <label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={allowScriptHttp} onChange={e=>setAllowScriptHttp(e.target.checked)}/><span>Allow scripts to send up to 5 extra HTTP requests per phase to the same origin as each selected request (may change real data).</span></label>
           {steps>RUNNER_MAX_STEPS&&<p className="form-error">Limit: {RUNNER_MAX_STEPS} requests per run. Reduce endpoints or iterations.</p>}
           <div className="pp-runner-actions"><button className="pp-runner-start" type="button" disabled={blocked} onClick={start}><Play size={15}/> Run {steps} request{steps===1?'':'s'}</button>{running&&<button type="button" className="pp-runner-stop" onClick={()=>controller.current?.abort()}><Square size={14}/> Stop after current request</button>}</div>
         </div>
@@ -80,15 +82,16 @@ export default function CollectionRunner({target,requests=[],environmentVariable
           {failure&&<div className="form-error" role="alert">{failure}</div>}
           {summary&&<>
             <div className="pp-runner-progress" role="progressbar" aria-valuenow={summary.completed} aria-valuemin={0} aria-valuemax={summary.total}><span style={{width:`${summary.total?summary.completed/summary.total*100:0}%`}}/></div>
-            <div className="pp-runner-stats"><div><strong>{summary.completed}/{summary.total}</strong><span>Executed</span></div><div><strong>{summary.passed}</strong><span>Passed</span></div><div><strong>{summary.failed}</strong><span>Failed</span></div><div><strong>{summary.assertionsPassed}/{summary.assertionsPassed+summary.assertionsFailed}</strong><span>Assertions</span></div></div>
+            <div className="pp-runner-stats"><div><strong>{summary.completed}/{summary.total}</strong><span>Executed</span></div><div><strong>{summary.passed}</strong><span>Passed</span></div><div><strong>{summary.failed}</strong><span>Failed</span></div><div><strong>{summary.skipped||0}</strong><span>Skipped</span></div><div><strong>{summary.assertionsPassed}/{summary.assertionsPassed+summary.assertionsFailed}</strong><span>Assertions</span></div></div>
+            {summary.limitReached&&<p className="form-error">100-step execution limit reached. Check for a workflow loop.</p>}
             {!running&&<div className="pp-runner-select-actions"><button onClick={()=>exportReport('json')}>Export JSON</button><button onClick={()=>exportReport('xml')}>Export JUnit XML</button></div>}
             <div className="pp-runner-result-list">
               {summary.rows.map(row=><div className="pp-runner-result" key={row.id}>
                 <button type="button" className="pp-runner-result-title" aria-expanded={expanded===row.id} onClick={()=>setExpanded(old=>old===row.id?'':row.id)}>
-                  {row.passed?<CheckCircle2 size={15} className="pp-runner-green"/>:<CircleX size={15} className="pp-runner-red"/>}
+                  {row.skipped?<span>–</span>:row.passed?<CheckCircle2 size={15} className="pp-runner-green"/>:<CircleX size={15} className="pp-runner-red"/>}
                   <span className={`pp-http-label ${row.method.toLowerCase()}`}>{row.method}</span>
                   <span className="pp-runner-result-name">{row.name}</span>
-                  <span className="pp-runner-result-meta">#{row.iteration} · {row.status??'ERR'} · {row.elapsedMs}ms</span>
+                  <span className="pp-runner-result-meta">#{row.iteration} · {row.skipped?'SKIP':row.status??'ERR'} · {row.elapsedMs}ms</span>
                   {expanded===row.id?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
                 </button>
                 {expanded===row.id&&<div className="pp-runner-result-detail">

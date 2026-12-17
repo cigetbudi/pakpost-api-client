@@ -1,8 +1,10 @@
+import {scriptHttpCommand,scriptRequestOrigin,scriptHttpResponse} from './scriptHttpTransport.js';
 import {completeEffectiveHeaders} from './transportHeaderMetadata.js';
-import {dynamicVariableScope} from './dynamicVariables.js';
+import {captureRuntimeVariablePreview} from './runtimeVariablePreview.js';
+import {dynamicVariableScope,dynamicScriptValues} from './dynamicVariables.js';
 import {createRequestTimeline} from './requestTimeline.js';
 import {captureRequestExample} from './requestExampleSnapshot.js';
-import {setHeader} from './generatedHeaders.js';
+import {applyScriptRequest} from './applyScriptRequest.js';
 import {effectiveHeaders} from './effectiveHeaders.js';
 import { runSandbox } from './runScript.js';
 import {runCollectionPhase} from '../../collections/services/collectionScripts.js';
@@ -21,13 +23,21 @@ export async function executeWorkbenchRequest({
   request, environmentValues, collectionValues, loadCollectionValues, loadCollectionSettings,
   saveCollectionValues, saveEnvironmentValues, buildOutgoing, dispatch, isCurrent = () => true,
   prepareTransport=()=>null, sanitizeTransportResponse=response=>response,
-  trace = () => {}, sandbox = runSandbox,
+  trace = () => {}, sandbox = runSandbox, onRuntimePreview, globalValues={},saveGlobalValues=()=>{}, authorizeScriptHttp=()=>false,
 }) {
   const { method, url, rows, body, format, preScript, postScript, formFields, binaryFile } = request;
   const logs = [], tests = [];
   const timeline=createRequestTimeline(request.interceptorMode);
   const dynamicScope=dynamicVariableScope();
   let variables = { ...environmentValues };
+  let globalVars={...globalValues};
+  let allowedOrigin=null;
+  const scriptOptions=()=>({globalVariables:globalVars,dynamicValues:dynamicScriptValues(dynamicScope),...(allowedOrigin?{sendRequest:async config=>{
+    if(!isCurrent())throw Error('Request cancelled');
+    const command=scriptHttpCommand(config,allowedOrigin);
+    const response=await dispatch(command,prepareTransport(command));
+    if(!isCurrent())throw Error('Request cancelled');return scriptHttpResponse(response);
+  }}:{})});
   let collectionVars = { ...collectionValues };
   let collectionPre = "", collectionPost = "";
   const fail = (error, diagnostic) => {
@@ -48,11 +58,15 @@ export async function executeWorkbenchRequest({
     }
     if (!isCurrent()) throw new Error('Request cancelled: account changed');
     timeline.mark('collection');
+    if(/\bsendRequest\b/.test([collectionPre,collectionPost,preScript,postScript].join('\n'))){
+      const origin=scriptRequestOrigin(url,dynamicVariableScope({...globalVars,...collectionVars,...variables},dynamicScope));
+      if(origin&&authorizeScriptHttp(origin))allowedOrigin=origin;
+    }
     const pre = await runCollectionPhase(sandbox,collectionPre,preScript, 'pre', variables, postmanRequestSnapshot({
       method, url,
       headers: Object.fromEntries(rows.filter(x => x.key?.trim() && x.enabled !== false).map(x => [x.key.trim(), x.value])),
       body: languageFromMime(format) === 'json' ? stripJsonComments(body) : body, format,
-    }, dynamicVariableScope(resolvedScriptVariables(collectionVars, variables),dynamicScope)), null, {}, collectionVars);
+    }, dynamicVariableScope(resolvedScriptVariables({...globalVars,...collectionVars}, variables),dynamicScope)), null, {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, {}, scriptOptions());
     timeline.mark('pre');
     if (pre.error) {
       pre.logs?.forEach(line => trace(scriptConsoleLevel(line), 'pre-script', line));
@@ -61,18 +75,20 @@ export async function executeWorkbenchRequest({
       throw fail(`Pre-request script: ${pre.error}`, pre.diagnostic);
     }
     if (!isCurrent()) throw new Error('Request cancelled: account changed');
+    let runtimePreview;
+    if(onRuntimePreview){try{runtimePreview=captureRuntimeVariablePreview(pre,{preScript,collectionPreScript:collectionPre,environmentValues:variables,collectionValues:collectionVars});}catch{/* Preview must not affect Send. */}}
     trace('info', 'pre-script', 'Pre-request script completed');
     pre.logs.forEach(line => trace(scriptConsoleLevel(line), 'pre-script', line));
     collectionVars = pre.collectionVariables || collectionVars;
+    globalVars=pre.globalVariables||globalVars;
+    saveGlobalValues(globalVars);
     saveCollectionValues(collectionVars);
     variables = dynamicVariableScope(pre.variables,dynamicScope);
     logs.push(...pre.logs.map(line => 'PRE: ' + line));
     tests.push(...pre.tests);
     await saveEnvironmentValues(pre.environmentVariables || variables);
-    const command = buildOutgoing(variables);
-    for (const [name, value] of Object.entries(pre.requestHeaderOverrides || {})) {
-      setHeader(command.headers,name,value);
-    }
+    if(pre.skipRequest)throw fail('Request skipped by pre-request script');
+    const command = applyScriptRequest(buildOutgoing(variables,pre),pre,variables);
     if (command.bodyMode === 'multipart' && formFields.some(x => x.fileName && !x.fileBase64))
       throw new Error('Reattach saved multipart file before sending.');
     if (command.bodyMode === 'binary' && !binaryFile.base64)
@@ -95,7 +111,7 @@ export async function executeWorkbenchRequest({
     try {
       if (!isCurrent()) throw new Error('Request cancelled: account changed');
       const post = await runCollectionPhase(sandbox,collectionPost,postScript, 'post', pre.environmentVariables || environmentValues,
-        command, response, pre.localVariables || {}, collectionVars, {}, {}, pre.legacyHelpers || {});
+        command, response, pre.localVariables || {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, pre.legacyHelpers || {}, scriptOptions());
       logs.push(...post.logs.map(line => 'POST: ' + line));
       tests.push(...post.tests);
       post.logs.forEach(line => trace(scriptConsoleLevel(line), 'post-script', line));
@@ -108,6 +124,7 @@ export async function executeWorkbenchRequest({
         trace('error', 'post-script', post.error, { line: post.diagnostic?.line, column: post.diagnostic?.column });
       } else {
         if (isCurrent()) saveCollectionValues(post.collectionVariables || collectionVars);
+        if (isCurrent()) saveGlobalValues(post.globalVariables||globalVars);
         if (isCurrent()) await saveEnvironmentValues(post.environmentVariables || post.variables);
       }
     } catch (scriptFailure) {
@@ -119,6 +136,7 @@ export async function executeWorkbenchRequest({
     timeline.mark('post');
     const effective=completeEffectiveHeaders(sentHeaders,command,response,request.interceptorMode);
     timeline.mark('finalize');
+    if(isCurrent()&&runtimePreview){try{onRuntimePreview?.(runtimePreview,collectionPre);}catch{/* UI-only preview. */}}
     return { response:{...sanitizeTransportResponse(response),requestTimeline:timeline.finish(response.elapsedMs),requestSnapshot}, command, logs, tests, scriptError, scriptDiagnostic, effectiveHeaders:effective };
   } catch (error) {
     // Tauri Result<_, String> rejects with a primitive string. DOM/host errors

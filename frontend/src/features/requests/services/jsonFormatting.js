@@ -1,10 +1,19 @@
+// Match quoted strings first so placeholders inside strings stay untouched.
+const templateTokens = /"(?:\\[\s\S]|[^"\\])*"|\{\{\s*\$?[A-Za-z_]\w*\s*\}\}|<<\s*[A-Za-z_]\w*\s*>>/g;
+
+/** Same-length shadow JSON: preserve offsets and line breaks for lint/highlighting. */
+export function maskJsonTemplate(source) {
+  return String(source).replace(templateTokens, token => token[0] === '"' ? token :
+    ' 0' + token.slice(2).replace(/[^\r\n]/g, ' '));
+}
+
 /** Validate strict JSON, then alter whitespace only. Preserve numbers, duplicate
  * keys, key order, escapes and string contents (important for API signatures).
  */
-export function formatJsonLossless(source) {
+export function formatJsonLossless(source, {template=false}={}) {
   const text = String(source);
-  JSON.parse(text); // Reject malformed JSON; never serialize the parsed object.
-  const tokens = text.match(/"(?:\\[\s\S]|[^"\\])*"|[^\s{}\[\],:"]+|[{}\[\],:]/g) || [];
+  JSON.parse(template ? maskJsonTemplate(text) : text); // Reject malformed JSON; never serialize the parsed object.
+  const tokens = text.match(template ? /"(?:\\[\s\S]|[^"\\])*"|\{\{\s*\$?[A-Za-z_]\w*\s*\}\}|<<\s*[A-Za-z_]\w*\s*>>|[^\s{}\[\],:"]+|[{}\[\],:]/g : /"(?:\\[\s\S]|[^"\\])*"|[^\s{}\[\],:"]+|[{}\[\],:]/g) || [];
   const out = [];
   let depth = 0;
   const newline = () => out.push('\n', '  '.repeat(depth));

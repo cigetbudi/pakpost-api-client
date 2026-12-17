@@ -1,3 +1,4 @@
+import {normalizeBrunoEnvironmentRows,brunoVariableTemplates} from './brunoNativeNames.js';
 import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
 /** Bruno JSON interchange; native source runs only in the existing Pakpost sandbox.
  * Unsupported transports/auth/body modes fail closed; scripts are never executed during import. */
@@ -10,7 +11,7 @@ import {isSensitiveVariable} from '../../environments/services/variableExperienc
 const list=x=>Array.isArray(x)?x:[];
 const methods=new Set(['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']);
 export const isBrunoCollection=doc=>doc?.brunoConfig?.type==='collection'&&Array.isArray(doc.items)&&typeof doc.name==='string';
-const importRows=items=>list(items).map(x=>({key:s(x.name??x.key),value:s(x.value),description:s(x.description),enabled:x.enabled!==false})).filter(x=>x.key);
+const importRows=items=>list(items).map(x=>({key:s(x.name??x.key),value:brunoVariableTemplates(x.value),description:s(x.description),enabled:x.enabled!==false})).filter(x=>x.key);
 const exportRows=items=>list(items).filter(x=>x.key).map(x=>({name:x.key,value:s(x.value),description:s(x.description),enabled:x.enabled!==false}));
 export function brunoEnvironmentRows(doc){
   const envs=Array.isArray(doc.environments)?doc.environments:[doc];
@@ -18,7 +19,7 @@ export function brunoEnvironmentRows(doc){
   return envs.map(env=>{
     if(env.extends)throw Error('Bruno environment inheritance is not supported; export a resolved environment instead.');
     if(!Array.isArray(env.variables)||env.variables.some(v=>!v||typeof v.name!=='string'))throw Error('Invalid Bruno environment variables');
-    return {name:s(env.name||'Bruno environment'),variables:env.variables.filter(v=>v.enabled!==false).map(v=>({key:v.name,value:s(v.value),isSecret:v.secret===true||isSensitiveVariable(v.name)}))};
+    return {name:s(env.name||'Bruno environment'),variables:normalizeBrunoEnvironmentRows(env.variables,isSensitiveVariable)};
   });
 }
 export function parseBrunoCollection(doc,{maxRequests}={}){
@@ -47,7 +48,7 @@ export function parseBrunoCollection(doc,{maxRequests}={}){
       if(requests.length>=limit)throw Error(`Import limit: maximum ${limit} requests`);
       const source=item.request;if(!source||typeof source.url!=='string'||!source.url.trim())throw Error(`Bruno request ${item.name} has no URL`);
       const method=s(source.method).toUpperCase();if(!methods.has(method))throw Error(`Unsupported Bruno HTTP method: ${method}`);
-      const request={...blankDraft(),name:item.name,requestName:item.name,folderPath:path,method,url:source.url,rows:importRows(source.headers),params:importRows(list(source.params).filter(p=>!p.type||p.type==='query')),documentation:s(source.docs)};
+      const request={...blankDraft(),name:item.name,requestName:item.name,folderPath:path,method,url:brunoVariableTemplates(source.url),rows:importRows(source.headers),params:importRows(list(source.params).filter(p=>!p.type||p.type==='query')),documentation:s(source.docs)};
       for(const p of list(source.params).filter(p=>p.type==='path'&&p.enabled!==false)){
         const name=s(p.name);if(!/^[\w.-]+$/.test(name))throw Error('Unsupported Bruno path parameter');
         request.url=request.url.split('/').map(seg=>seg===`:${name}`?s(p.value)||`{{${name}}}`:seg).join('/');
@@ -55,13 +56,13 @@ export function parseBrunoCollection(doc,{maxRequests}={}){
       const auth=source.auth?.mode==='inherit'||!source.auth?parentAuth:source.auth;
       switch(auth?.mode||'none'){
         case 'none':case 'inherit':break;
-        case 'bearer':request.authType='bearer';request.bearerToken=s(auth.bearer?.token);break;
-        case 'basic':request.authType='basic';request.basicUsername=s(auth.basic?.username);request.basicPassword=s(auth.basic?.password);break;
-        case 'apikey':case 'apiKey':{const a=auth.apikey||auth.apiKey||{};request.authType='apiKey';request.apiKeyName=s(a.key||'X-API-Key');request.apiKeyValue=s(a.value);request.apiKeyIn=a.placement==='query'?'query':'header';break;}
+        case 'bearer':request.authType='bearer';request.bearerToken=brunoVariableTemplates(auth.bearer?.token);break;
+        case 'basic':request.authType='basic';request.basicUsername=brunoVariableTemplates(auth.basic?.username);request.basicPassword=brunoVariableTemplates(auth.basic?.password);break;
+        case 'apikey':case 'apiKey':{const a=auth.apikey||auth.apiKey||{};request.authType='apiKey';request.apiKeyName=s(a.key||'X-API-Key');request.apiKeyValue=brunoVariableTemplates(a.value);request.apiKeyIn=a.placement==='query'?'query':'header';break;}
         default:throw Error(`Unsupported Bruno authentication: ${auth.mode}`);
       }
       const body=source.body||{},mode=body.mode||'none';
-      if(['json','text','xml'].includes(mode)){request.format={json:'application/json',text:'text/plain',xml:'application/xml'}[mode];request.body=s(body[mode]);}
+      if(['json','text','xml'].includes(mode)){request.format={json:'application/json',text:'text/plain',xml:'application/xml'}[mode];request.body=brunoVariableTemplates(body[mode]);}
       else if(mode==='formUrlEncoded'){request.format='application/x-www-form-urlencoded';request.formFields=importRows(body.formUrlEncoded);}
       else if(mode==='multipartForm'){if(list(body.multipartForm).some(x=>x.type==='file'))throw Error('Bruno multipart file paths cannot be imported safely.');request.format='multipart/form-data';request.formFields=importRows(body.multipartForm);}
       else if(mode!=='none')throw Error(`Unsupported Bruno body mode: ${mode}`);

@@ -40,7 +40,7 @@ export const portableScriptGuest = String.raw`
         interpolate:pm.variables.replaceIn,getIterationVar:pm.iterationData.get,
         sendRequest:__portableUnsupported('bru.sendRequest'),runRequest:__portableUnsupported('bru.runRequest'),getGlobalEnvVar:__portableUnsupported('bru.getGlobalEnvVar'),setGlobalEnvVar:__portableUnsupported('bru.setGlobalEnvVar'),getProcessEnv:__portableUnsupported('bru.getProcessEnv')
       };
-      const test = (name,fn) => pm.test(name,()=>{const value=fn();if(value&&typeof value.then==='function')throw Error('Async tests are not supported');});
+      const test = (name,fn) => pm.test(name,fn);
       const expect = pm.expect;
       const insomnia = {
         environment:{...pm.environment,replaceIn:pm.variables.replaceIn},baseEnvironment:{...pm.collectionVariables,replaceIn:pm.variables.replaceIn},collectionVariables:{...pm.collectionVariables,replaceIn:pm.variables.replaceIn},variables:pm.variables,iterationData:pm.iterationData,

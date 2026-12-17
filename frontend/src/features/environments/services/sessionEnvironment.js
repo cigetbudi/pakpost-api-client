@@ -9,6 +9,14 @@ export function sessionEnvironmentKey(context, environmentId) {
   return `${context}:${environmentId}`;
 }
 
+/** A private, RAM-only fallback for legacy scripts when no environment is selected. */
+export function noEnvironmentSessionKey(scope, workspaceId='', userId='guest') {
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(String(userId)))return '';
+  if(scope==='workspace'&&!workspaceId)return '';
+  if(workspaceId&&!/^[A-Za-z0-9_-]{1,128}$/.test(String(workspaceId)))return '';
+  return `no-environment:${scope}:${userId}:${workspaceId}`;
+}
+
 /** Only unredacted variables are supplied to the browser request executor. */
 export function readableEnvironmentValues(environment) {
   return Object.fromEntries((environment?.variables || [])

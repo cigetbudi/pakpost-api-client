@@ -1,3 +1,4 @@
+import {serializeExportDocument,exportDocumentMime} from '../../import-export/services/exportDocument.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {Check,ClipboardPaste,Copy,Download,FileJson,FileUp,Import,ShieldAlert,Upload} from 'lucide-react';
 import {GENERATORS,generateCode} from '../services/requestTools';
@@ -18,7 +19,7 @@ const IMPORT_PLACEHOLDER = String.raw`curl -X POST https://postman-echo.com/post
   -d '{"hello":"world"}'`;
 
 function saveJSON(data,filename){
-  const blob=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'});
+  const blob=new Blob([serializeExportDocument(data,filename)],{type:exportDocumentMime(filename)});
   const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
 
@@ -67,7 +68,7 @@ export function ImportExportSidebar({requests,environments,localCollections=[],o
   }
   const exportItems=[...localCollections.map(c=>({id:'c:'+c.id,label:c.name,kind:'collection',value:c})),...environments.map(e=>({id:'e:'+e.id,label:e.name,kind:'environment',value:e}))];
   const picked=exportItems.filter(item=>selected.includes(item.id));
-  const buildSelection=()=>createSmartExport({collections:picked.filter(i=>i.kind==='collection').map(i=>i.value),environments:picked.filter(i=>i.kind==='environment').map(i=>i.value),format:exportFormat,includeSecrets});
+  const buildSelection=(nativeEnvironmentZip=false)=>createSmartExport({nativeEnvironmentZip,collections:picked.filter(i=>i.kind==='collection').map(i=>i.value),environments:picked.filter(i=>i.kind==='environment').map(i=>i.value),format:exportFormat,includeSecrets});
   function downloadSelection(){
     try{const {filename,blob}=buildSelection();const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(href),1500);}
     catch(err){onMessage('Export failed: '+err.message);}
@@ -77,7 +78,7 @@ export function ImportExportSidebar({requests,environments,localCollections=[],o
     <p className="pp-side-hint">Preview collections and environments together. Postman, OpenAPI, Insomnia v4, Bruno JSON, cURL and ZIP.</p>
     <ImportDestinationPicker authenticated={authenticated} allowCloud={!encryptedRestore&&(canEditCloud||canEditEnvironments)} workspaceName={workspaceName} value={importDestination} onChange={v=>{if(!busy&&!encryptedRestore)setDestination(v);}} onLogin={onLogin}/>
     <div className="pp-import-text pp-highlighted-import" aria-label="Paste cURL or JSON export"><TextEditor value={text} onChange={v=>{if(!busy){setEncryptedRestore(false);setFiles([]);setText(v);}}} theme={theme} lint={false} lang={text.length>80000?'text':/^[\s]*[\[{]/.test(text)?'json':'shell'} minHeight="0px" placeholder={IMPORT_PLACEHOLDER}/></div>
-    <label className="pp-collection-file-picker" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';}}} onDrop={e=>{e.preventDefault();chooseFiles(e.dataTransfer.files);}}><Upload size={14}/><span>{files.length?`${files.length} files selected`:'Choose or drop files'}</span><input ref={fileInput} type="file" multiple disabled={busy} accept=".json,.txt,.sh,.curl,.zip,application/json,text/plain,application/zip" onChange={e=>{chooseFiles(e.target.files);e.target.value='';}}/></label>
+    <label className="pp-collection-file-picker" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';}}} onDrop={e=>{e.preventDefault();chooseFiles(e.dataTransfer.files);}}><Upload size={14}/><span>{files.length?`${files.length} files selected`:'Choose or drop files'}</span><input ref={fileInput} type="file" multiple disabled={busy} accept=".json,.yaml,.yml,.bru,.txt,.sh,.curl,.zip,application/json,text/plain,application/zip" onChange={e=>{chooseFiles(e.target.files);e.target.value='';}}/></label>
     {(files.length>0||text.trim())&&!current&&<p role="status">Checking files…</p>}
     {(current?.error||permissionError)&&<p role="alert" className="pp-env-error">{current?.error||permissionError}</p>}
     {summary&&<section aria-label="Import preview"><strong>{summary.totalCollections} collections · {summary.totalRequests} requests · {summary.totalEnvironments} environments</strong><div style={{maxHeight:150,overflow:'auto'}}>{summary.report.map((item,i)=><div key={i} style={{overflowWrap:'anywhere'}}><small>{item.name} — {item.format} · {item.requests} requests · {item.environments} environments</small>{item.warning&&<p className="pp-side-hint">{item.warning}</p>}</div>)}</div><small>Cloud environments and collections are separate writes; a server failure may leave a partial import.</small></section>}
@@ -86,15 +87,16 @@ export function ImportExportSidebar({requests,environments,localCollections=[],o
     <label className="pp-side-check"><input type="checkbox" checked={includeSecrets} onChange={e=>setIncludeSecrets(e.target.checked)}/> Include known sensitive values</label>
     <p className="pp-side-hint">Review body, URLs, scripts and examples for embedded credentials even with secret export disabled.</p>
     {includeSecrets&&<p className="pp-side-alert"><ShieldAlert size={14}/> Keep exported files private.</p>}
-    <div className="pp-side-field">Export format<RetroSelect ariaLabel="Export format" value={exportFormat} onChange={setExportFormat} options={[{value:'postman',label:'Postman JSON'},{value:'openapi',label:'OpenAPI 3.1 JSON'},{value:'insomnia',label:'Insomnia v4 JSON'},{value:'bruno',label:'Bruno JSON'},{value:'hoppscotch',label:'Hoppscotch JSON'}]}/></div>
+    <div className="pp-side-field">Export format<RetroSelect ariaLabel="Export format" value={exportFormat} onChange={setExportFormat} options={[{value:'postman',label:'Postman JSON'},{value:'openapi',label:'OpenAPI 3.1 JSON'},{value:'insomnia',label:'Insomnia v4 JSON'},{value:'insomnia5',label:'Insomnia v5 YAML'},{value:'bruno',label:'Bruno JSON'},{value:'bruno-native',label:'Bruno Native ZIP / .bru'},{value:'hoppscotch',label:'Hoppscotch JSON'}]}/></div>
+    {exportFormat==='bruno-native'&&<p className="pp-side-hint">Select one collection and optional environments. Native scripts are preserved, but script APIs, declarative variables, file references and inherited settings need review. Native secret variables export names only unless sensitive values are explicitly included.</p>}
     {exportFormat==='bruno'&&<p className="pp-side-hint">Bruno script source is preserved without dialect conversion; collection variables and saved response examples are not translated. File references and unsupported auth modes are rejected.</p>}
     {exportFormat==='hoppscotch'&&<p className="pp-side-hint">Native Hoppscotch collections and environments. Scripts, file bytes and binary responses are omitted. Legacy examples retain their response with an original-request-unavailable placeholder; review export notes before sending.</p>}
     <div className="pp-side-actions"><button onClick={()=>setSelected(exportItems.map(i=>i.id))}>Select all Local</button><button onClick={()=>setSelected([])}>Clear</button></div>
     <div style={{maxHeight:200,overflow:'auto'}}>{exportItems.map(i=><label className="pp-side-check" key={i.id}><input type="checkbox" checked={selected.includes(i.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,i.id]:old.filter(id=>id!==i.id))}/>{i.label} · {i.kind}</label>)}</div>
-    <div className="pp-export-buttons"><button disabled={!picked.length} onClick={downloadSelection}><Download size={15}/><span><strong>Export selected ({picked.length})</strong><small>{picked.length>1?'Mixed ZIP':'Single JSON'}</small></span></button>
+    <div className="pp-export-buttons"><button disabled={!picked.length} onClick={downloadSelection}><Download size={15}/><span><strong>Export selected ({picked.length})</strong><small>{exportFormat==='bruno-native'?(picked.length===1&&picked[0].kind==='environment'?'Native .bru':'Native ZIP'):picked.length>1?'Mixed ZIP':exportFormat==='insomnia5'?'Single YAML':'Single JSON'}</small></span></button>
     <button onClick={()=>saveJSON(createSessionExport(requests,environments,{includeSecrets}),'pakpost-session.json')}><Download size={15}/><span><strong>Pakpost session</strong><small>Open tabs and Local environments</small></span></button>
-    <button onClick={()=>{try{saveJSON(exportCollectionByFormat(requests,{name:'Pakpost open tabs',format:exportFormat,includeSecrets}),exportFileName('pakpost-open-tabs',exportFormat));}catch(err){onMessage(err.message);}}}><FileJson size={15}/><span><strong>Export open tabs</strong></span></button></div>
-    <EncryptedBackupControls disabled={busy} hasSelection={picked.length>0} includeSecrets={includeSecrets} buildSelection={buildSelection} onRestore={restoreEncrypted}/>
+    <button onClick={()=>{try{if(exportFormat==='bruno-native'){const {filename,blob}=createSmartExport({collections:[{name:'Pakpost open tabs',requests}],format:exportFormat,includeSecrets});const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(href),1500);}else saveJSON(exportCollectionByFormat(requests,{name:'Pakpost open tabs',format:exportFormat,includeSecrets}),exportFileName('pakpost-open-tabs',exportFormat));}catch(err){onMessage(err.message);}}}><FileJson size={15}/><span><strong>Export open tabs</strong></span></button></div>
+    <EncryptedBackupControls disabled={busy} hasSelection={picked.length>0} includeSecrets={includeSecrets} buildSelection={()=>buildSelection(true)} onRestore={restoreEncrypted}/>
     {authenticated&&onCloudExport&&<><div className="pp-side-divider"/><div className="pp-side-section-title">CLOUD EXPORT</div><p className="pp-side-hint">Export one Cloud collection or loaded environment using the existing authorized export dialog.</p><div style={{maxHeight:160,overflow:'auto'}}>{cloudCollections.map(c=><button className="pp-link-row" key={c.id} onClick={()=>onCloudExport({kind:'collection',scope:'workspace',collectionId:c.id,name:c.name})}>{c.name} · collection</button>)}{cloudEnvironments.map(e=><button className="pp-link-row" key={e.id} onClick={()=>onCloudExport({kind:'environment',environment:e,name:e.name})}>{e.name} · environment</button>)}</div></>}
   </div>;
 }

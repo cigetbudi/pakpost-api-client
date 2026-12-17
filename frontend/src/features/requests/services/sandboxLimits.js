@@ -28,6 +28,11 @@ export function parseScriptOutput(json) {
   for (const key of ['variables','environmentVariables','collectionVariables','localVariables','requestHeaderOverrides']) {
     if (!isRecord(data[key]) || Object.keys(data[key]).some(name => reserved.has(name))) throw new Error('Invalid or reserved script variable/header key.');
   }
+  if (data.globalVariables!==undefined&&(!isRecord(data.globalVariables)||Object.keys(data.globalVariables).some(name=>reserved.has(name))))throw Error('Invalid global variables.');
+  if(data.requestHeaderRemovals!==undefined&&(!Array.isArray(data.requestHeaderRemovals)||data.requestHeaderRemovals.length>500||data.requestHeaderRemovals.some(x=>typeof x!=='string'||x.length>8192)))throw Error('Invalid header removals.');
+  if(data.requestBodyOverride!==undefined&&typeof data.requestBodyOverride!=='string')throw Error('Invalid body override.');
+  if(data.nextRequest!==undefined&&data.nextRequest!==null&&(typeof data.nextRequest!=='string'||data.nextRequest.length>1024))throw Error('Invalid next request.');
+  if(data.skipRequest!==undefined&&typeof data.skipRequest!=='boolean')throw Error('Invalid skip request.');
   if (!Array.isArray(data.logs) || data.logs.length > SANDBOX_LIMITS.records || data.logs.some(line => typeof line !== 'string' || line.length > SANDBOX_LIMITS.line)) throw new Error('Script log limit exceeded.');
   if (!Array.isArray(data.tests) || data.tests.length > SANDBOX_LIMITS.records || data.tests.some(t => !isRecord(t) || typeof t.name !== 'string' || t.name.length > SANDBOX_LIMITS.line || typeof t.passed !== 'boolean' || (t.error !== undefined && (typeof t.error !== 'string' || t.error.length > SANDBOX_LIMITS.line)))) throw new Error('Script assertion limit exceeded.');
   if (data.scriptFault != null && (!isRecord(data.scriptFault) || ['name','message','stack'].some(key=>typeof data.scriptFault[key] !== 'string' || data.scriptFault[key].length > SANDBOX_LIMITS.line))) throw new Error('Invalid script diagnostic.');

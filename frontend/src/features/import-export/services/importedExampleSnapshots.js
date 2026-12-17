@@ -64,10 +64,20 @@ export function brunoRequestSnapshot(req){if(!req?.url)return null;const b=obj(r
   const q=list(req.params).filter(x=>!x.type||x.type==='query');return snapshot({method:req.method||'GET',url,headerRows:req.headers,queryRows:q.length?q:null,auth:req.auth,bodyMode:mode==='formUrlEncoded'?'urlencoded':mode==='multipartForm'?'multipart':mode==='file'?'binary':format?'raw':'none',body:text(b[mode]),contentType:format,formFields:b[mode],fileName:Array.isArray(b.file)?b.file[0]?.name:b.file,truncated:!format&&mode!=='none'});}
 export function brunoExamples(item){return sanitizeResponseExamples(list(item?.examples).slice(0,15).filter(x=>x?.response&&Number(x.response.status)>=100).map((x,i)=>{const r=x.response;return {id:`bruno-${i}`,name:x.name||`Example ${i+1}`,description:x.description,statusCode:Number(r.status),reasonPhrase:str(r.statusText),headers:headers(r.headers),body:text(r.body?.content),contentType:mime(headers(r.headers)),requestSnapshot:brunoRequestSnapshot(x.request),truncated:!!r.body&&r.body.content==null};}));}
 const insomniaVar=x=>str(x).replace(/\{\{\s*_\.([A-Za-z0-9_.-]+)\s*\}\}/g,'{{$1}}');
-function insomniaRequestSnapshot(req){if(!req?.url)return null;const b=obj(req.body);return snapshot({method:req.method||'GET',url:req.url,headerRows:req.headers,queryRows:list(req.parameters).length?req.parameters:null,auth:req.authentication,convert:insomniaVar,...(Array.isArray(b.params)?structuredBody(b.mime||'multipart/form-data',b.params):{bodyMode:b.text!=null?'raw':'none',body:b.text,contentType:b.mime})});}
+function insomniaRequestSnapshot(req){if(!req?.url)return null;const b=obj(req.body);return snapshot({method:req.method||'GET',url:req.url,headerRows:req.headers,queryRows:list(req.parameters).length?req.parameters:null,auth:req.authentication,convert:insomniaVar,...(Array.isArray(b.params)?structuredBody(b.mimeType||b.mime||'multipart/form-data',b.params):{bodyMode:b.text!=null?'raw':'none',body:b.text,contentType:b.mimeType||b.mime})});}
 // Insomnia v4 standard exports generally do not include response history or external body files.
 // Only import explicitly linked, inline response records; never read bodyPath or infer a historical request.
-export function insomniaExamples(resources,requestId){return sanitizeResponseExamples(resources.filter(r=>r?._type==='response'&&r.parentId===requestId&&Number(r.statusCode)>=100&&typeof r.body==='string').slice(0,15).map((r,i)=>({id:`insomnia-${i}`,name:r.name||r.statusMessage||`HTTP ${r.statusCode}`,statusCode:Number(r.statusCode),reasonPhrase:r.statusMessage,headers:headers(r.headers),body:r.body,contentType:r.contentType,elapsedMs:r.elapsedTime,requestSnapshot:insomniaRequestSnapshot(r.originalRequest)})));}
+export function insomniaExamples(resources,requestId){
+  const result=[];
+  for(const r of resources){
+    if(!r||r.parentId!==requestId||!['example','response'].includes(r._type))continue;
+    const response=r._type==='example'?r.response:r;
+    if(!response||!Number.isInteger(Number(response.statusCode))||Number(response.statusCode)<100||Number(response.statusCode)>599||typeof response.body!=='string')continue;
+    result.push({id:str(r._id||`insomnia-${result.length}`),name:r.name||response.statusMessage||`HTTP ${response.statusCode}`,description:r.description,statusCode:Number(response.statusCode),reasonPhrase:response.statusMessage,headers:headers(response.headers),body:response.body,contentType:response.contentType||mime(headers(response.headers)),elapsedMs:response.elapsedTime,requestSnapshot:insomniaRequestSnapshot(r._type==='example'?r.request:r.originalRequest)});
+    if(result.length===15)break;
+  }
+  return sanitizeResponseExamples(result);
+}
 export function openApiRequestExample(draft,{body,format,formFields}={}){
   const actualFormat=format||draft.format;const hasBody=body!==undefined||!!draft.body||!!formFields?.length||list(draft.formFields).some(x=>x.key);
   const mode=!hasBody?'none':actualFormat==='multipart/form-data'?'multipart':actualFormat==='application/x-www-form-urlencoded'?'urlencoded':actualFormat==='application/octet-stream'?'binary':'raw';

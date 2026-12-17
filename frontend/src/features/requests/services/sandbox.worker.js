@@ -1,3 +1,4 @@
+import {sandboxSchemaGuest} from './sandboxSchemaGuest.js';
 import {portableScriptGuest} from './portableScriptGuest.js';
 import {parseScriptOutput,validateScriptInput,SANDBOX_LIMITS} from './sandboxLimits.js';
 import {scriptDiagnostic, formatScriptDiagnostic} from './scriptDiagnostics.js';
@@ -6,15 +7,22 @@ import {QuickJSWASMModule} from 'quickjs-emscripten-core';
 import {QuickJSFFI} from '@jitl/quickjs-singlefile-browser-release-sync/ffi';
 import loadQuickJSModule from '@jitl/quickjs-singlefile-browser-release-sync/emscripten-module';
 import {installSandboxRandom} from './sandboxRandom.js';
+import {installSandboxWebApis} from './sandboxWebApis.js';
+import {settleSandboxAsyncPromise} from './sandboxPromise.js';
+import {createAsyncOperations,installSandboxAsyncBridge} from './sandboxAsyncBridge.js';
 // Bundle the text with the worker module graph; never execute CryptoJS on the host.
 import cryptoJsSource from 'crypto-js/crypto-js.js?raw';
 
+let activeHttp=new Map(),httpSequence=0;
 self.onmessage = async ({data}) => {
-  const {id, code, phase, variables, collectionVariables, localVariables, request, response, iterationData, iterationInfo, legacyHelpers}=data;
-  let runtime, vm;
+  if(data?.kind==='script-http-result'){
+    const task=activeHttp.get(data.callId);if(task){activeHttp.delete(data.callId);data.error?task.reject(Error(data.error)):task.resolve(data.response);}return;
+  }
+  const {id, code, phase, variables, collectionVariables, localVariables, request, response, iterationData, iterationInfo, legacyHelpers, globalVariables, dynamicValues, allowScriptHttp}=data;
+  let runtime, vm, asyncBridge;
   let sourceStartLine=1;
   try {
-    validateScriptInput({code,phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers});
+    validateScriptInput({code,phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers,globalVariables,dynamicValues});
     let QuickJS;
     try {
       // Same construction sequence as QuickJS 0.32.0 from-variant.ts, using its
@@ -32,9 +40,14 @@ self.onmessage = async ({data}) => {
     vm = runtime.newContext();
 
     // Load only an allowlisted, locally installed package. No remote imports or host require().
-    if (/\b(?:crypto-js|CryptoJS|Buffer)\b/.test(code+'\n'+Object.values(legacyHelpers||{}).join('\n'))) {
+    installSandboxWebApis(vm,deadline);
+    asyncBridge=installSandboxAsyncBridge(vm,createAsyncOperations({deadline,sendRequest:allowScriptHttp?request=>new Promise((resolve,reject)=>{
+      const callId=++httpSequence;activeHttp.set(callId,{resolve,reject});self.postMessage({id,kind:'script-http',callId,request});
+    }):undefined}));
+    {
+      // Always initialize the bundled crypto library so aliases/dynamic access also work.
       // CryptoJS captures native crypto when its UMD bundle initializes.
-      installSandboxRandom(vm);
+      installSandboxRandom(vm,globalThis.crypto,!!globalThis.crypto?.subtle);
       const libraryResult = vm.evalCode(cryptoJsSource, 'crypto-js.js');
       if (libraryResult.error) {
         const error = vm.dump(libraryResult.error);
@@ -44,26 +57,61 @@ self.onmessage = async ({data}) => {
       libraryResult.value.dispose();
     }
 
-    const initial=JSON.stringify({phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers});
+    const initial=JSON.stringify({phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers,globalVariables,dynamicValues});
     // Code executes inside QuickJS, not the JS worker's host/global context.
-    const prefix=String.raw`(function(){
+    const prefix=String.raw`(async function(){
       // Legacy Postman scripts may assign implicit globals inside this isolated VM.
       const input=JSON.parse(${JSON.stringify(initial)});
       const __environment=Object.assign(Object.create(null),input.variables||{});
       const __collection=Object.assign(Object.create(null),input.collectionVariables||{});
       const __local=Object.assign(Object.create(null),input.localVariables||{});
+      const __globals=Object.assign(Object.create(null),input.globalVariables||{});
       const __data=Object.assign(Object.create(null),input.iterationData||{});
-      const __logs=[]; const __tests=[];
+      const __logs=[]; const __tests=[]; const __pendingTests=[];
+      const __bridge=globalThis.__pakpostAsyncBridge;
+      delete globalThis.__pakpostAsyncBridge;
+      const __asyncTasks=[];
+      const __call=async(op,...args)=>{
+        if(typeof __bridge!=='function')throw Error('Async capability unavailable');
+        const reply=JSON.parse(await __bridge(JSON.stringify([op,...args])));
+        if(reply.error){const error=Error(reply.error.message);error.name=reply.error.name;throw error;}return reply.value;
+      };
+      const __timers=new Map();let __timerId=0;
+      const __schedule=(repeat,fn,ms,...args)=>{
+        if(typeof fn!=='function')throw TypeError('Expected timer callback');
+        const id=++__timerId;if(id>64)throw Error('Timer quota exceeded');
+        const delay=Math.max(0,Number(ms)||0);__timers.set(id,true);
+        const task=(async()=>{try{do{await __call('delay',delay);if(!__timers.has(id))break;await fn(...args);}while(repeat&&__timers.has(id));}finally{__timers.delete(id);}})();
+        task.catch(()=>{});__asyncTasks.push(task);return id;
+      };
+      const setTimeout=(fn,ms,...args)=>__schedule(false,fn,ms,...args);
+      const setInterval=(fn,ms,...args)=>__schedule(true,fn,ms,...args);
+      const clearTimeout=id=>__timers.delete(id),clearInterval=clearTimeout;
       const __record=(list,value)=>{if(list.length>=${SANDBOX_LIMITS.records})throw Error('Script record limit exceeded');list.push(value)};
       const __line=value=>String(value).slice(0,${SANDBOX_LIMITS.line});
       const __request=input.request ? {...input.request,headers:Object.assign(Object.create(null),input.request.headers||{})} : null;
+      if(__request&&typeof __request.url==='string'){
+        const raw=__request.url;let path=[];try{path=new URL(raw).pathname.split('/').filter(Boolean);}catch{}
+        __request.url={raw,path};
+      }
+      if(__request&&typeof __request.body==='string'&&__request.bodyMode==='raw')__request.body={mode:'raw',raw:__request.body};
+      if(__request?.url && typeof __request.url==='object'){
+        Object.defineProperty(__request.url,'toString',{value(){return String(this.raw??'');},enumerable:false});
+      }
       if(__request?.body && typeof __request.body==='object' && __request.body.mode==='raw'){
         Object.defineProperty(__request.body,'toString',{value(){return String(this.raw??'');},enumerable:false});
       }
       const __headerOverrides=Object.create(null);
+      const __headerRemovals=new Set();
+      let __bodyOverride, __nextRequest, __skip=false;
+      const __skipSignal={};
       const __has=(o,k)=>Object.prototype.hasOwnProperty.call(o,String(k));
-      const __allVars=()=>({...__collection,...__environment,...__data,...__local});
-      const __get=(key)=>__has(__local,key)?__local[String(key)]:__has(__data,key)?__data[String(key)]:__has(__environment,key)?__environment[String(key)]:__collection[String(key)];
+      const __allVars=()=>({...__globals,...__collection,...__environment,...__data,...__local});
+      const __get=(key)=>__has(__local,key)?__local[String(key)]:__has(__data,key)?__data[String(key)]:__has(__environment,key)?__environment[String(key)]:__has(__collection,key)?__collection[String(key)]:__globals[String(key)];
+      const __globalScope={
+        get:k=>__globals[String(k)],set:(k,v)=>{__globals[String(k)]=String(v)},unset:k=>{delete __globals[String(k)]},
+        has:k=>__has(__globals,k),clear:()=>{for(const k of Object.keys(__globals))delete __globals[k]},toObject:()=>({...__globals})
+      };
       const __collectionScope={
         get:(k)=>__collection[String(k)],
         set:(k,v)=>{__collection[String(k)]=String(v)},
@@ -80,38 +128,89 @@ self.onmessage = async ({data}) => {
         clear:()=>{for(const k of Object.keys(__environment))delete __environment[k]},
         toObject:()=>({...__environment})
       };
-      const __headerLookup=(key)=>Object.keys(__request?.headers||{}).find(k=>k.toLowerCase()===String(key).toLowerCase());
+      const __headerLookup=(key)=>Object.keys(__request?.headers||{}).find(k=>typeof __request.headers[k]!=='function'&&k.toLowerCase()===String(key).toLowerCase());
       const __headerMethods={
-        get:(key)=>__request?.headers?.[__headerLookup(key)],
+        get:(key)=>{const name=__headerLookup(key);return name===undefined?undefined:__request.headers[name];},
         upsert:({key,value})=>{
-          if(!__request)throw Error('pm.request is unavailable');
+          if(!__request||input.phase!=='pre')throw Error('Request headers can only be changed before sending');
+          if(['get','upsert','add','remove','has','all','toObject'].includes(String(key)))throw Error('Reserved request header name');
           const old=__headerLookup(key);
           if(old)delete __request.headers[old];
           __request.headers[String(key)]=String(value);
+          for(const k of Object.keys(__headerOverrides))if(k.toLowerCase()===String(key).toLowerCase())delete __headerOverrides[k];
           __headerOverrides[String(key)]=String(value);
+          __headerRemovals.delete(String(key).toLowerCase());
         },
-        add:({key,value})=>__headerMethods.upsert({key,value})
+        add:({key,value})=>__headerMethods.upsert({key,value}),
+        has:key=>__headerLookup(key)!==undefined,
+        all:()=>Object.entries(__request?.headers||{}).filter(([,v])=>typeof v!=='function').map(([key,value])=>({key,value})),
+        toObject:()=>Object.fromEntries(__headerMethods.all().map(({key,value})=>[key,value])),
+        remove:key=>{
+          if(input.phase!=='pre'||!__request)throw Error('Request headers can only be changed before sending');
+          const name=pm.variables.replaceIn(String(key)).toLowerCase(),old=__headerLookup(key);if(old!==undefined)delete __request.headers[old];
+          for(const k of Object.keys(__headerOverrides))if(k.toLowerCase()===name)delete __headerOverrides[k];
+          __headerRemovals.add(name);
+        }
       };
-      if(__request)__request.headers=Object.assign(__request.headers,__headerMethods);
+      if(__request){
+        for(const [key,value] of Object.entries(__headerMethods))Object.defineProperty(__request.headers,key,{value,enumerable:false});
+        if(__request.body?.mode==='raw')Object.defineProperty(__request.body,'update',{value(value){
+          if(input.phase!=='pre')throw Error('Request body can only be changed before sending');
+          const raw=typeof value==='string'?value:value?.mode==='raw'?value.raw:undefined;
+          if(typeof raw!=='string')throw Error('Only raw body updates are supported');
+          __bodyOverride=raw;this.raw=raw;
+        }});
+      }
       // Legacy Postman responseBody is the same raw text as pm.response.text().
       // Keep the alias in this guest phase only, never on the worker host.
       const responseBody=String(input.response?.body??'');
       const __status=input.response?.statusCode;
+      const __statusName=input.response?.reasonPhrase??input.response?.statusText??({200:'OK',201:'Created',204:'No Content',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',500:'Internal Server Error'}[__status]||'');
+      const responseCode=input.response?{code:__status,name:__statusName,detail:__statusName}:undefined;
+      const responseTime=input.response?.elapsedMs;
+      const responseHeaders=input.response?.headers||{};
+      const __responseHeader=k=>Object.entries(responseHeaders).find(([name])=>name.toLowerCase()===String(k).toLowerCase())?.[1];
+      const tests=Object.create(null);
+      ${sandboxSchemaGuest}
+      const __setNext=value=>{if(value!==null&&typeof value!=='string')throw TypeError('Expected a request name, ID or null');__nextRequest=value;};
+      const __skipRequest=()=>{__skip=true;throw __skipSignal;};
+      const __sendRequest=(config,callback)=>{
+        const work=(async()=>{
+          const req=typeof config==='string'?{url:config}:config;
+          if(!req||typeof req!=='object')throw TypeError('Expected request config');
+          const raw=typeof req.url==='string'?req.url:req.url?.raw;
+          if(typeof raw!=='string')throw TypeError('Expected request URL');
+          const interpolate=value=>typeof value==='string'?pm.variables.replaceIn(value):Array.isArray(value)?value.map(interpolate):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[pm.variables.replaceIn(k),interpolate(v)])):value;
+          const normalized=interpolate({...req,url:raw});
+          const response=await __call('http',normalized);
+          return {...response,code:response.statusCode,responseTime:response.elapsedMs,status:response.reasonPhrase??response.statusText??'',
+            json:()=>JSON.parse(response.body),text:()=>response.body,
+            headers:{...(response.headers||{}),get:key=>Object.entries(response.headers||{}).find(([k])=>k.toLowerCase()===String(key).toLowerCase())?.[1]}};
+        })();
+        // Callback-style calls are tracked even if the script doesn't await them.
+        if(typeof callback==='function'){
+          const task=work.then(response=>callback(null,response),error=>callback(error));task.catch(()=>{});__asyncTasks.push(task);return;
+        }
+        __asyncTasks.push(work.then(()=>{},()=>{}));return work;
+      };
       const pm={
+        sendRequest:__sendRequest,
         iterationData:{get:k=>__data[String(k)],has:k=>__has(__data,k),toObject:()=>({...__data})},
-        info:{iteration:input.iterationInfo?.iteration??0,iterationCount:input.iterationInfo?.iterationCount??1},
+        info:{iteration:input.iterationInfo?.iteration??0,iterationCount:input.iterationInfo?.iterationCount??1,eventName:input.phase==='pre'?'prerequest':'test',requestName:input.iterationInfo?.requestName,requestId:input.iterationInfo?.requestId},
         environment:__envScope,
+        globals:__globalScope,
+        execution:{setNextRequest:__setNext,...(input.phase==='pre'?{skipRequest:__skipRequest}:{})},
         collectionVariables:__collectionScope,
         variables:{
           get:__get,
           set:(k,v)=>{__local[String(k)]=String(v)},
           unset:(k)=>{delete __local[String(k)]},
-          has:(k)=>__has(__local,k)||__has(__data,k)||__has(__environment,k)||__has(__collection,k),
+          has:(k)=>__has(__local,k)||__has(__data,k)||__has(__environment,k)||__has(__collection,k)||__has(__globals,k),
           toObject:__allVars,
           replaceIn:(template)=>{
             let text=String(template);
             for(let i=0;i<8;i++){
-              const next=text.replace(/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g,(match,name)=>__get(name)??match);
+              const next=text.replace(/\{\{\s*(\$?[A-Za-z_]\w*)\s*\}\}|<<\s*([A-Za-z_]\w*)\s*>>/g,(match,name,angle)=>name?.startsWith("$")?input.dynamicValues?.[name]??match:__get(name||angle)??match);
               if(next===text)break;
               text=next;
             }
@@ -123,12 +222,29 @@ self.onmessage = async ({data}) => {
           ...input.response,
           code:__status,
           responseTime:input.response.elapsedMs,
+          status:__statusName,
           json:()=>JSON.parse(input.response.body),
           text:()=>input.response.body,
           headers:{...(input.response.headers||{}),get:k=>Object.entries(input.response.headers||{}).find(([name])=>name.toLowerCase()===String(k).toLowerCase())?.[1],has:k=>Object.keys(input.response.headers||{}).some(name=>name.toLowerCase()===String(k).toLowerCase())},
-          to:{have:{status:(n)=>{if(__status!==n)throw Error('Expected status '+n+', received '+__status)}}}
+          to:{have:{status:n=>{if(typeof n==='string'?__statusName!==n:__status!==n)throw Error('Expected status '+n+', received '+__status)},
+            header:(name,...value)=>{const actual=__responseHeader(name);if(actual===undefined||(value.length&&actual!==value[0]))throw Error('Expected response header '+name)},
+            body:(...value)=>{if(value.length?responseBody!==value[0]:!responseBody)throw Error('Expected response body')},
+            jsonSchema:schema=>{const error=__validateSchema(JSON.parse(responseBody),schema);if(error)throw Error(error);},
+            jsonBody:(...value)=>{const parsed=JSON.parse(responseBody);if(value.length===1&&typeof value[0]==='string')pm.expect(parsed).to.have.property(value[0]);else if(value.length===2)pm.expect(parsed).to.have.property(value[0],value[1]);else if(value.length)pm.expect(parsed).to.eql(value[0]);}
+          },be:{get ok(){if(__status!==200)throw Error('Expected status 200');return true;},get success(){if(__status<200||__status>=300)throw Error('Expected successful response');return true;}}}
         }:null,
-        test:(name,fn)=>{try{fn();__record(__tests,{name:__line(name),passed:true})}catch(e){__record(__tests,{name:__line(name),passed:false,error:__line(e&&e.message||e)})}},
+        test:(name,fn)=>{
+          const record={name:__line(name),passed:false};__record(__tests,record);
+          const fail=e=>{record.error=__line(e&&e.message||e);};
+          try{
+            const value=fn.length?new Promise((resolve,reject)=>{const done=error=>error?reject(error):resolve();const result=fn(done);if(result&&typeof result.then==='function')result.catch(reject);}):fn();
+            if(value&&typeof value.then==='function'){
+              const pending=Promise.resolve(value).then(()=>{record.passed=true;},fail);
+              __pendingTests.push(pending);return pending;
+            }
+            record.passed=true;
+          }catch(e){fail(e);}
+        },
         expect:(actual)=>{
           const equalDeep=(a,b)=>{
             if(a===b)return true;
@@ -153,6 +269,9 @@ self.onmessage = async ({data}) => {
               include:n=>check(typeof value==='string'?typeof n==='string'&&value.includes(n):Array.isArray(value)?value.some(x=>same(x,n)):value!==null&&typeof value==='object'&&n!==null&&typeof n==='object'&&!Array.isArray(n)?Object.keys(n).every(k=>__has(value,k)&&same(value[k],n[k])):false,'included value'),
               match:re=>check(typeof value==='string'&&re instanceof RegExp&&re.test(value),'matching pattern'),
               above:n=>range(n,(a,b)=>a>b),below:n=>range(n,(a,b)=>a<b),least:n=>range(n,(a,b)=>a>=b),most:n=>range(n,(a,b)=>a<=b),
+              keys:(...names)=>{const expected=Array.isArray(names[0])?names[0]:names;return check(value!=null&&Object.keys(Object(value)).length===expected.length&&expected.every(k=>__has(value,k)),'exact keys')},
+              members:items=>check(Array.isArray(value)&&Array.isArray(items)&&value.length===items.length&&items.every((x,i)=>items.slice(0,i+1).filter(y=>same(x,y)).length<=value.filter(y=>same(x,y)).length),'members'),
+              closeTo:(n,delta)=>check(typeof value==='number'&&Math.abs(value-n)<=delta,'close to value'),
               oneOf:values=>check(Array.isArray(values)&&values.some(x=>same(x,value)),'one of the expected values'),
               within:(lo,hi)=>check(typeof value==='number'&&typeof lo==='number'&&typeof hi==='number'&&value>=lo&&value<=hi,'value within range'),
               get true(){return check(value===true,'true')},get false(){return check(value===false,'false')},
@@ -172,9 +291,48 @@ self.onmessage = async ({data}) => {
       // Compatibility for legacy scripts that attach helpers to Object.prototype.
       // This is NOT a full Lodash implementation. Only guest-owned helper access
       // is provided; unsupported npm packages still fail closed.
-      const _={};
+      const _={}; // Full Lodash is intentionally not emulated.
       const postman={setEnvironmentVariable:__envScope.set,getEnvironmentVariable:__envScope.get,
-        clearEnvironmentVariable:__envScope.unset,clearEnvironmentVariables:__envScope.clear};
+        clearEnvironmentVariable:__envScope.unset,clearEnvironmentVariables:__envScope.clear,
+        setGlobalVariable:__globalScope.set,getGlobalVariable:__globalScope.get,clearGlobalVariable:__globalScope.unset,clearGlobalVariables:__globalScope.clear,
+        setNextRequest:__setNext};
+      // Legacy Postman request is a guest-only view, not the modern URL/body objects.
+      // Resolve at read time so collection pre-scripts can set variables before signing.
+      const __legacyResolve=value=>{
+        let text=String(value??'');
+        if(input.phase==='post')return text;
+        for(let i=0;i<8;i++){
+          const next=text.replace(/\{\{\s*(\$?[A-Za-z_]\w*)\s*\}\}|<<\s*([A-Za-z_]\w*)\s*>>/g,
+            (match,curly,angle)=>curly?.startsWith("$")?input.dynamicValues?.[curly]??match:__get(curly||angle)??match);
+          if(next===text)break;
+          text=next;
+        }
+        return text;
+      };
+      // Keep the modern URL object (raw/path/toString), but accept common string
+      // operations used by older signing helpers when passed pm.request.url directly.
+      if(__request?.url && typeof __request.url==='object'){
+        Object.defineProperty(__request.url,'query',{get(){
+          const list=Array.from(new URL(__legacyResolve(this.raw)).searchParams,([key,value])=>({key,value}));
+          return {all:()=>list.map(x=>({...x})),get:key=>list.find(x=>x.key===key)?.value,has:key=>list.some(x=>x.key===key),toObject:()=>Object.fromEntries(list.map(x=>[x.key,x.value]))};
+        },enumerable:false});
+        for(const name of ['match','split','indexOf','substring']){
+          Object.defineProperty(__request.url,name,{
+            value(...args){return String.prototype[name].apply(__legacyResolve(this.raw),args)},
+            enumerable:false
+          });
+        }
+      }
+      const request=__request?{
+        get method(){return String(__request.method??'GET').toUpperCase()},
+        get url(){return __legacyResolve(__request.url?.raw??__request.url)},
+        get data(){
+          const body=__request.body;
+          return __legacyResolve(typeof body==='string'?body:body?.mode==='raw'?body.raw:'');
+        },
+        get headers(){return Object.fromEntries(Object.entries(__request.headers||{})
+          .filter(([,value])=>typeof value!=='function').map(([key,value])=>[key,__legacyResolve(value)]))}
+      }:null;
       // The subset used by legacy CryptoJS AES envelopes (guest bytes only).
       class Buffer extends Uint8Array {
         static from(value,encoding='utf8'){
@@ -196,6 +354,8 @@ self.onmessage = async ({data}) => {
       }
       const require=(name)=>{
         if(name==='lodash')return _;
+        if(name==='uuid')return {v4:()=>crypto.randomUUID()};
+        if(name==='tv4')return tv4;
         if(name==='chai')return {expect};
         if(name==='buffer')return {Buffer};
         if(name==='crypto-js') {
@@ -222,11 +382,19 @@ self.onmessage = async ({data}) => {
           if(typeof helper!=='function')throw Error('Invalid legacy helper');
           Object.defineProperty(Object.prototype,name,{value:helper,writable:true,configurable:true,enumerable:false});
         }
-        (function(){
+        await (async function(){
 `;
     sourceStartLine=prefix.split('\n').length;
     const suffix=String.raw`
-})();}catch(e){__scriptError={name:__line(e?.name||'Error'),message:__line(e?.message||e),stack:__line(e?.stack||'')}}
+})();
+        if(!__skip){
+          for(let i=0,j=0;i<__pendingTests.length||j<__asyncTasks.length;){
+            if(j<__asyncTasks.length)await __asyncTasks[j++];
+            else await __pendingTests[i++];
+          }
+          for(const [name,value] of Object.entries(tests))__record(__tests,{name:__line(name),passed:Boolean(value),...(value?{}:{error:'Legacy assertion failed'})});
+        }
+      }catch(e){if(e!==__skipSignal)__scriptError={name:__line(e?.name||'Error'),message:__line(e?.message||e),stack:__line(e?.stack||'')}}
       const __legacyHelpers=Object.create(null);
       if(input.phase==='pre'&&!__scriptError){
         for(const name of Object.getOwnPropertyNames(Object.prototype)){
@@ -242,11 +410,14 @@ self.onmessage = async ({data}) => {
         collectionVariables:__collection,
         localVariables:__local,
         requestHeaderOverrides:__headerOverrides,
+        requestHeaderRemovals:[...__headerRemovals],requestBodyOverride:__bodyOverride,
+        globalVariables:__globals,nextRequest:__nextRequest,skipRequest:__skip,
         logs:__logs,tests:__tests,scriptFault:__scriptError
       });
     })()`;
     const script=prefix+String(code)+suffix;
-    const result=vm.evalCode(script,'pakpost-script.js');
+    let result=vm.evalCode(script,'pakpost-script.js');
+    if(!result.error)result=await settleSandboxAsyncPromise(vm,runtime,result.value,deadline,asyncBridge.pending);
     if(result.error){
       const fault=vm.dump(result.error);result.error.dispose();
       const diagnostic=scriptDiagnostic(fault,{phase,code,sourceStartLine});
@@ -269,5 +440,5 @@ self.onmessage = async ({data}) => {
     // Worker failures (e.g. missing crypto-js) have no reliable script location.
     self.postMessage({id,ok:false,error:error?.message||String(error)});
   }
-  finally{vm?.dispose();runtime?.dispose();}
+  finally{asyncBridge?.close();activeHttp.clear();vm?.dispose();runtime?.dispose();}
 };

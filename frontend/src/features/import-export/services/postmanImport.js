@@ -21,7 +21,7 @@ export function parsePostmanCollection(doc,{maxRequests}={}){
   const result=[];
   // Preserve execution order of folder events in existing per-request script fields.
   // Each level has its own function scope, like an independent Postman event.
-  const wrap=code=>';(function(){\n'+code+'\n}).call(this);';
+  const wrap=code=>';await (async function(){\n'+code+'\n}).call(this);';
   const merge=(ancestors,own)=>ancestors.length?[...ancestors,...(own.trim()?[own]:[])].map(wrap).join('\n'):own;
   const walk=(items,folder='',parentAuth=doc.auth,folderPath=[],parentPre=[],parentPost=[])=>{
     for(const item of items){

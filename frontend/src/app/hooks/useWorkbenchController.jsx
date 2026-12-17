@@ -4,6 +4,7 @@ import { loadDesktopEnvironments, saveDesktopEnvironments } from '../../features
 import { loadDesktopHistory, saveDesktopHistory } from '../../features/requests/services/desktopHistoryRepository.js';
 import { createActiveEnvironmentBridge } from '../../features/environments/controllers/createActiveEnvironmentBridge.js';
 import { useRequestCollectionVariableUi } from '../../features/collections/hooks/useRequestCollectionVariableUi.js';
+import {useRuntimeVariablePreview} from '../../features/requests/hooks/useRuntimeVariablePreview.js';
 import { createRequestPresentationActions } from '../../features/requests/controllers/createRequestPresentationActions.js';
 import { createCloudRequestOpenActions } from '../../features/collections/controllers/createCloudRequestOpenActions.js';
 import { useCollectionDialogState } from '../../features/collections/hooks/useCollectionDialogState.js';
@@ -96,7 +97,7 @@ import { ImportDestinationPicker } from '../../components/ui/ImportDestinationPi
 import { VariableUrlInput } from '../../features/requests/components/VariableUrlInput';
 import {VariableAwareInput} from '../../features/requests/components/VariableAwareInput.jsx';
 import {putEnvironmentVariable,isSensitiveVariable} from '../../features/environments/services/variableExperience.js';
-import {sessionEnvironmentKey,readableEnvironmentValues,applySessionOverrides,sessionOverridesFromValues,storeSessionOverrides} from '../../features/environments/services/sessionEnvironment.js';
+import {noEnvironmentSessionKey,sessionEnvironmentKey,readableEnvironmentValues,applySessionOverrides,sessionOverridesFromValues,storeSessionOverrides} from '../../features/environments/services/sessionEnvironment.js';
 import { readEnvironmentSelections, writeEnvironmentSelections } from '../../features/environments/services/environmentContext.js';
 import { FastTooltip } from '../../components/ui/FastTooltip';
 import {useVisibleWorkbenchCollections} from '../../features/collections/hooks/useVisibleWorkbenchCollections.js';
@@ -483,7 +484,8 @@ export function useWorkbenchController() {
   const activeEnvironment=currentEnvironments.find(e=>e.id===activeEnvId);
   // Do not resolve masked Cloud secrets in the browser, even for a request executor.
   // Read-only members can create temporary personal values without writing to Neon.
-  const activeSessionEnvironmentKey=envScope===STORAGE_WORKSPACE?sessionEnvironmentKey(environmentContext,activeEnvId):'';
+  const activeSessionEnvironmentKey=!activeEnvironment?noEnvironmentSessionKey(envScope,selectedWs,me?.id||'guest'):
+    envScope===STORAGE_WORKSPACE?sessionEnvironmentKey(environmentContext,activeEnvId):'';
   const activeSessionOverrides=sessionEnvironmentOverlays.current.get(activeSessionEnvironmentKey)||{};
   const canWriteEnvironment=envScope!==STORAGE_WORKSPACE||(membersWorkspaceId===selectedWs&&canWorkspace(currentWorkspaceMember(members,me),'environment.write'));
   const { varsFromEnv, rememberSessionValues, variableUi:environmentUi } = createActiveEnvironmentBridge({
@@ -496,12 +498,15 @@ export function useWorkbenchController() {
     sessionEnvironmentOverlays, sessionOverridesFromValues, setExplorerTab,
     setNotice, storeSessionOverrides, workspaces,
   });
-  const {variableUi,varsForRequest}=useRequestCollectionVariableUi({
+  const {variableUi:baseVariableUi,varsForRequest,collectionPreScript}=useRequestCollectionVariableUi({
+    preScript,
     source:openTabs.find(tab=>tab.id===activeTabId)?.source,
-    localCollections,collections,token,userId:me?.id,selectedWs,membershipRevision,
+    localCollections,collections,token,userId:me?.id,selectedWs,membershipRevision,storageScope,
     api,savedCollectionVariablesCache,sessionCollectionVariables,refreshSessionEnvironment,
     environmentUi,varsFromEnv,isSensitiveVariable,setNotice,
   });
+  const runtimePreviewScope=useMemo(()=>({}),[token,me?.id,collectionWorkbench.scopeKey,membershipRevision,envScope,activeEnvId,JSON.stringify(environmentUi.variables),JSON.stringify(environmentUi.definitions)]);
+  const {variableUi,beginRuntimePreview,publishRuntimePreview,clearRuntimePreview}=useRuntimeVariablePreview({ui:baseVariableUi,scope:runtimePreviewScope,tabId:activeTabId,source:openTabs.find(tab=>tab.id===activeTabId)?.source,preScript,collectionPreScript,openTabs});
   const { updateStorageScope, importEnvironmentFile, createEnvironment, duplicateEnvironment, openExportChoice, confirmExport, persistEnvironment, deleteEnvironment, applyScriptVariables } = createEnvironmentActions({
     STORAGE_WORKSPACE, allowedStorageScope, api, currentEnvironments, documentation, downloadJson,
     envScope, exportChoice, exportFormat, exportIncludeSecrets, getMessage, importPreparedEnvironments,
@@ -614,7 +619,7 @@ export function useWorkbenchController() {
       if(realtimeTimerRef.current){clearTimeout(realtimeTimerRef.current);realtimeTimerRef.current=null;}
     },
     onAccessChanged:(workspaceId,auth)=>{
-      settingsCache.clear();historyEpoch.current++;setRecent(old=>old.filter(entry=>!entry.historyScope));
+      settingsCache.clear();historyEpoch.current++;clearRuntimePreview();setRecent(old=>old.filter(entry=>!entry.historyScope));
       networkScopeRef.current?.session.jar.clear();networkScopeRef.current=null;
       const version=++membersLoadVersion.current;
       const epoch=authEpochRef.current;
@@ -784,6 +789,7 @@ export function useWorkbenchController() {
   const networkSession=networkScopeRef.current.session;
   useEffect(()=>()=>networkSession.jar.clear(),[networkSession]);
   const requestActions = createRequestExecutionActions({
+    beginRuntimePreview,publishRuntimePreview,
     networkSession,
     historyScope,historyIsCurrent:()=>collectionWorkbench.scopeRef.current===collectionWorkbench.scopeKey,historyEpoch,
     activeEnvironment, activeSessionEnvironmentKey, activeTabRef, api, appendConsoleEvent, applyScriptVariables,

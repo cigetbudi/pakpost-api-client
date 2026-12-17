@@ -1,3 +1,4 @@
+import {rebaseCollectionValues,savedCollectionVariableMap} from '../services/collectionVariableSession.js';
 import {collectionScripts} from '../services/collectionScripts.js';
 // Stateful operations remain owned by the mounted Workbench; dependencies are injected.
 // This factory is intentionally not a hook: no subscriptions or globals are created.
@@ -47,11 +48,19 @@ export function createCollectionVariableActions(dependencies) {
     if(!target)throw Error('No collection selected');
     const normalized=validateCollectionVariableRows(rows);
     const scriptPatch=scripts===undefined?{}:collectionScripts(scripts);
+    const key=collectionTargetKey(target);
+    const previous=savedCollectionVariableMap(collectionVariablesData?.variables||[]);
+    function publishSaved(saved){
+      const store=sessionCollectionVariables.current;
+      if(store.has(key))writeCollectionVariables(store,key,rebaseCollectionValues(previous,savedCollectionVariableMap(saved.variables),store.get(key)));
+      setCollectionVariablesData(saved);
+      refreshSessionEnvironment(v=>v+1);
+    }
     setCollectionVariablesBusy(true);
     try{
       if(target.scope==='local'){
         setLocalCollections(old=>old.map(c=>c.id===target.collectionId?{...c,...scriptPatch,variables:normalized.map(({key,value,isSecret})=>({key,value,isSecret}))}:c));
-        setCollectionVariablesData({...collectionVariablesData,...scriptPatch,version:0,variables:normalized});
+        publishSaved({...collectionVariablesData,...scriptPatch,version:0,variables:normalized});
       }else{
         if(!canWorkspace(selfMember,'collection.write'))throw Error('Missing permission: collection.write');
         if(!collectionVariablesData)throw Error('Reload Collection Variables before saving');
@@ -62,7 +71,7 @@ export function createCollectionVariableActions(dependencies) {
         finally{settingsCache?.clear();}
         if(scopeRef&&scopeRef.current!==scopeKey)throw Error('Collection context changed');
         savedCollectionVariablesCache.current.set(collectionTargetKey(target),{data:saved,at:Date.now()});
-        setCollectionVariablesData(saved);
+        publishSaved(saved);
       }
     }finally{setCollectionVariablesBusy(false);}
   }

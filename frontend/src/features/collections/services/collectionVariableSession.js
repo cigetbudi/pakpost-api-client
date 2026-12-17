@@ -14,6 +14,18 @@ export function readCollectionVariables(store, key, saved = {}) {
   return store.has(key) ? { ...store.get(key) } : { ...saved };
 }
 
+/** Update inherited defaults without discarding explicit session edits or unsets. */
+export function rebaseCollectionValues(previous, next, session) {
+  const result={...next};
+  for(const key of new Set([...Object.keys(previous),...Object.keys(session)])) {
+    const had=Object.hasOwn(previous,key), has=Object.hasOwn(session,key);
+    if(had===has&&(!has||previous[key]===session[key]))continue;
+    if(has)Object.defineProperty(result,key,{value:session[key],enumerable:true,writable:true,configurable:true});
+    else delete result[key];
+  }
+  return result;
+}
+
 export function resetCollectionVariables(store, key) {
   store.delete(key);
 }
@@ -50,3 +62,5 @@ export function resolvedScriptVariables(collection, environment, local = {}) {
   // Postman precedence among these scopes: local > environment > collection.
   return { ...collection, ...environment, ...local };
 }
+
+export function scriptGlobalSessionKey(userId,scope,workspaceId){return `script-globals:${JSON.stringify([userId||'guest',scope||'local',scope==='workspace'?workspaceId||'':''])}`;}
