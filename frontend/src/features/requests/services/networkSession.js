@@ -1,3 +1,4 @@
+import {createSessionVault} from './scriptVault.js';
 /** Isolated, bounded in-memory cookies for Native and Secure Proxy only. */
 const COOKIE_NAME=/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const COOKIE_VALUE=/^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*$/;
@@ -50,40 +51,57 @@ export function createCookieJar({clock=()=>Date.now()}={}){
     while(cookies.size>MAX_COOKIES)cookies.delete(cookies.keys().next().value);
     return true;
   }
-  function capture(raw,lines,ticket=epoch){
+  function capture(raw,lines,ticket=epoch,accepted){
     const url=destination(raw);if(!enabled||!url||ticket!==epoch||!Array.isArray(lines))return 0;
-    prune();let count=0;for(const line of lines.slice(0,100))if(store(line,url))count++;
+    prune();let count=0;for(const line of lines.slice(0,100))if(store(line,url)){count++;if(accepted)accepted.push(parseCookie(line,url,clock()));}
     if(count)notify();return count;
+  }
+  function matching(raw,{http=true,secure}={}){
+    const url=destination(raw);if(!enabled||!url)return [];prune();
+    return [...cookies.values()].filter(c=>c.host===url.hostname&&(!c.secure||(url.protocol==='https:'&&secure!==false))&&(http||!c.httpOnly)&&pathMatches(url.pathname,c.path)).sort((a,b)=>b.path.length-a.path.length||a.created-b.created).map(c=>({...c}));
   }
   function prepare(command){
     const ticket=epoch,url=destination(command.url);if(!enabled||!url)return ticket;
     // Explicit or script-supplied Cookie always wins. Never merge or replace it.
     if(Object.keys(command.headers||{}).some(k=>k.toLowerCase()==='cookie'))return ticket;
-    prune();const matched=[...cookies.values()].filter(c=>c.host===url.hostname&&(!c.secure||url.protocol==='https:')&&pathMatches(url.pathname,c.path)).sort((a,b)=>b.path.length-a.path.length||a.created-b.created);
+    const matched=matching(command.url);
     const value=matched.map(c=>`${c.name}=${c.value}`).join('; ');
     if(value.length>MAX_HEADER)throw Error('Cookie header exceeds 4096 bytes. Remove unused cookies.');
     if(value)command.headers={...command.headers,Cookie:value};return ticket;
   }
-  return {prepare,capture,clear,list:()=>{prune();return [...cookies.values()].map(c=>({...c}));},
+  return {prepare,capture,matching,clear,list:()=>{prune();return [...cookies.values()].map(c=>({...c}));},
     remove:id=>{epoch++;cookies.delete(id);notify();},get enabled(){return enabled;},
     setEnabled:value=>{enabled=Boolean(value);clear();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
 }
 export function createNetworkSession({mode,scope,workspaceId,isCurrent=()=>true,readPreference=()=>readAlpn()}={}){
-  const jar=createCookieJar();const supported=supportsNetworkControls(mode);
+  const jar=createCookieJar(),vault=createSessionVault();const supported=supportsNetworkControls(mode);const responseCookies=new WeakMap();
+  const scoped=source=>!source?.scope||(source.scope===scope&&(source.scope!=='workspace'||source.workspaceId===workspaceId));
+  function check(source){if(!isCurrent()||!supported||!jar.enabled||!scoped(source))throw Error('Cookie session unavailable in this network context');}
+  function vaultAccess(source){
+    const ensure=()=>{if(!isCurrent()||!scoped(source))throw Error('Vault session unavailable in this context');};
+    return {get:name=>{ensure();return vault.get(name);},set:(name,value)=>{ensure();return vault.set(name,value);},unset:name=>{ensure();return vault.unset(name);}};
+  }
+  function cookieAccess(source){return {
+    list(raw,options){check(source);return jar.matching(raw,options);},
+    response(response){check(source);return responseCookies.get(response)||[];},
+    set(raw,line){check(source);if(!jar.capture(raw,[line]))throw Error('Cookie rejected by session policy');},
+    remove(raw,name){check(source);for(const c of jar.matching(raw))if(name===undefined||c.name===name)jar.remove(c.id);}
+  };}
   function prepare(command,source){if(!isCurrent())throw Error('Network context changed. Send again.');if(!supported)return null;
     command.enableAlpn=readPreference();
     if(source?.scope&&(source.scope!==scope||(source.scope==='workspace'&&source.workspaceId!==workspaceId)))return null;
     return jar.prepare(command);}
   function receive(command,response,ticket){if(!isCurrent())throw Error('Network context changed. Send again.');
-    if(supported&&ticket!==null)jar.capture(command.url,response?.setCookies,ticket);
+    const accepted=[];if(supported&&ticket!==null)jar.capture(command.url,response?.setCookies,ticket,accepted);
     if(!response||!Object.hasOwn(response,'setCookies'))return response;
-    const {setCookies,...rest}=response;return rest;
+    const {setCookies,...rest}=response;responseCookies.set(rest,accepted);return rest;
   }
   function publicResponse(response){
     // Do not persist cookie values in response/draft/history snapshots.
     if(!supported||!response?.headers)return response;
-    return {...response,headers:Object.fromEntries(Object.entries(response.headers).map(([k,v])=>[k,k.toLowerCase()==='set-cookie'?'[REDACTED]':v]))};
+    const sanitized={...response,headers:Object.fromEntries(Object.entries(response.headers).map(([k,v])=>[k,k.toLowerCase()==='set-cookie'?'[REDACTED]':v]))};
+    if(responseCookies.has(response))responseCookies.set(sanitized,responseCookies.get(response));return sanitized;
   }
   async function send(command,dispatch,source){const ticket=prepare(command,source);return publicResponse(receive(command,await dispatch(command),ticket));}
-  return {jar,mode,supported,prepare,receive,publicResponse,send};
+  return {jar,vault,vaultAccess,mode,supported,prepare,receive,publicResponse,send,cookieAccess};
 }

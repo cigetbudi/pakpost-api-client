@@ -11,6 +11,12 @@ export const DYNAMIC_VARIABLES=Object.freeze({
   $randomFirstName:'Synthetic first name', $randomLastName:'Synthetic last name', $randomFullName:'Synthetic full name',
   $randomPhoneNumber:'Synthetic US reserved phone number', $randomCity:'Synthetic city name', $randomCountry:'Country name', $randomPassword:'Random test password',
   $randomBoolean:'Random boolean', $randomColor:'Random color', $randomIP:'Documentation IPv4 address',
+  $randomAlphaNumeric:'Random alphanumeric character', $randomHexColor:'Random RGB color', $randomMACAddress:'Locally administered MAC address',
+  $randomIPV6:'Documentation IPv6 address', $randomUserName:'Synthetic username', $randomDomainName:'Synthetic domain', $randomUrl:'Synthetic URL',
+  $randomCompanyName:'Synthetic company name', $randomJobTitle:'Synthetic job title', $randomStreetAddress:'Synthetic street address', $randomZipCode:'Synthetic postal code',
+  $randomCountryCode:'Country code', $randomCurrencyCode:'Currency code', $randomPrice:'Synthetic decimal price', $randomProductName:'Synthetic product',
+  $randomWord:'Random sample word', $randomWords:'Sample words', $randomLoremWord:'Sample word', $randomLoremSentence:'Sample sentence', $randomLoremParagraph:'Sample paragraph',
+  $randomDatePast:'Past ISO date', $randomDateFuture:'Future ISO date', $randomDateRecent:'Recent ISO date', $randomWeekday:'Weekday', $randomMonth:'Month',
 });
 export const isDynamicVariable=key=>Object.hasOwn(DYNAMIC_VARIABLES,key);
 const scopes=new WeakMap();
@@ -63,6 +69,28 @@ export function dynamicValue(key,scope){
     case '$randomBoolean':value=String(Boolean(randomInt(1)));break;
     case '$randomColor':value=['red','green','blue','orange'][randomInt(3)];break;
     case '$randomIP':value='192.0.2.'+String(randomInt(253)+1);break;
+    case '$randomAlphaNumeric':value='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[randomInt(61)];break;
+    case '$randomHexColor':value='#'+hex(bytes(3));break;
+    case '$randomMACAddress':value=['02',...Array.from(bytes(5),x=>x.toString(16).padStart(2,'0'))].join(':');break;
+    case '$randomIPV6':value='2001:db8::'+hex(bytes(2));break;
+    case '$randomUserName':value='test_'+hex(bytes(4));break;
+    case '$randomDomainName':value='test-'+hex(bytes(3))+'.example.test';break;
+    case '$randomUrl':value='https://'+dynamicValue('$randomDomainName',scope)+'/';break;
+    case '$randomCompanyName':value='Example '+['Systems','Labs','Works','Studio'][randomInt(3)];break;
+    case '$randomJobTitle':value=['Engineer','Analyst','Designer','Tester'][randomInt(3)];break;
+    case '$randomStreetAddress':value=String(randomInt(999)+1)+' Example Street';break;
+    case '$randomZipCode':value=Array.from({length:5},()=>randomInt(9)).join('');break;
+    case '$randomCountryCode':value=['ID','JP','CA','BR'][randomInt(3)];break;
+    case '$randomCurrencyCode':value=['IDR','USD','EUR','JPY'][randomInt(3)];break;
+    case '$randomPrice':value=(randomInt(9999)/100).toFixed(2);break;
+    case '$randomProductName':value=['Sample Notebook','Test Cable','Demo Keyboard','Example Lamp'][randomInt(3)];break;
+    case '$randomWord':case '$randomLoremWord':value=['lorem','ipsum','dolor','sit','amet'][randomInt(4)];break;
+    case '$randomWords':value='lorem ipsum dolor';break;
+    case '$randomLoremSentence':value='Lorem ipsum dolor sit amet.';break;
+    case '$randomLoremParagraph':value='Lorem ipsum dolor sit amet. Consectetur adipiscing elit.';break;
+    case '$randomDatePast':case '$randomDateFuture':case '$randomDateRecent':value=new Date(state.now+(name==='$randomDateFuture'?1:-1)*(randomInt(name==='$randomDateRecent'?6:364)+1)*86400000).toISOString();break;
+    case '$randomWeekday':value=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][randomInt(6)];break;
+    case '$randomMonth':value=['January','February','March','April','May','June','July','August','September','October','November','December'][randomInt(11)];break;
     default:throw Error('Unsupported dynamic variable');
   }
   state.cache.set(name,value);return value;

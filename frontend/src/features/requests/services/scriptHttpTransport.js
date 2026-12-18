@@ -34,3 +34,19 @@ export function scriptHttpResponse(response){
   if(!response||typeof response.body!=='string'||response.body.length>MAX_SIZE)throw Error('Script HTTP response exceeds 1 MiB or is unavailable');
   return {statusCode:response.statusCode,elapsedMs:response.elapsedMs,reasonPhrase:response.reasonPhrase??response.statusText??'',body:response.body,headers:Object.fromEntries(Object.entries(response.headers||{}).filter(([k])=>k.toLowerCase()!=='set-cookie'))};
 }
+
+// Permission is scoped to a single Send. No implicit wildcard or redirects to
+// another origin are authorized by this decision. The transport still enforces its own policies.
+export function scriptHttpOriginPolicy(initialOrigin,authorizeAdditional=()=>false){
+  const approved=new Set(initialOrigin?[initialOrigin]:[]),denied=new Set();
+  return config=>{
+    if(!config||typeof config.url!=='string')throw Error('Invalid script HTTP request');
+    const url=new URL(config.url);
+    if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('Invalid script HTTP destination');
+    if(!approved.has(url.origin)){
+      if(denied.has(url.origin)||approved.size>=5||!authorizeAdditional(url.origin)){denied.add(url.origin);throw Error('Script HTTP requests must use an approved request origin');}
+      approved.add(url.origin);
+    }
+    return scriptHttpCommand(config,url.origin);
+  };
+}

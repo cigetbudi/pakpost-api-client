@@ -6,8 +6,8 @@ const algorithms=new Set(['HMAC','SHA-1','SHA-256','SHA-384','SHA-512','AES-CBC'
 const ops=new Set(['importKey','exportKey','generateKey','sign','verify','digest','encrypt','decrypt','deriveBits','deriveKey']);
 const isRecord=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
-export function createAsyncOperations({hostCrypto=globalThis.crypto,sendRequest,deadline=Infinity}={}){
-  const keys=new Map();let count=0,cryptoCount=0,httpCount=0,total=0;let closed=false;
+export function createAsyncOperations({hostCrypto=globalThis.crypto,sendRequest,cookieOperation,runRequest,vaultOperation,deadline=Infinity}={}){
+  const keys=new Map();let count=0,cryptoCount=0,httpCount=0,savedCount=0,vaultCount=0,total=0;let closed=false;
   function check(){if(closed||Date.now()>deadline)throw fail('Script execution timed out.');}
   function decode(value,depth=0){
     if(depth>12)throw fail('Crypto argument nesting exceeded');
@@ -52,6 +52,12 @@ export function createAsyncOperations({hostCrypto=globalThis.crypto,sendRequest,
         if(!sendRequest)throw fail('Script HTTP requests are not authorized for this execution');
         if(++httpCount>5)throw fail('Maximum 5 script HTTP requests per phase');
         value=await sendRequest(args[0]);
+      }else if(op==='vault'){
+        if(!vaultOperation||++vaultCount>20)throw fail('Vault access not authorized or quota exceeded');value=await vaultOperation(args);
+      }else if(op==='saved'){
+        if(!runRequest||++savedCount>3)throw fail('Saved request not authorized or quota exceeded');value=await runRequest(args[0]);
+      }else if(op==='cookie'){
+        if(!cookieOperation)throw fail('Script cookie access is not authorized');value=await cookieOperation(...args);
       }else if(op==='crypto'){
         const [name,encoded]=args;if(!ops.has(name)||!Array.isArray(encoded)||++cryptoCount>128||!hostCrypto?.subtle)throw fail('Unsupported crypto operation or quota exceeded');
         const values=decode(encoded);for(const index of algorithmPositions[name]||[])checkAlgorithm(values[index]);

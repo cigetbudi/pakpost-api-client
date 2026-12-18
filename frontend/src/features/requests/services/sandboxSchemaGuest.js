@@ -27,5 +27,5 @@ export const sandboxSchemaGuest=String.raw`
     };
     return at(root,value,'$',0);
   }
-  const tv4={error:null,validate(data,schema){const message=__validateSchema(data,schema);this.error=message?{message}:null;return !message;},validateResult(data,schema){const valid=this.validate(data,schema);return {valid,error:this.error,missing:[]};}};
+  const __legacyTv4={error:null,validate(data,schema){const message=__validateSchema(data,schema);this.error=message?{message}:null;return !message;},validateResult(data,schema){const valid=this.validate(data,schema);return {valid,error:this.error,missing:[]};}};
 `;

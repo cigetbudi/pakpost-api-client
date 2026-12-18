@@ -1,3 +1,4 @@
+import {readVisualization,safeVisualizerDocument} from '../../features/requests/services/scriptVisualizer.js';
 import {ResponseAnalysis} from './ResponseAnalysis.jsx';
 import {RequestTimeline} from './RequestTimeline.jsx';
 import {ExampleRequestPreview} from '../../features/requests/components/ExampleRequestPreview.jsx';
@@ -54,6 +55,9 @@ export function ResponsePane({
     const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/100)/10),100);
     return()=>clearInterval(timer);
   },[loading]);
+  const visualization=readVisualization(result);
+  const visualDocument=useMemo(()=>{if(!visualization||resTab!=='visualize')return null;try{return {html:safeVisualizerDocument(visualization)};}catch(error){return {error:String(error?.message||error)};}},[visualization,resTab]);
+  useEffect(()=>{if(resTab==='visualize'&&!visualization)onResTabChange('body');},[resTab,visualization,onResTabChange]);
   const hasResponse = !!result && !result.error;
   const headerCount = hasResponse ? Object.keys(result.headers || {}).length : 0;
   // UTF-8 byte counting allocates a Blob; avoid repeating it on request edits.
@@ -90,11 +94,12 @@ export function ResponsePane({
         <button aria-pressed={resTab === 'analysis'} className={resTab === 'analysis' ? 'active' : ''} onClick={()=>onResTabChange('analysis')}>Analysis</button>
         {!savedExample&&<button aria-pressed={resTab === 'timeline'} className={resTab === 'timeline' ? 'active' : ''} onClick={()=>onResTabChange('timeline')}>Timeline</button>}
         {!savedExample&&<button aria-pressed={resTab==='example-request'} className={resTab==='example-request'?'active':''} onClick={()=>onResTabChange('example-request')}>Request</button>}
+        {!savedExample&&visualization&&<button aria-pressed={resTab==='visualize'} className={resTab==='visualize'?'active':''} onClick={()=>onResTabChange('visualize')}>Visualize</button>}
         <div className="pp-panel-tabs-spacer" />
-        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={onBeautify} title="Beautify response">
+        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request','visualize'].includes(resTab)} onClick={onBeautify} title="Beautify response">
           <WandSparkles size={14} /> Beautify
         </button>
-        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={() => onResponsePrettyChange(value => !value)} title="Toggle raw/pretty">
+        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request','visualize'].includes(resTab)} onClick={() => onResponsePrettyChange(value => !value)} title="Toggle raw/pretty">
           {responsePretty ? 'Pretty' : 'Raw'}
         </button>
         {!savedExample&&(saveExampleBlockedReason?
@@ -104,12 +109,12 @@ export function ResponsePane({
           <button type="button" className="pp-copy-response" disabled={!hasResponse} onClick={onSaveExample} title="Save response example">
             <Save size={14}/> Save example
           </button>)}
-        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request'].includes(resTab)} onClick={onCopy} title="Copy response">
+        <button className="pp-copy-response" disabled={!hasResponse||['analysis','timeline','example-request','visualize'].includes(resTab)} onClick={onCopy} title="Copy response">
           <Copy size={14} /> Copy
         </button>
       </div>
 
-      <div className="pp-panel-body pp-response-body" style={['analysis','timeline','example-request'].includes(resTab)?{display:'none'}:undefined}>
+      <div className="pp-panel-body pp-response-body" style={['analysis','timeline','example-request','visualize'].includes(resTab)?{display:'none'}:undefined}>
         {!result ? (
           <div className="pp-response-empty">
             <div className="pp-response-empty-symbol">{loading?<Spinner size={28}/>:<Terminal size={28}/>}</div>
@@ -144,7 +149,8 @@ export function ResponsePane({
 
       </>}
       <div style={{display:mode!=='collapsed'&&resTab==='analysis'?'flex':'none',flex:1,minHeight:0,overflow:'auto'}}><ResponseAnalysis result={result} variableUi={variableUi}/></div>
-      {mode!=='collapsed'&&resTab==='timeline'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><RequestTimeline result={result}/></div>}
+      {mode!=='collapsed'&&resTab==='visualize'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}>{visualDocument?.error?<p role="alert">{visualDocument.error}</p>:visualDocument?.html?<iframe title="Static response visualization" sandbox="" referrerPolicy="no-referrer" srcDoc={visualDocument.html} style={{width:'100%',minHeight:'280px',height:'100%',border:0,background:'#fff'}}/>:null}</div>}
+      {mode!=='collapsed'&&resTab==='timeline' &&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><RequestTimeline result={result}/></div>}
       {mode!=='collapsed'&&resTab==='example-request'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><ExampleRequestPreview snapshot={result?.requestSnapshot}/></div>}
       {mode!=='collapsed'&&<div className="pp-pane-footer">
         <span>{hasResponse ? `HTTP ${result.statusCode}` : 'No response yet'}</span>

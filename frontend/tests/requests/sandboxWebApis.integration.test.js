@@ -77,3 +77,24 @@ test('QuickJS WASM native crypto, timer, HTTP callback and deferred promise life
     try{const data=parseScriptOutput(ctx.getString(result));checkSignature(data);assert.equal(data.localVariables.aes,'1,2');assert.equal(data.localVariables.http,'200');assert.equal(data.localVariables.timer,'done');}finally{result.dispose();}
   }finally{bridge?.close();ctx.dispose();runtime.dispose();}
 });
+
+// Phase 2 needs actual WASM as well as the Node fixture: bridge, request mutation,
+// crypto-js hash and static visualization output are exercised together.
+test('QuickJS WASM Phase 2 cookie bridge, query mutation, Buffer and visualizer',async()=>{
+  const {createAsyncOperations,installSandboxAsyncBridge}=await import('../../src/features/requests/services/sandboxAsyncBridge.js');
+  const {settleSandboxAsyncPromise}=await import('../../src/features/requests/services/sandboxPromise.js');
+  const {createNetworkSession}=await import('../../src/features/requests/services/networkSession.js');
+  const {createScriptCookies}=await import('../../src/features/requests/services/scriptCookies.js');
+  const network=createNetworkSession({mode:'native',scope:'local'});
+  const api=createScriptCookies(network.cookieAccess({scope:'local'}),'https://example.test','https://example.test/api/withdrawal');
+  const runtime=QuickJS.newRuntime();runtime.setMemoryLimit(48*1024*1024);runtime.setMaxStackSize(1024*1024);
+  const deadline=Date.now()+3500;runtime.setInterruptHandler(()=>Date.now()>deadline);const ctx=runtime.newContext();let bridge;
+  const unwrap=result=>{if(result.error){try{throw Error(JSON.stringify(ctx.dump(result.error)));}finally{result.error.dispose();}}return result.value;};
+  try{
+    installSandboxWebApis(ctx,deadline);bridge=installSandboxAsyncBridge(ctx,createAsyncOperations({hostCrypto:webcrypto,deadline,cookieOperation:api.call}));
+    installSandboxRandom(ctx,webcrypto,true);unwrap(ctx.evalCode(library,'crypto-js.js')).dispose();
+    const {source}=buildScript(`await pm.cookies.jar().set('example.test','sid','abc');pm.variables.set('cookie',pm.cookies.get('sid'));pm.request.url.query.remove('debug');pm.request.url.query.add({key:'q',value:'hello'});pm.variables.set('sha',require('crypto').createHash('sha256').update(Buffer.from('café')).digest('hex'));pm.visualizer.set('<p>{{name}}</p>',{name:'PakPost'});`,{cookieSnapshot:api.snapshot()});
+    const h=unwrap(ctx.evalCode(source,'pakpost-script.js'));const result=unwrap(await settleSandboxAsyncPromise(ctx,runtime,h,deadline,bridge.pending));
+    try{const data=parseScriptOutput(ctx.getString(result));assert.equal(data.scriptFault,null,JSON.stringify(data.scriptFault));assert.equal(data.localVariables.cookie,'abc');assert.equal(data.localVariables.sha,createHash('sha256').update('café').digest('hex'));assert.equal(data.requestQueryMutations.length,2);assert.deepEqual(data.visualization,{template:'<p>{{name}}</p>',data:{name:'PakPost'}});}finally{result.dispose();}
+  }finally{bridge?.close();ctx.dispose();runtime.dispose();}
+});

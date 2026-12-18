@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { createRequire } from 'node:module';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import {sandboxLibraryPlugin} from './scripts/sandbox-library-bundles.mjs';
 
 const apiOrigin = 'http://127.0.0.1:5080';
 
@@ -17,7 +18,7 @@ const brunoLanguageEntries = [
 ].map(name => `@usebruno/lang/v2/src/${name}.js`);
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), sandboxLibraryPlugin()],
   resolve: {
     alias: [{ find: /^ohm-js$/, replacement: brunoOhmEntry }],
   },
@@ -61,6 +62,7 @@ export default defineConfig({
     },
   },
   worker: {
+    plugins: () => [sandboxLibraryPlugin()],
     format: 'es',
   },
 });

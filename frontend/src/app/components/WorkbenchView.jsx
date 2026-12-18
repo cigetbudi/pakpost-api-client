@@ -3,8 +3,9 @@ import {applyExplorerRendering,readExplorerRendering} from '../../features/setti
 import {Spinner} from '../../components/ui/AsyncFeedback.jsx';
 import { WorkbenchOverlays } from './WorkbenchOverlays.jsx';
 import React, { useEffect, useState } from 'react';
-import { Play, Terminal, Cookie } from 'lucide-react';
+import { Play, Terminal, Cookie, KeyRound } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
+const VaultManager=React.lazy(()=>import('../../features/requests/components/VaultManager.jsx'));
 const CookieManager=React.lazy(()=>import('../../features/requests/components/CookieManager.jsx').then(m=>({default:m.CookieManager})));
 const CollectionWorkbenchPanel=React.lazy(()=>import('../../features/collections/components/CollectionWorkbenchPanel.jsx'));
 const ExampleWorkbenchPanel=React.lazy(()=>import('../../features/requests/components/ExampleWorkbenchPanel.jsx'));
@@ -108,7 +109,8 @@ export function WorkbenchView({ model }) {
   }, [setSidebarCollapsed]);
   const [runnerMinimized, setRunnerMinimized] = useState(false);
   const [cookieSession,setCookieSession]=useState(null);
-  useEffect(()=>setCookieSession(null),[networkSession]);
+  const [vaultSession,setVaultSession]=useState(null);
+  useEffect(()=>{setCookieSession(null);setVaultSession(null);},[networkSession]);
   // A newly opened Runner opens in the bottom dock. Switching to Console
   // hides (rather than unmounts) Runner so its run state and results survive.
   useEffect(() => { if (runnerTarget) { setRunnerMinimized(false); setConsoleOpen(false); } }, [runnerTarget, setConsoleOpen]);
@@ -245,6 +247,8 @@ export function WorkbenchView({ model }) {
         <CollectionRunner key={`${runnerTarget.scope}:${runnerTarget.workspaceId||''}:${runnerTarget.collectionId}`}
           target={runnerTarget} requests={runnerTarget.requests} environmentVariables={runnerTarget.environmentVariables}
           collectionVariables={runnerTarget.collectionVariables} onClose={closeRunner}
+          vaultAccess={networkSession.vaultAccess(runnerTarget)}
+          cookieAccess={networkSession.supported?networkSession.cookieAccess(runnerTarget):undefined}
           send={command=>{
             if(runnerTarget.transport!==networkSession.mode)throw Error('Interceptor changed. Reopen Collection Runner.');
             return networkSession.send(command,prepared=>runnerTarget.transport==='proxy'
@@ -260,9 +264,11 @@ export function WorkbenchView({ model }) {
       <WorkbenchButton icon={Terminal} active={consoleOpen} aria-label="Toggle PakPost Console" aria-expanded={consoleOpen} onClick={()=>setConsoleOpen(v=>!v)}>Console</WorkbenchButton>
       <WorkbenchButton icon={Play} active={!!runnerTarget&&!consoleOpen&&!runnerMinimized} aria-expanded={!!runnerTarget&&!consoleOpen&&!runnerMinimized} disabled={runnerLoading} onClick={()=>{if(!runnerTarget){openRunnerForCurrentCollection();return;}if(consoleOpen){setRunnerMinimized(false);setConsoleOpen(false);}else setRunnerMinimized(v=>!v);}} title="Open Collection Runner">{runnerLoading?'Loading…':'Runner'}</WorkbenchButton>
       <WorkbenchButton icon={Cookie} active={cookieSession===networkSession} aria-expanded={cookieSession===networkSession} onClick={()=>setCookieSession(cookieSession===networkSession?null:networkSession)} title="Manage session cookies">Cookies</WorkbenchButton>
+      <WorkbenchButton icon={KeyRound} active={vaultSession===networkSession} onClick={()=>setVaultSession(vaultSession===networkSession?null:networkSession)} title="Manage session-only script secrets">Vault</WorkbenchButton>
       <span className="pp-bottom-brand">PakPost</span>
     </div><span className="pp-footer-center">{interceptorMode==='native'?'Desktop Native · Direct from this computer':interceptorMode==='proxy'?'Secure proxy · Private networks blocked':interceptorMode==='extension'?'Browser extension · Destination access managed in popup':'Browser · CORS restrictions apply'}</span><span>UTF-8 <span className="pp-footer-divider">·</span> {effectiveSplit === 'horizontal' ? 'Stacked' : 'Side-by-side'}</span></footer>
       {cookieSession===networkSession&&<Suspense fallback={null}><CookieManager session={networkSession} onClose={()=>setCookieSession(null)}/></Suspense>}
+      {vaultSession===networkSession&&<Suspense fallback={null}><VaultManager vault={networkSession.vault} onClose={()=>setVaultSession(null)}/></Suspense>}
       <WorkbenchOverlays model={model}/>
   </div>;
 }

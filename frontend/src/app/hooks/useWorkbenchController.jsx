@@ -787,16 +787,16 @@ export function useWorkbenchController() {
     networkScopeRef.current=holder;
   }
   const networkSession=networkScopeRef.current.session;
-  useEffect(()=>()=>networkSession.jar.clear(),[networkSession]);
+  useEffect(()=>()=>{networkSession.jar.clear();networkSession.vault.clear();},[networkSession]);
   const requestActions = createRequestExecutionActions({
     beginRuntimePreview,publishRuntimePreview,
-    networkSession,
+    localCollections,workspaceDraft,networkSession,
     historyScope,historyIsCurrent:()=>collectionWorkbench.scopeRef.current===collectionWorkbench.scopeKey,historyEpoch,
     activeEnvironment, activeSessionEnvironmentKey, activeTabRef, api, appendConsoleEvent, applyScriptVariables,
     binaryFile, body, buildOutgoing, canEditCloud, canWriteEnvironment, collectionVariableKey,
     currentTokenRef, executionRef, dispatchRequest, draftsRef, envScope, executeWorkbenchRequest, formFields,
     format, getMessage, interceptorMode, isReadOnlyCloudTab, loading, me,
-    method, openTabsRef, postScript, preScript, readCollectionVariables, readSavedCollectionVariables, refreshSessionEnvironment,
+    method, params, openTabsRef, postScript, preScript, readCollectionVariables, readSavedCollectionVariables, refreshSessionEnvironment,
     rows, savedCollectionVariableMap, scriptDiagnostic, scriptError, selectedWs, sessionCollectionVariables,
     setLoading, setNotice, setOpenTabs, setPrettyResponse, setRecent, setResTab,
     setResponsePretty, setResult, setScriptDiagnostic, setScriptError, setScriptJump, setScriptLog,

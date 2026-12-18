@@ -8,7 +8,7 @@ import {appendConsoleEvent} from '../../console/services/pakpostConsoleStore.js'
 import '../../../styles/features/collection-runner.css';
 
 /** Optional feature: only imported when Runner is opened from a Collection. */
-export default function CollectionRunner({target,requests=[],environmentVariables={},collectionVariables={},send,onClose}) {
+export default function CollectionRunner({target,requests=[],environmentVariables={},collectionVariables={},send,onClose,cookieAccess,vaultAccess}) {
   const [selected,setSelected]=useState(()=>requests.map(r=>r.id));
   const [iterations,setIterations]=useState(1);
   const [dataset,setDataset]=useState([]);const [dataName,setDataName]=useState('');const [dataBusy,setDataBusy]=useState(false);
@@ -17,6 +17,9 @@ export default function CollectionRunner({target,requests=[],environmentVariable
   const [stopOnFailure,setStopOnFailure]=useState(true);
   const [confirmWrites,setConfirmWrites]=useState(false);
   const [allowScriptHttp,setAllowScriptHttp]=useState(false);
+  const [allowSavedScriptRequests,setAllowSavedScriptRequests]=useState(false);
+  const [allowScriptVault,setAllowScriptVault]=useState(false);
+  const [allowScriptCookies,setAllowScriptCookies]=useState(false);
   const [summary,setSummary]=useState(null);
   const [failure,setFailure]=useState('');
   const [expanded,setExpanded]=useState('');
@@ -34,7 +37,7 @@ export default function CollectionRunner({target,requests=[],environmentVariable
     try{
       await executeCollectionRun({requests,selectedIds:selected,iterations,delayMs,stopOnFailure,
         environmentVariables,collectionVariables,collectionPreScript:target?.preScript,collectionPostScript:target?.postScript,iterationData:dataset,signal:aborter.signal,
-        script:runSandbox,send,allowScriptHttp,globalVariables:target?.globalVariables,
+        script:runSandbox,send,allowScriptHttp,vaultAccess,allowScriptVault,allowSavedScriptRequests,cookieAccess,allowScriptCookies,globalVariables:target?.globalVariables,
         onProgress:setSummary,
         onStep:row=>appendConsoleEvent({executionId:row.runId,phase:'runner',level:row.passed||row.skipped?'info':'error',
           message:`${row.method} ${row.name} · iteration ${row.iteration} · ${row.skipped?'skipped':row.passed?'passed':row.error||'failed'}`,
@@ -73,6 +76,9 @@ export default function CollectionRunner({target,requests=[],environmentVariable
           <p className="pp-runner-hint">Requests are sent to real endpoints. Run uses the selected Environment and Collection values as a private snapshot. Script variables can chain across requests; no Save/Cloud write is performed.</p>
           {dangerous&&<label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={confirmWrites} onChange={e=>setConfirmWrites(e.target.checked)}/><span>I understand: selected POST/PUT/PATCH/DELETE requests may create or change real data on the target API.</span></label>}
           <label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={allowScriptHttp} onChange={e=>setAllowScriptHttp(e.target.checked)}/><span>Allow scripts to send up to 5 extra HTTP requests per phase to the same origin as each selected request (may change real data).</span></label>
+          <label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={allowSavedScriptRequests} onChange={e=>setAllowSavedScriptRequests(e.target.checked)}/><span>Allow scripts to execute additional selected saved requests on the same origin (may change real data).</span></label>
+          {vaultAccess&&<label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={allowScriptVault} onChange={e=>setAllowScriptVault(e.target.checked)}/><span>Allow scripts to read and change all current session vault secrets. Approved scripts can disclose them.</span></label>}
+          {cookieAccess&&<label className="pp-runner-safety"><input type="checkbox" disabled={running} checked={allowScriptCookies} onChange={e=>setAllowScriptCookies(e.target.checked)}/><span>Allow scripts to read and change cookies (including HttpOnly) for each selected request origin.</span></label>}
           {steps>RUNNER_MAX_STEPS&&<p className="form-error">Limit: {RUNNER_MAX_STEPS} requests per run. Reduce endpoints or iterations.</p>}
           <div className="pp-runner-actions"><button className="pp-runner-start" type="button" disabled={blocked} onClick={start}><Play size={15}/> Run {steps} request{steps===1?'':'s'}</button>{running&&<button type="button" className="pp-runner-stop" onClick={()=>controller.current?.abort()}><Square size={14}/> Stop after current request</button>}</div>
         </div>
