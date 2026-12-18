@@ -1,11 +1,22 @@
 import {test,expect} from '@playwright/test';
+
+async function openIsolatedHost(page) {
+  await page.route('**/advanced-workbench-test-host', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><title>Advanced workbench test</title>'
+    })
+  );
+  await page.goto('/advanced-workbench-test-host');
+}
+
 test('actual QuickJS JSON Schema rule accepts valid body and rejects invalid body',async({page})=>{
-  await page.goto('/');
+  await openIsolatedHost(page);
   const checks=await page.evaluate(async()=>{const {evaluateRulesAsync}=await import('/src/features/advanced-workbench/engine.js');const rule={source:'json',path:'',op:'schema',value:{type:'object',required:['id'],properties:{id:{type:'integer'}}}};return Promise.all(['{"id":1}','{"id":"1"}'].map(body=>evaluateRulesAsync({body,statusCode:200},[rule])));});
   expect(checks[0][0].passed).toBe(true);expect(checks[1][0].passed).toBe(false);
 });
 test('actual regex worker terminates runaway expressions and ordinary regex works',async({page})=>{
-  await page.goto('/');
+  await openIsolatedHost(page);
   const result=await page.evaluate(async()=>{const {regexJob}=await import('/src/features/advanced-workbench/toolbox.js');const matches=JSON.parse(await regexJob('one 123 two 456','\\d+','g'));let timeout=false;try{await regexJob('a'.repeat(60000)+'!','^(a+)+$','');}catch(e){timeout=/time limit/.test(e.message);}return {matches,timeout};});
   expect(result.matches.map(x=>x.match)).toEqual(['123','456']);expect(result.timeout).toBe(true);
 });
