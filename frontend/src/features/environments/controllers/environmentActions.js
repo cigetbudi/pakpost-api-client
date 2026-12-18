@@ -1,5 +1,6 @@
 import {folderPathForId} from '../../collections/services/cloudFolderTree.js';
 import {selectFolderExport} from '../../collections/services/folderExport.js';
+import {prepareEnvironmentFiles,summarizeEnvironmentFileFailures} from '../services/environmentFileBatch.js';
 // Feature controller. Actions execute with the current Workbench context supplied
 // by App; no global state, persistence middleware or extra network requests.
 export function createEnvironmentActions(dependencies) {
@@ -15,14 +16,20 @@ export function createEnvironmentActions(dependencies) {
     // Keep each context's selection while switching Local, Cloud and workspaces.
     setCreatingLocalCollection(false);
   }
-  async function importEnvironmentFile(sourceText,requestedDestination){
-    let doc;
-    try{doc=JSON.parse(sourceText)}catch{const {parseInsomniaYaml}=await import('../../import-export/services/insomniaYaml.js');doc=parseInsomniaYaml(sourceText);}
-    const imported=parseEnvironmentDocument(doc);
-    if(!imported?.length)throw Error('No supported environments found. Choose a Postman, Hoppscotch, Bruno or Insomnia v4/v5 environment export.');
+  async function importEnvironmentFile(files,requestedDestination){
     const destination=allowedStorageScope(!!token,requestedDestination);
-    const count=await importPreparedEnvironments(imported,destination);
-    setNotice(`Imported ${count} environment(s) into ${destination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser'}.`);
+    const {environments,accepted,failed}=await prepareEnvironmentFiles(files,{
+      parseDocument:parseEnvironmentDocument,
+      parseYaml:async source=>{const {parseInsomniaYaml}=await import('../../import-export/services/insomniaYaml.js');return parseInsomniaYaml(source);}
+    });
+    const skipped=failed.length?summarizeEnvironmentFileFailures(failed):'';
+    if(!environments.length)throw Error(skipped||'No supported environments found.');
+    // Persist one batch so duplicate names are resolved against the destination
+    // and against every selected file, not a stale Local state snapshot.
+    let count;
+    try{count=await importPreparedEnvironments(environments,destination);}
+    catch(error){throw Error(`${getMessage(error)}${destination===STORAGE_WORKSPACE?' Refresh Cloud before retrying to avoid duplicates.':''}${skipped?' '+skipped:''}`);}
+    setNotice(`Imported ${count} environment(s) from ${accepted} file(s) into ${destination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser'}.${skipped?' '+skipped:''}`);
   }
   async function createEnvironment(name){
     if(envScope==='workspace'){
