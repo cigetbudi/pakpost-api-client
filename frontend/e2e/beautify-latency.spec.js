@@ -52,7 +52,7 @@ test('request body tools share a right-aligned row above the editor and preserve
   await page.goto('/');
   await page.locator('.pp-request-pane .pp-panel-tabs').getByRole('button',{name:'Body',exact:true}).click();
   const body=page.locator('.pp-request-pane .pp-body-code');
-  const toolbar=body.getByRole('group',{name:'Request body editor tools'});
+  const toolbar=page.locator('.pp-request-pane .pp-body-composer').getByRole('group',{name:'Request body editor tools'});
   const beautify=toolbar.getByRole('button',{name:/Beautify/i});
   const comment=toolbar.getByRole('button',{name:'Toggle comment selection'});
   const editor=body.locator('.cm-content');
