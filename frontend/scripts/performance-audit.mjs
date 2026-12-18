@@ -8,10 +8,11 @@ export function collectBundleMetrics(distDir) {
   const entry=join(distDir,'index.html');
   if(!existsSync(entry))throw new Error(`Missing ${entry}. Run bun run build first.`);
   const html=readFileSync(entry,'utf8');
-  const files=[];
+  const files=[];let fontBytes=0,fontFiles=0;
   const walk=(dir)=>{for(const item of readdirSync(dir,{withFileTypes:true})){
     const name=join(dir,item.name);
     if(item.isDirectory())walk(name);
+    else if(item.isFile()&&/\.woff2?$/i.test(item.name)){fontBytes+=statSync(name).size;fontFiles++;}
     else if(item.isFile()&&['.js','.css'].includes(extname(item.name))){
       const size=statSync(name).size;
       files.push({name:relative(distDir,name).replaceAll('\\','/'),bytes:size,gzipBytes:gzipSync(readFileSync(name),{level:9}).length});
@@ -48,12 +49,19 @@ export function collectBundleMetrics(distDir) {
   const js=files.filter(f=>f.name.endsWith('.js'));
   const css=files.filter(f=>f.name.endsWith('.css'));
   const sum=(items,field)=>items.reduce((n,f)=>n+f[field],0);
+  const workers=js.filter(f=>/(?:^|\/)sandbox\.worker-[^/]+\.js$/i.test(f.name));
+  const previewWorkers=js.filter(f=>/(?:^|\/)responsePreview\.worker-[^/]+\.js$/i.test(f.name));
   return {
     generatedAt:new Date().toISOString(),
     initialJsGzipBytes:sum(initial.filter(f=>f.name.endsWith('.js')),'gzipBytes'),
     initialCssGzipBytes:sum(initial.filter(f=>f.name.endsWith('.css')),'gzipBytes'),
     allJsGzipBytes:sum(js,'gzipBytes'),
     allCssGzipBytes:sum(css,'gzipBytes'),
+    sandboxWorkerBytes:sum(workers,'bytes'),
+    sandboxWorkerGzipBytes:sum(workers,'gzipBytes'),
+    responsePreviewWorkerBytes:sum(previewWorkers,'bytes'),
+    responsePreviewWorkerGzipBytes:sum(previewWorkers,'gzipBytes'),
+    fontBytes,fontFiles,
     consoleChunkGzipBytes:sum(js.filter(f=>/PakpostConsole/i.test(f.name)),'gzipBytes'),
     editorChunkGzipBytes:sum(js.filter(f=>!initialUrls.has(f.name)&&(editorUrls.has(f.name)||/(?:^|\/)Editors-[^/]+\.js$/i.test(f.name))),'gzipBytes'),
     largestJsChunks:js.slice().sort((a,b)=>b.bytes-a.bytes).slice(0,5),
@@ -85,6 +93,9 @@ export function reportBundleMetrics(metrics,baseline=null){
     `  Total JS chunks:  ${KiB(metrics.allJsGzipBytes)} (${metrics.jsFiles} files)`,
     `  Console chunk:    ${KiB(metrics.consoleChunkGzipBytes)} (loads on demand)`,
     `  Editor chunk:     ${KiB(metrics.editorChunkGzipBytes||0)} (loads on Body / Scripts / Response)`,
+    `  Sandbox worker:   ${KiB(metrics.sandboxWorkerBytes||0)} raw / ${KiB(metrics.sandboxWorkerGzipBytes||0)} gzip (on script execution)`,
+    `  Preview worker:   ${KiB(metrics.responsePreviewWorkerBytes||0)} raw / ${KiB(metrics.responsePreviewWorkerGzipBytes||0)} gzip (large response only)`,
+    `  Bundled fonts:    ${KiB(metrics.fontBytes||0)} (${metrics.fontFiles||0} files; not all downloaded at startup)`,
     `  Tools chunk:      ${KiB(metrics.toolsChunkGzipBytes||0)} (loads on Code / Import-Export)`,
     ...(metrics.largestJsChunks||[]).map(f=>`  Chunk: ${f.name} — ${KiB(f.bytes)} raw / ${KiB(f.gzipBytes)} gzip`),
     `  Entry assets:     ${metrics.initialAssets.join(', ')||'not detected'}`
@@ -93,9 +104,14 @@ export function reportBundleMetrics(metrics,baseline=null){
   if(metrics.consoleChunkGzipBytes===0)lines.push('  NOTE: No named Console chunk detected; inspect Vite output to confirm lazy loading.');
   if(!metrics.editorChunkGzipBytes)lines.push('  NOTE: No named Editor chunk detected; inspect Vite output to confirm code splitting.');
   if(baseline){
+    const oldWorker=baseline.largestJsChunks?.find(f=>/(?:^|\/)sandbox\.worker-[^/]+\.js$/i.test(f.name));
+    baseline={...baseline,sandboxWorkerBytes:baseline.sandboxWorkerBytes??oldWorker?.bytes,sandboxWorkerGzipBytes:baseline.sandboxWorkerGzipBytes??oldWorker?.gzipBytes};
+    for(const [key,label] of [['initialJsGzipBytes','Initial JS gzip'],['initialCssGzipBytes','Initial CSS gzip'],['sandboxWorkerBytes','Sandbox worker raw'],['sandboxWorkerGzipBytes','Sandbox worker gzip'],['fontBytes','Bundled fonts']]){
+      if(!Number.isFinite(baseline[key]))continue;
+      const delta=metrics[key]-baseline[key],sign=delta>=0?'+':'';
+      lines.push(`  ${label} vs baseline: ${sign}${KiB(delta)}`);
+    }
     const delta=metrics.initialJsGzipBytes-(baseline.initialJsGzipBytes||0);
-    const sign=delta>=0?'+':'';
-    lines.push(`  Initial JS vs baseline: ${sign}${KiB(delta)}`);
     if(delta>15*1024)lines.push('  WARNING: Initial JS grew by more than 15 KiB gzip. Investigate new eager dependencies.');
   }
   return lines.join('\n');

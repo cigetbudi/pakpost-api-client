@@ -65,17 +65,18 @@ export function CloudPagedRequestRows({workspaceId,collectionId,token,folderId=n
   },[rows.length,hasMore,loading,next]);
   const loadedKeys=useMemo(()=>rows.map(row=>requestKey(row.id)),[rows]);
   const selected=useMemo(()=>new Set(selection),[selection]);
+  const bulkDragIds=useMemo(()=>selection.length>1&&selection.every(k=>k.startsWith('request:'))?selection.map(k=>k.slice(8)):null,[selection]);
   const renderRow=useCallback(item=>{
     const key=requestKey(item.id);
     return <React.Fragment key={item.id}>{renderRequest(item,depth,{
       'data-cloud-select-key':key,
-        bulkDragIds: selection.includes(key)&&selection.length>1&&selection.every(k=>k.startsWith('request:'))?selection.map(k=>k.slice(8)):null,
-        blockBulkDrag: selection.includes(key)&&selection.length>1&&(!selection.every(k=>k.startsWith('request:'))||selection.length>200),'aria-pressed':selected.has(key),
+        bulkDragIds: selected.has(key)?bulkDragIds:null,
+        blockBulkDrag: selected.has(key)&&selection.length>1&&(!bulkDragIds||selection.length>200),'aria-pressed':selected.has(key),
       className:selected.has(key)?'pp-cloud-selected':'',
       onClick:event=>choose(event,key),
       onContextMenu:event=>onContextMenu(event,key)
     })}</React.Fragment>;
-  },[renderRequest,depth,selected,selection,choose,onContextMenu]);
+  },[renderRequest,depth,selected,selection,bulkDragIds,choose,onContextMenu]);
   return <>
     <ExplorerRequestWindow rows={rows} cloudKeys={loadedKeys} renderRow={renderRow} enabled={virtualize&&!query&&rows.length>200}/>
     {loading&&<div className="pp-tree-hint">Loading request page…</div>}

@@ -6,7 +6,7 @@ import '../../../styles/features/collection-workbench-tabs.css';
 
 export default function CollectionWorkbenchPanel({tab,active,context,onReport,onClose}) {
   const target=tab.target;
-  const {api,canWorkspace,localCollections,me,refreshSessionEnvironment,savedCollectionVariablesCache,selfMember,sessionCollectionVariables,setLocalCollections,token,theme,scopeKey,scopeRef}=context;
+  const {api,canWorkspace,localCollections,me,refreshSessionEnvironment,savedCollectionVariablesCache,selfMember,sessionCollectionVariables,setLocalCollections,token,theme,scopeKey,scopeRef,settingsCache,cacheLive,selectedWs}=context;
   const [collectionVariablesTarget,setCollectionVariablesTarget]=useState(target);
   const [collectionVariablesData,setCollectionVariablesData]=useState(null);
   const [collectionVariablesLoading,setCollectionVariablesLoading]=useState(true);
@@ -25,7 +25,7 @@ export default function CollectionWorkbenchPanel({tab,active,context,onReport,on
     getMessage:error=>error?.message||String(error),localCollections,me,refreshSessionEnvironment,resetCollectionVariables,
     savedCollectionVariablesCache,selfMember,sessionCollectionVariables,setCollectionVariablesBusy,
     setCollectionVariablesData,setCollectionVariablesError,setCollectionVariablesLoading,setCollectionVariablesTarget,
-    setLocalCollections,token,validateCollectionVariableRows,writeCollectionVariables});
+    setLocalCollections,token,validateCollectionVariableRows,writeCollectionVariables,settingsCache,cacheLive,selectedWs,scopeKey,scopeRef});
   useEffect(()=>{
     mounted.current=true;
     void actions.openCollectionVariables(target);

@@ -232,7 +232,7 @@ export function DesktopApproval() {
                     : <>This tab will close in <strong>{secondsLeft}</strong> {secondsLeft === 1 ? 'second' : 'seconds'}.</>}
                 </p>
               </div>
-              <div className="pp-desktop-approval-actions">
+              <div className="pp-desktop-approval-actions is-approved">
                 <button className="pp-desktop-button is-primary" type="button" onClick={closePage}>
                   Return to desktop
                 </button>
@@ -276,9 +276,6 @@ export function DesktopApproval() {
                 <button className="pp-desktop-button" type="button" disabled={checking || busy || signingIn} onClick={check}>
                   {checking ? 'Refreshing…' : 'Refresh session'}
                 </button>
-                <a className="pp-desktop-button" href="/" target="_blank" rel="noopener noreferrer">
-                  Open PakPost
-                </a>
               </div>
             </>
           ) : (

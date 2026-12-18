@@ -1,3 +1,4 @@
+import {sandboxSchemaGuest} from '../../src/features/requests/services/sandboxSchemaGuest.js';
 import test from 'node:test';
 import {portableScriptGuest} from '../../src/features/requests/services/portableScriptGuest.js';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ const cryptoFixture = {
   HmacSHA256: (text, key) => wordArray(createHmac('sha256', key).update(text).digest()),
   HmacSHA512: (text, key) => wordArray(createHmac('sha512', key).update(text).digest()),
 };
-function execute(code, phase, label) {
+async function execute(code, phase, label) {
   const status = Number(label.match(/^Check HTTP (\d+)$/)?.[1] || 200);
   const arrayData = /non-empty array|response array|first array item/i.test(label);
   const input = {
@@ -32,7 +33,7 @@ function execute(code, phase, label) {
     request: { method: 'POST', url: { path: ['products'] }, body: { raw: '{"id":"{{customerId}}"}' }, headers: {} },
     response: phase === 'post' ? { statusCode: status, elapsedMs: 124, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Request-ID': 'test-id' }, body: JSON.stringify({ id: 123, customerId: '123', responseCode: '00', success: true, access_token: 'fake-response-token', nextCursor: 'next', data: arrayData ? [{ id: 123 }] : { id: 123 } }) } : null,
   };
-  return JSON.parse(runInNewContext(prefix.replace('${JSON.stringify(initial)}', () => JSON.stringify(JSON.stringify(input))).replace('${portableScriptGuest}',()=>portableScriptGuest).replaceAll('${SANDBOX_LIMITS.records}', String(SANDBOX_LIMITS.records)).replaceAll('${SANDBOX_LIMITS.line}', String(SANDBOX_LIMITS.line)) + code + suffix, { CryptoJS: cryptoFixture }, { timeout: 1000 }));
+  return JSON.parse(await runInNewContext(prefix.replace('${JSON.stringify(initial)}', () => JSON.stringify(JSON.stringify(input))).replace('${portableScriptGuest}',()=>portableScriptGuest).replace('${sandboxSchemaGuest}',()=>sandboxSchemaGuest).replaceAll('${SANDBOX_LIMITS.records}', String(SANDBOX_LIMITS.records)).replaceAll('${SANDBOX_LIMITS.line}', String(SANDBOX_LIMITS.line)) + code + suffix, { CryptoJS: cryptoFixture }, { timeout: 1000 }));
 }
 for (const [phase, snippets] of Object.entries(SCRIPT_SNIPPETS)) {
   test(`${phase}: labels are unique and snippets can be appended twice`, () => {
@@ -43,16 +44,16 @@ for (const [phase, snippets] of Object.entries(SCRIPT_SNIPPETS)) {
     }
   });
   for (const [label, source] of snippets) {
-    test(`${phase}: ${label}`, () => {
-      const result = execute(source, phase, label);
+    test(`${phase}: ${label}`, async () => {
+      const result = await execute(source, phase, label);
       assert.equal(result.scriptFault, null, JSON.stringify(result.scriptFault));
       for (const assertion of result.tests) assert.equal(assertion.passed, true, assertion.error);
     });
   }
 }
 
-test('Postman assertion getters actually check false, true, null and existence',()=>{
-  const result=execute(`
+test('Postman assertion getters actually check false, true, null and existence',async()=>{
+  const result=await execute(`
     pm.test('true fails',()=>pm.expect(false).to.be.true);
     pm.test('false fails',()=>pm.expect(true).to.be.false);
     pm.test('null fails',()=>pm.expect(0).to.be.null);
@@ -61,8 +62,8 @@ test('Postman assertion getters actually check false, true, null and existence',
   `,'post','');
   assert.equal(result.scriptFault,null);assert.deepEqual(result.tests.map(t=>t.passed),[false,false,false,false,true]);
 });
-test('common Chai-style assertions support types, range, deep equality, property chains and negation',()=>{
-  const result=execute(`
+test('common Chai-style assertions support types, range, deep equality, property chains and negation',async()=>{
+  const result=await execute(`
     pm.test('positive',()=>{pm.expect({b:2,a:1}).to.deep.equal({a:1,b:2});pm.expect({a:'yes'}).to.have.property('a','yes').that.is.a('string');pm.expect([1,2]).to.be.an('array').with.lengthOf(2);pm.expect('hello').to.include('ell').and.match(/^hello$/);pm.expect(4).to.be.within(1,5);pm.expect(4).to.be.at.least(4);pm.expect([]).to.be.empty;pm.expect([1]).to.not.be.empty;});
     pm.test('deep mismatch',()=>pm.expect({a:1}).to.deep.equal({a:2}));
     pm.test('property mismatch',()=>pm.expect({a:1}).to.have.property('a',2));

@@ -1,8 +1,10 @@
-import React, {useEffect,useLayoutEffect,useMemo,useState} from 'react';
+import React, {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {TextEditor} from '../../requests/components/Editors.jsx';
+import {ScriptSnippetSelect} from '../../requests/components/ScriptEditor.jsx';
+import {isDarkAppearance} from '../../settings/services/appearance.js';
 import {Eye,EyeOff,Plus,RefreshCw,Save,Trash2,X} from 'lucide-react';
 import {isSensitiveVariable} from '../../environments/services/variableExperience.js';
-import {savedCollectionVariableMap,validateCollectionVariableRows} from '../services/collectionVariableSession.js';
+import {rebaseCollectionValues,savedCollectionVariableMap,validateCollectionVariableRows} from '../services/collectionVariableSession.js';
 import '../../../styles/features/collection-variables.css';
 
 /** The dialog is loaded only after selecting Collection -> Variables. */
@@ -18,17 +20,25 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
   const [feedback,setFeedback]=useState('');
   const [working,setWorking]=useState(false);
   const saved=useMemo(()=>savedCollectionVariableMap(initial?.variables||[]),[initial]);
+  const sessionBase=current===null?saved:current;
+  const sessionBaseKey=JSON.stringify(sessionBase);
+  const previousSessionBase=useRef(null);
+  const contextKey=JSON.stringify([target?.scope,target?.workspaceId,target?.collectionId]);
   useEffect(()=>{
     setRows((initial?.variables||[]).map(v=>({...v})));
     setPreScript(initial?.preScript||'');setPostScript(initial?.postScript||'');
-    setSession(current===null?{...saved}:{...current});
     setVisible({});setError('');setFeedback('');
   },[target?.scope,target?.workspaceId,target?.collectionId,initial,saved]);
+  useEffect(()=>{
+    const next=JSON.parse(sessionBaseKey);
+    const previous=previousSessionBase.current;
+    previousSessionBase.current={contextKey,values:next};
+    setSession(old=>previous?.contextKey===contextKey?rebaseCollectionValues(previous.values,next,old):next);
+  },[contextKey,sessionBaseKey]);
   const sessionKeys=Object.keys(session).filter(k=>!rows.some(v=>v.key===k));
-  const savedChanged=JSON.stringify(rows)!==JSON.stringify(initial?.variables||[]);
+  const savedChanged=useMemo(()=>JSON.stringify(rows)!==JSON.stringify(initial?.variables||[]),[rows,initial]);
   const scriptsChanged=preScript!==(initial?.preScript||'')||postScript!==(initial?.postScript||'');
-  const sessionBase=current===null?saved:current;
-  const sessionChanged=JSON.stringify(session)!==JSON.stringify(sessionBase);
+  const sessionChanged=Object.keys(session).length!==Object.keys(sessionBase).length||Object.entries(session).some(([key,value])=>!Object.hasOwn(sessionBase,key)||sessionBase[key]!==value);
   function updateRow(index,field,value){setRows(old=>old.map((r,i)=>{
     if(i!==index)return r;
     const updated={...r,[field]:value};
@@ -43,12 +53,14 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
       const normalized=validateCollectionVariableRows(rows);
       if(preScript.length>64000||postScript.length>64000)throw Error('Collection scripts exceed 64000 characters each.');
       await onSave(normalized,{preScript,postScript});
-    },'Saved defaults updated. Session values have not been overwritten.');
+    },'Saved defaults updated. Inherited session values synced; explicit overrides kept.');
   }
   function applySession(){
     action(async()=>{
       const normalized=validateCollectionVariableRows(Object.entries(session).map(([key,value])=>({key,value})));
-      onApplySession(Object.fromEntries(normalized.map(v=>[v.key,v.value])));
+      const next=Object.fromEntries(normalized.map(v=>[v.key,v.value]));
+      await onApplySession(next);
+      setSession(next);
     },'Session values applied. Cloud defaults were not changed.');
   }
   const blocked=working||busy;
@@ -63,20 +75,23 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
     };
     window.addEventListener('keydown',handler,true);return()=>window.removeEventListener('keydown',handler,true);
   });
+  // Preserve the draft hooks and dirty flags, but unmount hidden DOM/editors.
+  if(!active)return null;
   return <div className="pp-cv-dialog pp-cv-workbench-editor">
       <div className="dialog-top"><div><h2>{target?.name||'Collection'}</h2><p>Collection settings · {target?.scope==='workspace'?'Cloud Workspace':'Local'}</p></div><button className="icon-btn" aria-label="Close" onClick={close} disabled={blocked}><X size={17}/></button></div>
       <div className="pp-cv-tabs" role="tablist" aria-label="Collection settings">
         {[["variables","Variables"],["pre","Pre-request"],["post","Post-response"]].map(([id,label])=><button type="button" role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
         {(savedChanged||scriptsChanged)&&<span className="pp-unsaved-dot" title="Unsaved collection settings"/>}
       </div>
-      {tab==='variables'&&<div className="pp-cv-explain">Saved values belong to this Collection. Session values are private to your browser tab and are used by <code>pm.collectionVariables</code>. Running scripts never automatically saves to Cloud.</div>}
+      {tab==='variables'&&<div className="pp-cv-explain">Saved values belong to this Collection. Session values inherit saved defaults unless overridden. Explicit session edits are private to your browser tab and are used by <code>pm.collectionVariables</code>. Running scripts never automatically saves to Cloud.</div>}
       {loadError&&<div role="alert" className="form-error">Unable to load shared defaults: {loadError}. Session variables are still available.</div>}
       {busy&&!initial?<div className="pp-cv-info">Loading collection variables…</div>:<>
         {readOnly&&<div className="pp-cv-info">Your Workspace role can view shared defaults and edit session values, but cannot save changes to Cloud.</div>}
         {tab!=='variables'?<div className="pp-cv-script" role="tabpanel">
           <p>Runs before the matching request-level script, in the same isolated sandbox. Use variables rather than hardcoding secrets.</p>
           <TextEditor key={tab} value={tab==='pre'?preScript:postScript} onChange={tab==='pre'?setPreScript:setPostScript}
-            readOnly={readOnly||blocked} lang="javascript" theme={theme} fill lint={false} scriptDiagnostics/>
+            readOnly={readOnly||blocked} lang="javascript" theme={isDarkAppearance(theme)?'dark':'light'} fill lint={false} allowComments scriptDiagnostics
+            toolbarLeading={!readOnly&&!blocked?<ScriptSnippetSelect kind={tab} value={tab==='pre'?preScript:postScript} update={tab==='pre'?setPreScript:setPostScript}/>:null}/>
           <small>{(tab==='pre'?preScript:postScript).length} / 64000 characters</small>
         </div>:<>
         <div className="pp-cv-scroll">

@@ -5,6 +5,7 @@ import {RetroSelect} from '../../../components/ui/RetroSelect';
 import {MenuActionItem} from '../../../components/ui/MenuActionItem';
 import {ImportDestinationPicker} from '../../../components/ui/ImportDestinationPicker';
 import {allowedStorageScope,defaultStorageScope} from '../../import-export/services/storageScope.js';
+import {validateEnvironmentFileSelection,MAX_ENVIRONMENT_IMPORT_FILE_BYTES} from '../services/environmentFileBatch.js';
 
 const clone=env=>({...env,variables:(env?.variables||[]).map(v=>({...v}))});
 const blank=()=>({name:'',variables:[{key:'',value:'',isSecret:false}]});
@@ -18,7 +19,7 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
   const [compareOpen,setCompareOpen]=useState(false);const [compareLeft,setCompareLeft]=useState('');
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [importOpen,setImportOpen]=useState(false);const [importDestination,setImportDestination]=useState(()=>defaultStorageScope(authenticated));
-  const [importFileValue,setImportFileValue]=useState(null);
+  const [importFiles,setImportFiles]=useState([]);
   const menuRef=useRef(null);const popupRef=useRef(null);const importInputRef=useRef(null);
   const variableListRef=useRef(null),pendingFocus=useRef(null);
   const variableCount=editor?.draft.variables.length||0;
@@ -81,25 +82,26 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
     if(ok){setEditor(null);setReveal({});}
   }
   function chooseImportFile(event){
-    const file=event.target.files?.[0];event.target.value='';
-    if(!file)return;
-    if(file.size>3*1024*1024){setError('Maximum environment import size is 3 MB.');return;}
-    setError('');setImportFileValue(file);
+    const files=Array.from(event.target.files||[]);event.target.value='';
+    if(!files.length)return;
+    try{validateEnvironmentFileSelection(files);}catch(e){setError(e.message);setImportFiles([]);return;}
+    setError('');setImportFiles(files);
   }
+  function closeImport(){setImportOpen(false);setImportFiles([]);setError('');}
   async function submitImport(){
-    if(!importFileValue)return;
+    if(busy||!importFiles.length)return;
     const ok=await run(async()=>{
       if(!onImportFile)throw Error('Environment import is unavailable');
-      await onImportFile(await importFileValue.text(),readOnly?'local':allowedStorageScope(authenticated,importDestination));
+      await onImportFile(importFiles,readOnly?'local':allowedStorageScope(authenticated,importDestination));
     });
-    if(ok){setImportOpen(false);setImportFileValue(null);}
+    if(ok)closeImport();
   }
   async function duplicate(env){setMenu(null);await run(()=>onDuplicate(env));}
   async function remove(env){const ok=await run(()=>onDelete(env.id));if(ok){setConfirmDelete(null);setEditor(null);}}
   return <div className="pp-env-explorer pp-env-editor" aria-label="Environment explorer">
     <div className="pp-env-toolbar">
       <div className="pp-explorer-search"><Search size={14}/><input aria-label="Search environments" placeholder="Search environments..." value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="pp-env-toolbar-row"><button type="button" className="pp-env-import-action" disabled={items.length<2} title="Compare two environments in this storage location" onClick={()=>openCompare()}><GitCompareArrows size={14}/> Compare</button><RetroSelect ariaLabel="Sort environments" value={sort} onChange={setSort} options={[{value:'a-z',label:'Name A–Z'},{value:'z-a',label:'Name Z–A'}]}/><button type="button" className="pp-env-import-action" disabled={busy} onClick={()=>{setError('');setImportDestination(readOnly?'local':defaultStorageScope(authenticated));setImportFileValue(null);setImportOpen(true);}} title="Import Postman, Hoppscotch, or Insomnia JSON environment"><FileUp size={14}/> Import</button><button type="button" className="pp-env-primary" disabled={readOnly} title={readOnly?"Read-only Cloud environment":"New environment"} onClick={()=>openEditor(null,'create')}><Plus size={14}/> New</button><input ref={importInputRef} type="file" hidden accept=".json,application/json" aria-label="Choose environment JSON" onChange={chooseImportFile}/></div>
+      <div className="pp-env-toolbar-row"><button type="button" className="pp-env-import-action" disabled={items.length<2} title="Compare two environments in this storage location" onClick={()=>openCompare()}><GitCompareArrows size={14}/> Compare</button><RetroSelect ariaLabel="Sort environments" value={sort} onChange={setSort} options={[{value:'a-z',label:'Name A–Z'},{value:'z-a',label:'Name Z–A'}]}/><button type="button" className="pp-env-import-action" disabled={busy} onClick={()=>{setError('');setImportDestination(readOnly?'local':defaultStorageScope(authenticated));setImportFiles([]);setImportOpen(true);}} title="Import Postman, Hoppscotch, or Insomnia JSON environment"><FileUp size={14}/> Import</button><button type="button" className="pp-env-primary" disabled={readOnly} title={readOnly?"Read-only Cloud environment":"New environment"} onClick={()=>openEditor(null,'create')}><Plus size={14}/> New</button><input ref={importInputRef} type="file" hidden multiple accept=".yaml,.yml,.json,application/json" aria-label="Choose environment files" onChange={chooseImportFile}/></div>
     </div>
     <div className="pp-env-list" role="listbox" aria-label="Environments">
       <button role="option" aria-selected={!selected} className={!selected?'active':''} onClick={()=>onSelect('')}>No environment</button>
@@ -123,13 +125,17 @@ export function EnvironmentExplorer({items=[],selected='',onSelect,onSave,onCrea
     </div>
     <p className="pp-env-editor-hint">{scope} · Import Postman / Hoppscotch / Bruno / Insomnia v4 JSON here. Names are never overwritten.</p>
     {error&&!editor&&!confirmDelete&&!importOpen&&<p role="alert" className="pp-env-error">{error}</p>}
-    {importOpen&&createPortal(<div className="pp-env-editor-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setImportOpen(false)}}>
+    {importOpen&&createPortal(<div className="pp-env-editor-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)closeImport()}}>
       <section className="pp-env-editor-modal pp-import-modal" role="dialog" aria-modal="true" aria-label="Import environment">
-        <header><div><h2>Import environment</h2><p>Postman, Hoppscotch, Bruno or Insomnia v4 JSON</p></div><button type="button" aria-label="Close environment import" disabled={busy} onClick={()=>setImportOpen(false)}><X size={17}/></button></header>
-        <ImportDestinationPicker authenticated={authenticated} allowCloud={!readOnly} workspaceName={workspaceName} value={importDestination} onChange={setImportDestination} onLogin={()=>{setImportOpen(false);onLogin();}}/>
-        <button type="button" className="pp-import-file-picker" onClick={()=>importInputRef.current?.click()} disabled={busy}><FileUp size={15}/> {importFileValue?.name||'Choose JSON file'}</button>
+        <header><div><h2>Import environments</h2><p>Postman, Hoppscotch, Bruno JSON or Insomnia JSON/YAML</p></div><button type="button" aria-label="Close environment import" disabled={busy} onClick={closeImport}><X size={17}/></button></header>
+        <ImportDestinationPicker authenticated={authenticated} allowCloud={!readOnly} workspaceName={workspaceName} value={importDestination} onChange={setImportDestination} disabled={busy} onLogin={()=>{closeImport();onLogin();}}/>
+        <button type="button" className="pp-import-file-picker" onClick={()=>importInputRef.current?.click()} disabled={busy}><FileUp size={15}/> {importFiles.length?`Change files (${importFiles.length} selected)`:'Choose files'}</button>
+        <div className="pp-env-import-files">
+          <p className="pp-side-hint">Up to 20 files · 3 MB each · 12 MB total · 50 environments per batch</p>
+          {!!importFiles.length&&<ul aria-label="Selected environment files">{importFiles.map((file,index)=><li key={index}><span title={file.name}>{file.name}{file.size>MAX_ENVIRONMENT_IMPORT_FILE_BYTES?' (exceeds 3 MB)':''}</span><button type="button" title="Remove file" aria-label={`Remove ${file.name}`} disabled={busy} onClick={()=>{setImportFiles(old=>old.filter((_,i)=>i!==index));setError('');}}><X size={14}/></button></li>)}</ul>}
+        </div>
         {error&&<p role="alert" className="pp-env-error">{error}</p>}
-        <footer><button type="button" disabled={busy} onClick={()=>setImportOpen(false)}>Cancel</button><button type="button" className="pp-env-primary" disabled={busy||!importFileValue} onClick={submitImport}>{busy?'Importing…':'Import environment'}</button></footer>
+        <footer><button type="button" disabled={busy} onClick={closeImport}>Cancel</button><button type="button" className="pp-env-primary" disabled={busy||!importFiles.length} onClick={submitImport}>{busy?'Importing…':importFiles.length?`Import ${importFiles.length} file${importFiles.length===1?'':'s'}`:'Import files'}</button></footer>
       </section>
     </div>,document.body)}
     {editor&&createPortal(<div className="pp-env-editor-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditor(null)}}>

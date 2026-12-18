@@ -36,7 +36,7 @@ export async function readZipDocuments(buffer,{maxBytes,maxEntries=200}={}){
     if(method===0&&packed!==size)fail();
     ranges.push([local,offset+packed]);
     if(directory){if(size||(method===0&&packed)||packed>64)fail();continue;}
-    if(!/\.(json|txt|curl|sh)$/i.test(name))throw Error('ZIP contains unsupported files. Include only collection JSON or cURL text files.');
+    if(!/\.(json|ya?ml|txt|curl|sh|bru)$/i.test(name))throw Error('ZIP contains unsupported files. Include only collection JSON, Insomnia YAML, Bruno BRU or cURL text files.');
     total+=size;if(total>maxBytes)throw Error('Expanded ZIP exceeds the import size limit.');
     entries.push({name,method,crc,size,offset,packed});
   }

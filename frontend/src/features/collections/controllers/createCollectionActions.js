@@ -1,3 +1,4 @@
+import {serializeExportDocument,exportDocumentMime} from '../../import-export/services/exportDocument.js';
 import {planCollectionDeletion,planCollectionMove} from '../services/collectionGroup.js';
 import { createCollectionOpenActions } from './createCollectionOpenActions.js';
 import { createCollectionCreationActions } from './createCollectionCreationActions.js';
@@ -42,7 +43,7 @@ export function createCollectionActions(dependencies) {
   const openWorkspaceExample = openActions.openWorkspaceExample;
 
   function downloadJson(data,filename){
-      const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+      const blob=new Blob([serializeExportDocument(data,filename)],{type:exportDocumentMime(filename)});
       const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;
       anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
     }

@@ -48,6 +48,10 @@ public sealed class SafeHttpRequestRunner(IConfiguration configuration,IHostEnvi
         using(var client=new HttpClient(handler,false) { Timeout=TimeSpan.FromSeconds(15) })
         using(var request=new HttpRequestMessage(new HttpMethod(method),uri))
         {
+            // HTTP/1.1 exact uses the runtime HTTP/1.1 TLS options (no ALPN).
+            // Only negotiate HTTP/2 for HTTPS when explicitly enabled.
+            request.Version=command.EnableAlpn && uri.Scheme=="https" ? HttpVersion.Version20 : HttpVersion.Version11;
+            request.VersionPolicy=command.EnableAlpn && uri.Scheme=="https" ? HttpVersionPolicy.RequestVersionOrLower : HttpVersionPolicy.RequestVersionExact;
             if(method is not "GET" and not "HEAD")
                 request.Content=ProxyRequestBodyFactory.Create(command,mode,body);
             if(command.Headers is not null)
@@ -102,7 +106,10 @@ public sealed class SafeHttpRequestRunner(IConfiguration configuration,IHostEnvi
                 string responseBody;bool isBinary=false;
                 try{responseBody=new UTF8Encoding(false,true).GetString(bytes.ToArray());}
                 catch(DecoderFallbackException){responseBody=Convert.ToBase64String(bytes.ToArray());isBinary=true;}
-                return new((int)response.StatusCode,response.ReasonPhrase??"",watch.ElapsedMilliseconds,headers,responseBody,truncated,isBinary);
+                // Never comma-split Set-Cookie: Expires contains a comma. No server-side cookie jar.
+                var setCookies=response.Headers.TryGetValues("Set-Cookie",out var values)
+                    ? values.Where(v=>v.Length<=4096).Take(100).ToArray() : Array.Empty<string>();
+                return new((int)response.StatusCode,response.ReasonPhrase??"",watch.ElapsedMilliseconds,headers,responseBody,truncated,isBinary,setCookies);
             }
             catch(OperationCanceledException) when(!ct.IsCancellationRequested)
             {throw AppException.BadRequest("Target request timed out after 15 seconds");}

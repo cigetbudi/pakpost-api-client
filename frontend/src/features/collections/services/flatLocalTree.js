@@ -2,7 +2,9 @@
 export function localVisibleExamples(request,search=''){
   const term=String(search||'').trim().toLowerCase();
   const label=String(request.requestName||request.name||'').toLowerCase();
-  return (request.responseExamples||[]).filter(example=>!term||label.includes(term)||`${example.name} ${example.statusCode} ${example.reasonPhrase||''}`.toLowerCase().includes(term));
+  const examples=request.responseExamples||[];
+  if(!term||label.includes(term))return examples;
+  return examples.filter(example=>`${example.name} ${example.statusCode} ${example.reasonPhrase||''}`.toLowerCase().includes(term));
 }
 export function flattenLocalRows(node,collectionId,expanded,search='',pendingTabs=[],rootPath=[],rootDepth=0){
   if(!node)return [];

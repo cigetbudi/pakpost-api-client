@@ -40,7 +40,7 @@ test('local rename persists in the same request without changing status or endpo
   assert.equal(collections[0].requests[0].responseExamples[1].name,'Invalid Amount');
   const postman=createLocalPostmanExport(next);
   const item=postman.item[0].item[0];
-  assert.equal(item.response[1].name,'Over Daily Limit');
+  assert.equal(item.response[1].name,'[400] Over Daily Limit');
   const openapi=exportOpenApiCollection(next[0].requests);
   assert.equal(openapi.paths['/withdrawal'].post.responses['400'].content['application/json'].examples['over-daily-limit'].summary,'Over Daily Limit');
 });

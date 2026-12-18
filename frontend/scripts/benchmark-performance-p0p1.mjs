@@ -1,0 +1,15 @@
+import {performance} from 'node:perf_hooks';
+import {readFileSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
+import {packLibrarySource} from './pack-sandbox-library.mjs';
+import {makeCollectionTree,filterCollectionTree,createCollectionTreeCache} from '../src/features/collections/services/localCollections.js';
+import {formatResponsePreview} from '../src/features/requests/services/requestResponseView.js';
+const measure=fn=>{const samples=[];for(let i=0;i<5;i++){const start=performance.now();fn();samples.push(performance.now()-start);}return +samples.sort((a,b)=>a-b)[2].toFixed(3);};
+const requests=Array.from({length:10000},(_,i)=>({id:String(i),requestName:'Request '+i,method:'GET',url:'https://example.test/'+i,folderPath:['Group '+Math.floor(i/100)]}));
+const docs={},tree=makeCollectionTree(requests,docs),cache=createCollectionTreeCache();cache(requests,docs,'request 1');
+const repeat=fn=>{for(let i=0;i<100;i++)fn();};
+const source=readFileSync(new URL('../src/features/requests/services/sandbox.worker.js',import.meta.url),'utf8');
+const sizes=s=>({raw:Buffer.byteLength(s),gzip:gzipSync(s).length});
+console.log('Synthetic microbenchmark (not application startup or RAM)');
+console.table({uncachedFilterMs:measure(()=>repeat(()=>filterCollectionTree(tree,'request 1'))),cachedFilterMs:measure(()=>repeat(()=>cache(requests,docs,'request 1'))),previewFormatMs:measure(()=>formatResponsePreview(JSON.stringify(requests)))});
+console.table({sourceSample:sizes(JSON.stringify(source)),packedSample:sizes(JSON.stringify(packLibrarySource(source)))});

@@ -99,7 +99,7 @@ test('response examples persist in metadata and export to OpenAPI/Postman',()=>{
   assert.equal(restored.responseExamples.length,1);
   assert.equal(restored.responseExamples[0].name,'Success');
   const postman=createPostmanCollection([{...request,responseExamples:examples}],{name:'People API'});
-  assert.equal(postman.item[0].response[0].name,'Success');
+  assert.equal(postman.item[0].response[0].name,'[200] Success');
   const openapi=exportOpenApiCollection([{...request,responseExamples:examples}],{name:'People API'});
   assert.equal(openapi.paths['/users'].get.responses['200'].content['application/json'].examples.success.summary,'Success');
 });

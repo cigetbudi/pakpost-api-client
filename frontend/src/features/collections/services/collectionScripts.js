@@ -12,7 +12,7 @@ export function composeCollectionScript(collectionCode='',requestCode='') {
   if(!collectionCode.trim())return {code:requestCode,offset:0,collectionLines:0};
   if(!requestCode.trim())return {code:collectionCode,offset:0,collectionLines:collectionCode.split('\n').length};
   const collectionLines=collectionCode.split('\n').length;
-  return {code:collectionCode+'\n;(function(){\n'+requestCode+'\n}).call(this);',offset:collectionLines+1,collectionLines};
+  return {code:collectionCode+'\n;await (async function(){\n'+requestCode+'\n}).call(this);',offset:collectionLines+1,collectionLines};
 }
 
 /** Diagnostics in the combined program must not jump to the wrong request line. */

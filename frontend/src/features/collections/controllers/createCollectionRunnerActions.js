@@ -1,3 +1,4 @@
+import {scriptGlobalSessionKey} from '../services/collectionVariableSession.js';
 // Runner workbench actions. Stateless factory: shared logic remains scoped to the mounted App.
 // Dependencies are passed from the current render; no singleton store or persist middleware.
 export function createCollectionRunnerActions(dependencies) {
@@ -53,7 +54,7 @@ export function createCollectionRunnerActions(dependencies) {
         // call applyScriptVariables or write Collection/Environment Cloud defaults.
         if(fetchId!==runnerFetchId.current)return;
         setRunnerTarget({...source,requests:items,environmentVariables:{...varsFromEnv()},
-          collectionVariables:collectionVars,preScript:saved.preScript||'',postScript:saved.postScript||'',transport:interceptorMode,environmentName:activeEnvironment?.name||'No environment'});
+          globalVariables:readCollectionVariables(sessionCollectionVariables.current,scriptGlobalSessionKey(me?.id,source.scope,source.workspaceId)),collectionVariables:collectionVars,preScript:saved.preScript||'',postScript:saved.postScript||'',transport:interceptorMode,environmentName:activeEnvironment?.name||'No environment'});
       }catch(error){if(fetchId===runnerFetchId.current)setNotice(`Collection Runner: ${getMessage(error)}`);}
       finally{if(fetchId===runnerFetchId.current)setRunnerLoading(false);}
     }

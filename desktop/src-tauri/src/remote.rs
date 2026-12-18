@@ -1,8 +1,9 @@
 pub mod socket;
+mod oauth;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{sync::Mutex, time::{Duration, Instant}};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use crate::{profiles, credential_vault};
 
 const MAX_RESPONSE: usize = 10 * 1024 * 1024;
@@ -32,6 +33,7 @@ struct Pending {
     request_id: String,
     device_secret: String,
     expires: Instant,
+    native: Option<oauth::NativePending>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,7 +64,7 @@ impl RemoteInner {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BrowserHandoff { approval_url: String, generation: u64 }
+pub struct BrowserHandoff { approval_url: String, generation: u64, automatic_callback: bool }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StartResponse { request_id: String, device_secret: String }
@@ -131,7 +133,7 @@ async fn revoke(session: Session) {
     }
 }
 #[tauri::command]
-pub async fn begin_remote_sign_in(app: AppHandle, state: State<'_, RemoteState>, profile_id: String) -> Result<BrowserHandoff, String> {
+pub async fn begin_remote_sign_in(app: AppHandle, state: State<'_, RemoteState>, profile_id: String, theme: Option<String>) -> Result<BrowserHandoff, String> {
     let context = {
         let mut inner = state.inner.lock().map_err(|_| "Pairing state unavailable")?;
         let (id, origin) = active_server(&app)?;
@@ -139,21 +141,37 @@ pub async fn begin_remote_sign_in(app: AppHandle, state: State<'_, RemoteState>,
         disable_remembered(&app)?;
         RemoteContext { profile_id: id, origin, generation: inner.advance() }
     };
-    let response = client()?.post(format!("{}/api/desktop-auth/start", context.origin)).send().await
-        .map_err(|_| "Could not reach the selected server")?;
-    if !response.status().is_success() { return Err(format!("Server rejected pairing (HTTP {})", response.status())); }
-    let started: StartResponse = serde_json::from_slice(&bounded_body(response, 8192).await?).map_err(|_| "Invalid pairing response")?;
-    if !valid_proof(&started.request_id) || !valid_proof(&started.device_secret) { return Err("Invalid pairing response".into()); }
+    let (request_id, device_secret, approval_url, native) = match oauth::begin(&context.origin, theme.as_deref()).await? {
+        Some(start) => (start.state, start.verifier, start.url, Some(start.pending)),
+        None => {
+            let response = client()?.post(format!("{}/api/desktop-auth/start", context.origin)).send().await
+                .map_err(|_| "Could not reach the selected server")?;
+            if !response.status().is_success() { return Err(format!("Server rejected pairing (HTTP {})", response.status())); }
+            let started: StartResponse = serde_json::from_slice(&bounded_body(response, 8192).await?).map_err(|_| "Invalid pairing response")?;
+            if !valid_proof(&started.request_id) || !valid_proof(&started.device_secret) { return Err("Invalid pairing response".into()); }
+            let url = format!("{}/desktop-connect?request={}", context.origin, started.request_id);
+            (started.request_id, started.device_secret, url, None)
+        }
+    };
     let generation = context.generation;
-    let approval_url = format!("{}/desktop-connect?request={}", context.origin, started.request_id);
+    let automatic_callback = native.is_some();
     {
         let mut inner = state.inner.lock().map_err(|_| "Pairing state unavailable")?;
         if inner.generation != context.generation || !same_server(&app, &context) { return Err("Pairing cancelled".into()); }
-        inner.pending = Some(Pending { context, request_id: started.request_id, device_secret: started.device_secret,
-            expires: Instant::now() + Duration::from_secs(300) });
+        inner.pending = Some(Pending { context, request_id, device_secret,
+            expires: Instant::now() + Duration::from_secs(300), native });
         if let Err(error) = open_in_system_browser(&approval_url) { inner.cancel_pairing(); return Err(error); }
     }
-    Ok(BrowserHandoff { approval_url, generation })
+    // Close the local callback listener even if the frontend stops polling.
+    let cleanup_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        let state = cleanup_app.state::<RemoteState>();
+        if let Ok(mut inner) = state.inner.lock() {
+            if inner.pending.as_ref().is_some_and(|p| p.context.generation == generation) { inner.cancel_pairing(); }
+        };
+    });
+    Ok(BrowserHandoff { approval_url: if automatic_callback { String::new() } else { approval_url }, generation, automatic_callback })
 }
 #[cfg(target_os = "linux")]
 fn open_in_system_browser(url: &str) -> Result<(), String> {
@@ -189,14 +207,22 @@ pub async fn poll_remote_sign_in(app: AppHandle, state: State<'_, RemoteState>, 
         if p.context.generation != generation || p.expires <= Instant::now() || !same_server(&app, &p.context) { return Err("Pairing expired or cancelled".into()); }
         p.clone()
     };
-    let response = client()?.post(format!("{}/api/desktop-auth/poll", pending.context.origin))
-        .json(&json!({"requestId":pending.request_id, "deviceSecret":pending.device_secret})).send().await
-        .map_err(|_| "Could not reach the selected server")?;
-    if !response.status().is_success() { return Err(format!("Pairing rejected (HTTP {})", response.status())); }
-    let result: PollResponse = serde_json::from_slice(&bounded_body(response, 8192).await?).map_err(|_| "Invalid pairing response")?;
-    if result.status == "pending" { return Ok("pending".into()); }
-    if result.status != "approved" { return Err("Unrecognized pairing status".into()); }
-    let token = result.desktop_token.filter(|v| valid_proof(v)).ok_or("Invalid session token")?;
+    let (token, callback) = if let Some(native) = &pending.native {
+        let Some(callback) = oauth::poll(native, &pending.request_id).await? else { return Ok("pending".into()); };
+        match oauth::exchange(&pending.context.origin, native, &callback.code, &pending.device_secret).await {
+            Ok(token) => (token, Some(callback)),
+            Err(error) => { callback.finish(false); return Err(error); }
+        }
+    } else {
+        let response = client()?.post(format!("{}/api/desktop-auth/poll", pending.context.origin))
+            .json(&json!({"requestId":pending.request_id, "deviceSecret":pending.device_secret})).send().await
+            .map_err(|_| "Could not reach the selected server")?;
+        if !response.status().is_success() { return Err(format!("Pairing rejected (HTTP {})", response.status())); }
+        let result: PollResponse = serde_json::from_slice(&bounded_body(response, 8192).await?).map_err(|_| "Invalid pairing response")?;
+        if result.status == "pending" { return Ok("pending".into()); }
+        if result.status != "approved" { return Err("Unrecognized pairing status".into()); }
+        (result.desktop_token.filter(|v| valid_proof(v)).ok_or("Invalid session token")?, None)
+    };
     let fresh = Session { context: pending.context.clone(), token };
     let (accepted, previous) = {
         let mut inner = state.inner.lock().map_err(|_| "Session state unavailable")?;
@@ -207,8 +233,21 @@ pub async fn poll_remote_sign_in(app: AppHandle, state: State<'_, RemoteState>, 
         } else { (false, None) }
     };
     if let Some(old) = previous { revoke(old).await; }
-    if !accepted { revoke(fresh).await; return Err("Pairing cancelled".into()); }
-    ensure_current(&app, &state, &pending.context, false)?;
+    if !accepted {
+        if let Some(callback) = callback { callback.finish(false); }
+        revoke(fresh).await; return Err("Pairing cancelled".into());
+    }
+    if let Err(error) = ensure_current(&app, &state, &pending.context, false) {
+        if let Some(callback) = callback { callback.finish(false); }
+        return Err(error);
+    }
+    if let Some(callback) = callback { callback.finish(true); }
+    // Focus is best effort: some window managers enforce foreground restrictions.
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
     Ok("approved".into())
 }
 // Called under RemoteInner's lock. The marker prevents resurrection even if
@@ -395,7 +434,7 @@ mod tests {
     #[test] fn profile_switch_invalidates_pending_and_session() {
         let mut inner = RemoteInner::default(); let c = context("https://a.example", inner.advance());
         inner.session = Some(Session { context: c.clone(), token:"test".into() });
-        inner.pending = Some(Pending { context: c, request_id:"id".into(),device_secret:"secret".into(),expires:Instant::now() });
+        inner.pending = Some(Pending { context: c, request_id:"id".into(),device_secret:"secret".into(),expires:Instant::now(),native:None });
         inner.invalidate(); assert!(inner.session.is_none() && inner.pending.is_none()); assert_eq!(inner.generation,2);
     }
     #[test] fn hub_rejects_cross_origin_and_non_hub_paths() {

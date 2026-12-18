@@ -1,12 +1,12 @@
 /** Syntax validation and on-demand formatting. */
 import {stripJsonComments} from './jsonComments.js';
-import {formatJsonLossless} from './jsonFormatting.js';
+import {formatJsonLossless,maskJsonTemplate} from './jsonFormatting.js';
 export function syntaxProblem(text, lang) {
   if (!String(text||'').trim()) return null;
   if (lang === 'json') {
     try {
       // Substitute placeholders to validate a template without falsely flagging {{var}}.
-      const sanitized = stripJsonComments(text).replace(/\{\{\s*\$?[A-Za-z_]\w*\s*\}\}/g,'0').replace(/<<\s*[A-Za-z_]\w*\s*>>/g,'0');
+      const sanitized = maskJsonTemplate(stripJsonComments(text));
       JSON.parse(sanitized); return null;
     } catch (error) {
       const pos = /position\s+(\d+)/i.exec(error.message);
@@ -26,10 +26,10 @@ export function syntaxProblem(text, lang) {
   }
   return null;
 }
-export async function formatSource(text, lang) {
+export async function formatSource(text, lang, options) {
   if (lang === 'json') {
     // Reject malformed JSON instead of silently reformatting it incorrectly.
-    return formatJsonLossless(text);
+    return formatJsonLossless(text, options);
   }
   if (lang === 'xml') {
     const issue = syntaxProblem(text, 'xml'); if (issue) throw new Error(issue.message);

@@ -81,7 +81,9 @@ test('effective headers show source, final override, and mask known/custom crede
 });
 test('Effective snapshot is built before dispatch, attached to the response, and the editor remains read-only',()=>{
   const read=name=>readFileSync(new URL('../../src/features/requests/'+name,import.meta.url),'utf8');
-  const execute=read('services/executeWorkbenchRequest.js');assert.ok(execute.indexOf('const sentHeaders=effectiveHeaders')<execute.indexOf('await dispatch(command)'));
+  const execute=read('services/executeWorkbenchRequest.js');const snapshotIndex=execute.indexOf('const sentHeaders=effectiveHeaders');
+  const dispatchIndex=execute.indexOf('await dispatch(command,transportTicket)');
+  assert.ok(snapshotIndex>=0 && dispatchIndex>snapshotIndex);
   assert.match(read('controllers/createRequestExecutionActions.js'),/\{\.\.\.response,effectiveHeaders\}/);
   assert.match(read('components/RequestHeadersView.jsx'),/Read-only · Last completed request/);
 });

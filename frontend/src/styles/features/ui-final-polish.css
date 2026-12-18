@@ -60,3 +60,31 @@
   .dialog.pp-signin-dialog,.pp-desktop-approval-card {padding:16px;}
   .pp-desktop-approval-actions {grid-template-columns:minmax(0,1fr);}
 }
+/* Keep the selector and editor actions on one row when the pane has room. */
+.pp-body-toolbar.pp-combined-editor-toolbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;padding:0;border:0;background:transparent;box-shadow:none;min-height:34px;flex:none;margin:0 0 4px;}
+.pp-combined-editor-toolbar .pp-editor-toolbar-leading {display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;margin-right:auto;}
+.pp-combined-editor-toolbar :is(.pp-script-snippet,.pp-body-format-label) {display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;margin:0;padding:0;}
+.pp-combined-editor-toolbar :is(.pp-script-snippet-select,.pp-body-format-select) {min-width:0;max-width:100%;}
+.pp-combined-editor-toolbar>button {flex:0 0 auto;white-space:nowrap;}
+.pp-combined-editor-toolbar>button:disabled {opacity:.45;cursor:not-allowed;}
+.pp-combined-editor-toolbar .pp-editor-encoding {font-size:10px;color:var(--muted);white-space:nowrap;}
+/* Separate controls from the CodeMirror frame, including collection scripts. */
+.pp-script-panel > .pp-combined-editor-toolbar, .pp-cv-script > .pp-combined-editor-toolbar {margin-bottom:8px;}
+.pp-body-composer > .pp-combined-editor-toolbar {margin-bottom:0;}
+.pp-detached-body-code {flex:1 1 auto;min-height:260px;}
+.pp-detached-body-code > .pp-editor-wrap-fill {flex:1 1 auto;min-height:0;}
+/* Destructive actions must win over the global primary modal button styling. */
+:root[data-theme] .pp-action-dialog-buttons button.pp-destructive-confirm:not(:disabled) {background:#b91c1c!important;border-color:#b91c1c!important;color:#fff!important;opacity:1;}
+:root[data-theme] .pp-action-dialog-buttons button.pp-destructive-confirm:hover:not(:disabled) {background:#991b1b!important;border-color:#991b1b!important;filter:none;}
+:root[data-theme] .pp-action-dialog-buttons button.pp-destructive-confirm:disabled {background:var(--surface2)!important;color:var(--muted)!important;border-color:var(--border)!important;opacity:.55;cursor:not-allowed;filter:none;}
+/* Script toolbar uses the Body toolbar proportions. Keep diagnostics outside the flex row. */
+:root[data-theme] .pp-body-toolbar.pp-combined-editor-toolbar.pp-script-format-tools {gap:6px 8px;align-items:center;min-width:0;}
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar .pp-editor-toolbar-leading {flex:1 1 300px;min-width:0;}
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar .pp-script-snippet {display:flex;flex-flow:row wrap;align-items:center;gap:6px 10px;width:auto;max-width:100%;}
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar .pp-script-snippet > span {flex:none;color:var(--muted);font-size:12px;white-space:nowrap;}
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar .pp-script-snippet-select {flex:0 1 240px;width:240px;min-width:0;max-width:100%;}
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar .pp-script-snippet-select .pp-select-trigger,
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar > button {box-sizing:border-box;height:var(--aw-field-height,36px);min-height:var(--aw-field-height,36px);font-family:var(--pp-ui-font,system-ui);font-size:12px;}
+:root[data-theme] .pp-script-format-tools.pp-combined-editor-toolbar > button {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;flex:0 0 auto;white-space:nowrap;}
+:root[data-theme] .pp-editor-toolbar-notice {margin:0;min-width:0;text-align:right;color:var(--muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
+:root[data-theme] .pp-editor-toolbar-notice[data-error="true"] {color:var(--red);}

@@ -1,7 +1,7 @@
 /** Draft identity and dirty tracking shared by local and workspace collections.
  * Only request fields are considered: HTTP responses and editor UI state never mark a tab dirty.
  */
-import {blankDraft} from '../../import-export/services/importExport.js';
+import {blankDraft} from '../../import-export/services/draftFormat.js';
 
 export const DEFAULT_REQUEST_URL = 'https://httpbin.org/get';
 export function freshRequest(name='New Request') {

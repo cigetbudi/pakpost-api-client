@@ -2,7 +2,9 @@ import {useWorkbenchPreferences} from '../../settings/services/useWorkbenchPrefe
 import {Search, WrapText} from 'lucide-react';
 import React, {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import CodeMirror, {ExternalChange,EditorState} from '@uiw/react-codemirror';
-import {json} from '@codemirror/lang-json';
+import {json,jsonLanguage} from '@codemirror/lang-json';
+import {maskJsonTemplate} from '../services/jsonFormatting.js';
+import {stripJsonComments} from '../services/jsonComments.js';
 import {xml} from '@codemirror/lang-xml';
 import {html} from '@codemirror/lang-html';
 import {javascript,javascriptLanguage} from '@codemirror/lang-javascript';
@@ -49,7 +51,33 @@ const jsoncCommentHighlight=ViewPlugin.fromClass(class {
   }
 },{decorations:plugin=>plugin.decorations});
 
-export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,defaultWrap,syncExternalValueImmediately=false,onBeautifyBody}) {
+// Parse a shadow document only when bare placeholders would confuse JSON grammar.
+// Decorations preserve the real editor text, selection, history and variable hover.
+const templateJsonHighlight=ViewPlugin.fromClass(class {
+  constructor(view){this.updateTokens(view);}
+  update(update){if(update.docChanged||update.viewportChanged)this.updateTokens(update.view);}
+  updateTokens(view){
+    const source=view.state.doc.toString();
+    let clean;
+    try{clean=stripJsonComments(source);}catch{clean=source;}
+    const shadow=maskJsonTemplate(clean);
+    if(shadow===clean){this.decorations=Decoration.none;return;}
+    const ranges=[];
+    const tones={PropertyName:'property',String:'string',Number:'number',True:'literal',False:'literal',Null:'literal'};
+    const tree=jsonLanguage.parser.parse(shadow);
+    for(const {from,to} of view.visibleRanges){
+      tree.iterate({from,to,enter:node=>{
+        const tone=tones[node.name];
+        if(tone&&node.from<node.to&&source.slice(node.from,node.to)===shadow.slice(node.from,node.to)){
+          ranges.push(Decoration.mark({class:`pp-json-template-${tone}`}).range(node.from,node.to));
+        }
+      }});
+    }
+    this.decorations=Decoration.set(ranges,true);
+  }
+},{decorations:plugin=>plugin.decorations});
+
+export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,defaultWrap,syncExternalValueImmediately=false,onBeautifyBody,toolbarLeading=null,bodyFrame=false,editorFooter=null}) {
   const wordWrap=useWorkbenchPreferences(prefs=>prefs.wordWrap);
   const editorFontSize=useWorkbenchPreferences(prefs=>prefs.editorFontSize);
   const [localWrap,setLocalWrap]=useState(null);
@@ -73,7 +101,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
     });
   },[value,syncExternalValueImmediately]);
 
-  const basicSetup=useMemo(()=>({foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly}),[lineNumbers,readOnly]);
+  const basicSetup=useMemo(()=>({foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly,history:!readOnly,historyKeymap:!readOnly}),[lineNumbers,readOnly]);
   function findNext(backward=false){
     const view=editorView.current;
     if(!view||!query)return;
@@ -95,7 +123,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const closeHover=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;setHover(null);};
   const delayClose=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=setTimeout(closeHover,180);};
   const keepHover=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;};
-  useEffect(()=>()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);},[]);
+  useEffect(()=>()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;},[]);
   useEffect(()=>{closeHover();},[variableSignature,value]);
   useEffect(()=>{if(scriptDiagnostics&&editorView.current)forceLinting(editorView.current);},[scriptDiagnostics,scriptDiagnostic]);
   useEffect(()=>{
@@ -131,6 +159,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
       }
     }
     if(lang==='jsonc')ex.push(jsoncCommentHighlight);
+    if((lang==='json'||lang==='jsonc')&&variableUi&&!readOnly)ex.push(templateJsonHighlight);
     if(lang==='xml')ex.push(xml());
     if(lang==='html')ex.push(html());
     if(lang==='javascript')ex.push(javascript());
@@ -171,13 +200,17 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
     }
     return ex;
   },[lang,lint,readOnly,allowComments,variableSignature,scriptDiagnostics,editorFontSize,wrap]);
-  return <div className={'pp-editor-wrap'+(fill?' pp-editor-wrap-fill':'')} style={{'--pp-editor-font':`${editorFontSize}px`,...(defaultWrap===true?{minWidth:0,maxWidth:'100%',width:'100%'}:{})}} onMouseOver={handleTokenEnter} onMouseOut={handleTokenLeave}>
-    {lang==='javascript'&&scriptDiagnostics&&!readOnly&&<ScriptFormatTools editorView={editorView} value={value} formatSource={formatSource}
+  const toolbar=<>
+    {lang==='javascript'&&scriptDiagnostics&&!readOnly&&<ScriptFormatTools editorView={editorView} value={value} formatSource={formatSource} toolbarLeading={toolbarLeading}
       onComment={allowComments?()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}:undefined}/>}
-    {bodyTools&&<div className="pp-body-toolbar pp-body-editor-tools" role="group" aria-label="Request body editor tools">
+    {bodyTools&&<div className="pp-body-toolbar pp-body-editor-tools pp-combined-editor-toolbar" role="group" aria-label="Request body editor tools">
+      {toolbarLeading&&<div className="pp-editor-toolbar-leading">{toolbarLeading}<span className="pp-editor-encoding">UTF-8</span></div>}
       <button type="button" title="Beautify request body" onClick={onBeautifyBody}><WandSparkles size={15} aria-hidden="true"/> Beautify</button>
       {allowComments&&<button type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={commentSelection}><MessageSquareText size={15} aria-hidden="true"/> Comment</button>}
     </div>}
+  </>;
+  const editor=<div className={'pp-editor-wrap'+(fill?' pp-editor-wrap-fill':'')} style={{'--pp-editor-font':`${editorFontSize}px`,...(defaultWrap===true?{minWidth:0,maxWidth:'100%',width:'100%'}:{})}} onMouseOver={handleTokenEnter} onMouseOut={handleTokenLeave}>
+    {!toolbarLeading&&toolbar}
     {allowComments&&!readOnly&&!bodyTools&&!(lang==='javascript'&&scriptDiagnostics)&&<button className="pp-editor-comment" type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}}><MessageSquareText size={14}/> <span>Comment</span></button>}
     {readOnly&&outputTools&&<div className="pp-ux-editor-tools"><button type="button" aria-expanded={findOpen} title="Find in output (case sensitive)" onClick={()=>{setFindOpen(v=>!v);setFindStatus('');}}><Search size={14}/> Find</button><button type="button" aria-pressed={wrap} title="Toggle word wrap" onClick={()=>setLocalWrap(!wrap)}><WrapText size={14}/> Wrap</button></div>}
     {readOnly&&outputTools&&findOpen&&<form className="pp-ux-editor-search" onSubmit={e=>{e.preventDefault();findNext(false);}}><input autoFocus aria-label="Find text in output" placeholder="Find text…" value={query} onChange={e=>{setQuery(e.target.value);setFindStatus('');}} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setFindOpen(false);}}}/><button type="button" disabled={!query} onClick={()=>findNext(true)}>Previous</button><button disabled={!query} type="submit">Next</button><span role="status">{findStatus}</span></form>}
@@ -189,4 +222,9 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
       onEditVariable={variableUi.onEditVariable} onOpenEnvironments={variableUi.onOpenEnvironments}
       onMouseEnter={keepHover} onMouseLeave={delayClose} onClose={closeHover}/>}
   </div>;
+  if(!toolbarLeading)return editor;
+  return <>
+    {toolbar}
+    {bodyFrame?<div className="pp-body-code pp-detached-body-code">{editor}{editorFooter}</div>:editor}
+  </>;
 }

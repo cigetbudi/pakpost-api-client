@@ -10,7 +10,7 @@ export function scriptText(value){
 // Single scripts are kept byte-for-byte; merged hooks use Pakpost's execution order.
 export function joinPortableScripts(...values){
   const scripts=values.map(scriptText).filter(x=>x.trim());
-  return scriptText(scripts.length<=1?(scripts[0]||''):scripts.map(x=>';(function(){\n'+x+'\n}).call(this);').join('\n'));
+  return scriptText(scripts.length<=1?(scripts[0]||''):scripts.map(x=>';await (async function(){\n'+x+'\n}).call(this);').join('\n'));
 }
 export function brunoHooks(source={}){
   return {preScript:scriptText(source?.script?.req),postScript:joinPortableScripts(source?.script?.res,source?.tests)};

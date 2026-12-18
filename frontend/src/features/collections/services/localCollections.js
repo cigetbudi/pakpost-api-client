@@ -1,7 +1,8 @@
 import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
 import {normalizeImportedAuthorization} from '../../requests/services/importedAuthorization.js';
 /** Browser-local imported collections. Nothing is sent to a remote workspace. */
-import {blankDraft, safeExportDraft} from '../../import-export/services/importExport.js';
+import {blankDraft} from '../../import-export/services/draftFormat.js';
+import {safeExportDraft} from '../../import-export/services/postmanExport.js';
 import {validateCollectionVariableRows} from './collectionVariableSession.js';
 import {collectionScripts} from './collectionScripts.js';
 import {MAX_LOCAL_COLLECTIONS,localRequestLimit} from '../../import-export/services/importLimits.js';
@@ -79,6 +80,23 @@ export function filterCollectionTree(tree,search){
       .filter(f=>f.name.toLowerCase().includes(term)||f.requests.length||f.folders.length),
   });
   return visit(tree);
+}
+
+// Per explorer instance; weak keys and one cached term per collection avoid
+// retaining closed collections or accumulating an unbounded search history.
+export function createCollectionTreeCache(){
+  const cache=new WeakMap();
+  return (requests,folderDocs,search='')=>{
+    let entry=cache.get(requests);
+    if(!entry||entry.folderDocs!==folderDocs){
+      entry={folderDocs,tree:makeCollectionTree(requests,folderDocs),term:'',filtered:null};
+      cache.set(requests,entry);
+    }
+    const term=String(search||'').trim().toLowerCase();
+    if(!term)return entry.tree;
+    if(entry.term!==term){entry.term=term;entry.filtered=filterCollectionTree(entry.tree,term);}
+    return entry.filtered;
+  };
 }
 
 // Recovery-safe snapshot. Secrets are deliberately omitted from disk persistence.

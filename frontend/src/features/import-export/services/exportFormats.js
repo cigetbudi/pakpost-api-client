@@ -1,10 +1,13 @@
 import {exportBrunoCollection,exportBrunoEnvironment} from './brunoJson.js';
+import {exportHoppscotchCollection,exportHoppscotchEnvironment} from './hoppscotchExport.js';
 /** Small, dependency-free exporters. Never send data to a remote conversion service. */
-import {createPostmanCollection,createLocalPostmanExport,safeExportDraft} from './importExport.js';
+import {createPostmanCollection,createLocalPostmanExport,safeExportDraft} from './postmanExport.js';
 import {exportInsomniaV4Collection} from './portableFormats.js';
+import {exportInsomniaV5Collection,exportInsomniaV5Environment} from './insomniaV5Core.js';
+import {insomniaEnvironmentData} from './insomniaCredentials.js';
 
 const safeName = name => String(name || 'Pakpost export').replace(/[^a-z0-9_-]+/gi,'_').slice(0,90);
-export const exportFileName=(name,format,kind='collection')=>`${safeName(name)}.${format==='openapi'?'openapi.json':format==='insomnia'?'insomnia_v4.json':format==='bruno'?(kind==='environment'?'bruno_environment.json':'bruno_collection.json'):kind==='environment'?'postman_environment.json':'postman_collection.json'}`;
+export const exportFileName=(name,format,kind='collection')=>`${safeName(name)}.${format==='openapi'?'openapi.json':format==='insomnia5'?'insomnia_v5.yaml':format==='insomnia'?'insomnia_v4.json':format==='hoppscotch'?(kind==='environment'?'hoppscotch_environment.json':'hoppscotch_collection.json'):format==='bruno-native'?(kind==='environment'?'bru':'bruno.zip'):format==='bruno'?(kind==='environment'?'bruno_environment.json':'bruno_collection.json'):kind==='environment'?'postman_environment.json':'postman_collection.json'}`;
 export const exportPostmanEnvironment=(environment,{includeSecrets=false}={})=>({
   id:String(environment.id||'pakpost-export'),name:environment.name||'Pakpost environment',
   values:(environment.variables||[]).filter(v=>v.key?.trim()).map(v=>({
@@ -26,10 +29,11 @@ export function exportOpenApiEnvironment(env,{includeSecrets=false}={}){
   };
 }
 export function exportInsomniaV4Environment(env,{includeSecrets=false}={}){
-  const source=Object.fromEntries((env.variables||[]).filter(v=>v.key?.trim()).map(v=>[v.key,v.isSecret&&!includeSecrets?'':String(v.value??'')]));
+  const {data,confidentialKeys}=insomniaEnvironmentData(env.variables,includeSecrets);
+  const source=Object.fromEntries(Object.entries(data).map(([key,value])=>[key,String(value).replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g,'{{ _.$1 }}')]));
   return {_type:'export',__export_format:4,__export_date:new Date().toISOString(),__export_source:'pakpost',resources:[
     {_id:'__WORKSPACE_ID__',_type:'workspace',parentId:null,name:env.name||'Pakpost environment',scope:'collection'},
-    {_id:'__BASE_ENVIRONMENT_ID__',_type:'environment',parentId:'__WORKSPACE_ID__',name:env.name||'Base Environment',data:source}
+    {_id:'__BASE_ENVIRONMENT_ID__',_type:'environment',parentId:'__WORKSPACE_ID__',name:env.name||'Base Environment',data:source,confidentialKeys}
   ]};
 }
 /** A single interchange document can contain multiple local collections as top-level tags/folders. */
@@ -146,13 +150,16 @@ export function exportOpenApiCollection(drafts,{name='Pakpost collection',includ
 }
 export function exportCollectionByFormat(drafts,{name='Pakpost collection',format='postman',includeSecrets=false,localCollection=null,documentation='',folderDocs={}}={}){
   const doc=localCollection?.documentation??documentation;const folders=localCollection?.folderDocs??folderDocs;
+  if(format==='hoppscotch')return exportHoppscotchCollection(drafts,{name,includeSecrets,localCollection,documentation:doc,folderDocs:folders});
   if(format==='bruno')return exportBrunoCollection(drafts,{name,includeSecrets,localCollection,documentation:doc,folderDocs:folders});
   if(format==='openapi')return exportOpenApiCollection(drafts,{name,includeSecrets,documentation:doc,folderDocs:folders});
-  if(format==='insomnia')return exportInsomniaV4Collection(drafts,{name,includeSecrets,documentation:doc,folderDocs:folders,preScript:localCollection?.preScript,postScript:localCollection?.postScript});
+  if(format==='insomnia'||format==='insomnia5'){const opts={name,includeSecrets,documentation:doc,folderDocs:folders,folderPaths:localCollection?.folderPaths||[],variables:localCollection?.variables||[],preScript:localCollection?.preScript,postScript:localCollection?.postScript};return format==='insomnia5'?exportInsomniaV5Collection(drafts,opts):exportInsomniaV4Collection(drafts,opts);}
   if(localCollection){const doc=createLocalPostmanExport([localCollection],{includeSecrets});return {...doc,info:{...doc.info,name,description:localCollection.documentation||doc.info.description},item:doc.item[0]?.item||[],variable:doc.item[0]?.variable||[],event:doc.item[0]?.event||[]};}
   const exported=createPostmanCollection(drafts,{name,includeSecrets});return {...exported,info:{...exported.info,description:doc||exported.info.description}};
 }
 export function exportEnvironmentByFormat(env,{format='postman',includeSecrets=false}={}){
+  if(format==='hoppscotch')return exportHoppscotchEnvironment(env,{includeSecrets});
   if(format==='bruno')return exportBrunoEnvironment(env,{includeSecrets});
+  if(format==='insomnia5')return exportInsomniaV5Environment(env,{includeSecrets});
   return format==='openapi'?exportOpenApiEnvironment(env,{includeSecrets}):format==='insomnia'?exportInsomniaV4Environment(env,{includeSecrets}):exportPostmanEnvironment(env,{includeSecrets});
 }

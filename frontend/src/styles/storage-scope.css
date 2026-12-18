@@ -20,3 +20,12 @@
 
 /* Match the existing Local collection count, including collapsed remote collections. */
 .pp-cloud-endpoint-count{flex:none;margin-left:auto;color:var(--muted);font:10px 'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+
+.pp-env-import-files{margin:0 18px;min-height:0;overflow:auto}
+.pp-env-import-files .pp-side-hint{margin:0 0 6px}
+.pp-env-import-files ul{list-style:none;padding:0;margin:0;max-height:160px;overflow:auto;border:1px solid var(--border-soft);border-radius:5px}
+.pp-env-import-files li{display:flex;align-items:center;gap:8px;padding:6px 9px;color:var(--text2);font-size:12px}
+.pp-env-import-files li+li{border-top:1px solid var(--border-soft)}
+.pp-env-import-files li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-env-import-files li button{flex:none;padding:4px;display:grid;place-items:center;color:var(--muted)}
+.pp-env-import-files li button:hover:not(:disabled){color:var(--red)}

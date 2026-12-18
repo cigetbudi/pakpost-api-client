@@ -3,8 +3,11 @@ import {applyExplorerRendering,readExplorerRendering} from '../../features/setti
 import {Spinner} from '../../components/ui/AsyncFeedback.jsx';
 import { WorkbenchOverlays } from './WorkbenchOverlays.jsx';
 import React, { useEffect, useState } from 'react';
-import { Play, Terminal } from 'lucide-react';
+import { Play, Terminal, Cookie, KeyRound, Eraser } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
+const VaultManager=React.lazy(()=>import('../../features/requests/components/VaultManager.jsx'));
+const AdvancedWorkbench=React.lazy(()=>import('../../features/advanced-workbench/AdvancedWorkbench.jsx'));
+const CookieManager=React.lazy(()=>import('../../features/requests/components/CookieManager.jsx').then(m=>({default:m.CookieManager})));
 const CollectionWorkbenchPanel=React.lazy(()=>import('../../features/collections/components/CollectionWorkbenchPanel.jsx'));
 const ExampleWorkbenchPanel=React.lazy(()=>import('../../features/requests/components/ExampleWorkbenchPanel.jsx'));
 const LocalMockWorkbench=React.lazy(()=>import('../../features/requests/components/LocalMockControls.jsx'));
@@ -35,7 +38,7 @@ export function WorkbenchView({ model }) {
     WorkbenchSettings, setTheme, split, setSplit, interceptorMode, setInterceptorMode,
     extensionStatus, refreshExtensionStatus, RequestTabs, requestWorkbenchStore, remoteAlerts, tabDragRef,
     closeTab, showTabContext, setTabMenu, addTab, runnerLoading, openRunnerForCurrentCollection,
-    runnerTarget, CollectionRunner, closeRunner, api, dispatchRequest,
+    runnerTarget, CollectionRunner, closeRunner, api, dispatchRequest, networkSession,
     consoleOpen, setConsoleOpen, PakpostConsole, consoleEvents, clearConsoleEvents, navigateConsoleEvent, realtimeStatus, openRequestHistory, workspaceMenu, MenuActionItem,
     handleWorkspaceMenu, setWorkspaceMenu, tabMenu, performTabAction, Copy, openSaveAs, Save,
     ArrowRight, AlertTriangle, showConflictDialog, RequestWorkbench, AUTH_OPTIONS, ChevronRight,
@@ -47,7 +50,7 @@ export function WorkbenchView({ model }) {
     finishRequestRename, formFields, format, headerCount, importCurlIntoCurrent, isCurl,
     isReadOnlyCloudTab, loading, method, onSplitterEnd, onSplitterMove, openSaveExampleDialog,
     panesRef, params, postScript, preScript, reqTab, requestNameInputRef,
-    resTab, resetSandboxRequest, responseExamples, responsePretty, responseText, responseType,
+    resTab, resetSandboxRequest, responseExamples, responsePretty, prettyResponse,
     result, rows, saveCurrent, scriptDiagnostic, scriptError, scriptJump,
     scriptLog, scriptTests, selectFormat, sendRequest, cancelRequest, canCancelRequest, setApiKeyIn, setApiKeyName,
     setApiKeyValue, setAuthType, setBasicPassword, setBasicUsername, setBearerToken, setBinaryFile,
@@ -72,6 +75,10 @@ export function WorkbenchView({ model }) {
   const tabMenuIndex=tabMenuOrder.indexOf(tabMenu?.id);
   const canCloseOtherTabs=tabMenuOrder.some(id=>id!==tabMenu?.id&&!tabMenuPinned(id));
   const canCloseRightTabs=tabMenuIndex>=0&&tabMenuOrder.slice(tabMenuIndex+1).some(id=>!tabMenuPinned(id));
+  const compareScope=collectionWorkbench.scopeKey;
+  const [compareCaptures,setCompareCaptures]=useState(()=>({scope:compareScope,left:null,right:null}));
+  useEffect(()=>{setCompareCaptures(old=>old.scope===compareScope?old:{scope:compareScope,left:null,right:null});},[compareScope]);
+  const captures=compareCaptures.scope===compareScope?compareCaptures:{left:null,right:null};
   const [responseMode, setResponseMode] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'collapsed' : 'expanded');
   useEffect(()=>{applyExplorerRendering(readExplorerRendering());},[]);
   const density=useWorkbenchPreferences(prefs=>prefs.density);
@@ -106,6 +113,9 @@ export function WorkbenchView({ model }) {
     return () => query.removeEventListener('change', adapt);
   }, [setSidebarCollapsed]);
   const [runnerMinimized, setRunnerMinimized] = useState(false);
+  const [cookieSession,setCookieSession]=useState(null);
+  const [vaultSession,setVaultSession]=useState(null);
+  useEffect(()=>{setCookieSession(null);setVaultSession(null);},[networkSession]);
   // A newly opened Runner opens in the bottom dock. Switching to Console
   // hides (rather than unmounts) Runner so its run state and results survive.
   useEffect(() => { if (runnerTarget) { setRunnerMinimized(false); setConsoleOpen(false); } }, [runnerTarget, setConsoleOpen]);
@@ -118,7 +128,7 @@ export function WorkbenchView({ model }) {
         updateStorageScope, workspaces, setPage, setSettingsCategory,
         onOpenSecurity:()=>{setSettingsCategory('security');setPage('settings');},}}/>
 
-    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':page==='settings'?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
+    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':(page==='settings'||page==='advanced')?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
 <WorkbenchNavigation {...{        Code2, FileUp, History, Layers3, PanelLeftClose, PanelLeftOpen,
         Settings2, Variable, endRightResize, explorerTab, openContext,
         page, resizeRight, resizingRight, setPage, setRightWidth, setSidebarCollapsed,
@@ -155,6 +165,7 @@ export function WorkbenchView({ model }) {
   }}
 />}
       <main className="pp-content">
+        {page==='advanced'&&<Suspense fallback={<div className="pp-feature-loading" role="status"><Spinner label="Opening API Workbench…"/></div>}><AdvancedWorkbench key={`${collectionWorkbench.scopeKey}:${activeEnvId}:${envScope}`} environments={currentEnvironments} activeEnvId={activeEnvId} isCurrent={()=>collectionWorkbench.scopeRef.current===compareScope&&currentTokenRef.current===token} activeResponse={result} activeUrl={result?.requestSnapshot?.url||''} captures={captures} onCapture={(side,value)=>setCompareCaptures(old=>collectionWorkbench.scopeRef.current!==compareScope?old:{...(old.scope===compareScope?old:{scope:compareScope,left:null,right:null}),[side]:value})} desktop={!!globalThis.window?.__TAURI_INTERNALS__}/></Suspense>}
         {globalThis.window?.__TAURI_INTERNALS__&&<Suspense fallback={page==='mock'?<div className="pp-feature-loading" role="status"><Spinner label="Opening Mock Server…"/></div>:null}><LocalMockWorkbench collections={localCollections} visible={page==='mock'} api={api} token={token} workspaceId={selectedWs} workspaceName={activeWorkspace?.name} currentTokenRef={currentTokenRef} selectedWorkspaceRef={selectedWorkspaceRef} onNotice={setNotice}/></Suspense>}
         {page==='settings'&&<WorkbenchSettings category={settingsCategory} onCategoryChange={setSettingsCategory} theme={theme} onThemeChange={setTheme} token={token} me={me} split={split} onSplitChange={setSplit} interceptorMode={interceptorMode} onInterceptorChange={setInterceptorMode} extensionStatus={extensionStatus} onCheckExtension={refreshExtensionStatus} onBack={()=>setPage('tester')} onOpenEnvironments={()=>{setPage('tester');openContext('environments')}} onOpenImportExport={()=>{setPage('tester');openContext('exchange')}}/>}
         <RequestTabs collectionWorkbench={collectionWorkbench} onActivateCollection={id=>{collectionWorkbench.activate(id);setPage('tester');}} store={requestWorkbenchStore} page={page} remoteAlerts={remoteAlerts} snapshot={snapshot} draftsRef={draftsRef} tabDragRef={tabDragRef} selectTab={selectTab} closeTab={closeTab} showTabContext={showTabContext} setTabMenu={setTabMenu} addTab={addTab} navigate={navigate} token={token} collectionsScope={collectionsScope} realtimeStatus={realtimeStatus} openRequestHistory={openRequestHistory}/>
@@ -178,6 +189,7 @@ export function WorkbenchView({ model }) {
           <button role="menuitem" onClick={()=>performTabAction('pin',tabMenu.id)}>{tabMenuPinned(tabMenu.id)?'Unpin tab':'Pin tab'}</button>
           {!tabMenuCollection&&<>
           <button role="menuitem" onClick={()=>performTabAction('duplicate',tabMenu.id)}><Copy size={14}/> Duplicate tab</button>
+          <button role="menuitem" onClick={()=>performTabAction('releaseResponses',tabMenu.id)}><Eraser size={14}/> Release inactive responses</button>
           <button role="menuitem" onClick={()=>{selectTab(tabMenu.id);setTabMenu(null);setTimeout(()=>openSaveAs(),0);}}><Save size={14}/> Save as new request</button>
           </>}
 
@@ -205,8 +217,8 @@ export function WorkbenchView({ model }) {
         format, headerCount, importCurlIntoCurrent, isCurl, isDarkAppearance, isReadOnlyCloudTab,
         loading, method, onSplitterEnd, onSplitterMove, openSaveAs, openSaveExampleDialog,
         openTabs, panesRef, params, postScript, preScript, reqTab,
-        requestNameInputRef, resTab, resetSandboxRequest, responseExamples, responsePretty, responseText,
-        responseType, result, rows, saveCurrent, scriptDiagnostic, scriptError,
+        requestNameInputRef, resTab, resetSandboxRequest, responseExamples, responsePretty, prettyResponse,
+        result, rows, saveCurrent, scriptDiagnostic, scriptError,
         scriptJump, scriptLog, scriptTests, selectFormat, selectedWs, sendRequest, cancelRequest, canCancelRequest,
         setApiKeyIn, setApiKeyName, setApiKeyValue, setAuthType, setBasicPassword, setBasicUsername,
         setBearerToken, setBinaryFile, setBody, setCurrentRequestName, setFormFields, setMethod,
@@ -242,9 +254,19 @@ export function WorkbenchView({ model }) {
         <CollectionRunner key={`${runnerTarget.scope}:${runnerTarget.workspaceId||''}:${runnerTarget.collectionId}`}
           target={runnerTarget} requests={runnerTarget.requests} environmentVariables={runnerTarget.environmentVariables}
           collectionVariables={runnerTarget.collectionVariables} onClose={closeRunner}
-          send={command=>runnerTarget.transport==='proxy'
-            ?api('/api/proxy/send','POST',command)
-            :dispatchRequest(command,runnerTarget.transport)}/>
+          vaultAccess={networkSession.vaultAccess(runnerTarget)}
+          cookieAccess={networkSession.supported?networkSession.cookieAccess(runnerTarget):undefined}
+          send={(command,signal)=>{
+            if(runnerTarget.transport!==networkSession.mode)throw Error('Interceptor changed. Reopen Collection Runner.');
+            return networkSession.send(command,async prepared=>{
+              if(signal?.aborted)throw Error('Script request cancelled');
+              const response=await (runnerTarget.transport==='proxy'
+                ?api('/api/proxy/send','POST',prepared,'',{signal})
+                :dispatchRequest(prepared,runnerTarget.transport,{signal}));
+              if(signal?.aborted)throw Error('Script request cancelled');
+              return response;
+            },runnerTarget);
+          }}/>
       </Suspense>
     </div>}
     {consoleOpen && <Suspense fallback={<div className="pp-adaptive-console-loading" role="status"><Spinner label="Opening Console…"/></div>}>
@@ -253,8 +275,12 @@ export function WorkbenchView({ model }) {
     <footer className="pp-global-footer"><div className="pp-bottom-tools">
       <WorkbenchButton icon={Terminal} active={consoleOpen} aria-label="Toggle PakPost Console" aria-expanded={consoleOpen} onClick={()=>setConsoleOpen(v=>!v)}>Console</WorkbenchButton>
       <WorkbenchButton icon={Play} active={!!runnerTarget&&!consoleOpen&&!runnerMinimized} aria-expanded={!!runnerTarget&&!consoleOpen&&!runnerMinimized} disabled={runnerLoading} onClick={()=>{if(!runnerTarget){openRunnerForCurrentCollection();return;}if(consoleOpen){setRunnerMinimized(false);setConsoleOpen(false);}else setRunnerMinimized(v=>!v);}} title="Open Collection Runner">{runnerLoading?'Loading…':'Runner'}</WorkbenchButton>
+      <WorkbenchButton icon={Cookie} active={cookieSession===networkSession} aria-expanded={cookieSession===networkSession} onClick={()=>setCookieSession(cookieSession===networkSession?null:networkSession)} title="Manage session cookies">Cookies</WorkbenchButton>
+      <WorkbenchButton icon={KeyRound} active={vaultSession===networkSession} onClick={()=>setVaultSession(vaultSession===networkSession?null:networkSession)} title="Manage session-only script secrets">Vault</WorkbenchButton>
       <span className="pp-bottom-brand">PakPost</span>
     </div><span className="pp-footer-center">{interceptorMode==='native'?'Desktop Native · Direct from this computer':interceptorMode==='proxy'?'Secure proxy · Private networks blocked':interceptorMode==='extension'?'Browser extension · Destination access managed in popup':'Browser · CORS restrictions apply'}</span><span>UTF-8 <span className="pp-footer-divider">·</span> {effectiveSplit === 'horizontal' ? 'Stacked' : 'Side-by-side'}</span></footer>
+      {cookieSession===networkSession&&<Suspense fallback={null}><CookieManager session={networkSession} onClose={()=>setCookieSession(null)}/></Suspense>}
+      {vaultSession===networkSession&&<Suspense fallback={null}><VaultManager vault={networkSession.vault} onClose={()=>setVaultSession(null)}/></Suspense>}
       <WorkbenchOverlays model={model}/>
   </div>;
 }

@@ -1,4 +1,6 @@
+import {useResponsePreview} from '../hooks/useResponsePreview.js';
 import {keepPreview} from '../services/previewTabs.js';
+import {saveExampleBlockedReason} from '../services/responseExampleSavePolicy.js';
 import {authorizationHeaderPreview} from '../services/authorizationHeaderPreview.js';
 import {RequestHeadersView} from './RequestHeadersView.jsx';
 import {Spinner} from '../../../components/ui/AsyncFeedback.jsx';
@@ -17,7 +19,7 @@ export function RequestWorkbench(props) {
     format, headerCount, importCurlIntoCurrent, isCurl, isDarkAppearance, isReadOnlyCloudTab, loading,
     method, onSplitterEnd, onSplitterMove, openSaveAs, openSaveExampleDialog, openTabs, panesRef,
     params, postScript, preScript, reqTab, requestNameInputRef, resTab, resetSandboxRequest,
-    responseExamples, responsePretty, responseText, responseType, result, rows, saveCurrent,
+    responseExamples, responsePretty, prettyResponse, result, rows, saveCurrent,
     scriptDiagnostic, scriptError, scriptJump, scriptLog, scriptTests, selectFormat, selectedWs,
     sendRequest, cancelRequest, canCancelRequest, setApiKeyIn, setApiKeyName, setApiKeyValue, setAuthType, setBasicPassword, setBasicUsername,
     setBearerToken, setBinaryFile, setBody, setCurrentRequestName, setFormFields, setMethod, setNotice,
@@ -25,6 +27,7 @@ export function RequestWorkbench(props) {
     setRows, setScriptDiagnostic, setScriptError, setScriptJump, setSplit, setUrl, split,
     splitPercent, setSplitPercent, theme, url, variableUi, interceptorMode, responseMode, setResponseMode, wideLayout = true,
   } = props;
+  const {responseText,responseType,responsePreviewPending}=useResponsePreview(result,resTab,responsePretty,prettyResponse,responseMode!=='collapsed');
   const authHeaderCount=headerCount+(authorizationHeaderPreview({authType,bearerToken,basicUsername,basicPassword,apiKeyName,apiKeyValue,apiKeyIn})?1:0);
   // Older saved tabs used a single scripts tab. Keep them readable.
   const scriptTab = reqTab === 'scripts' ? (scriptJump?.phase === 'post' ? 'post-script' : 'pre-script') : reqTab;
@@ -107,10 +110,12 @@ export function RequestWorkbench(props) {
               responsePretty={responsePretty}
               onResponsePrettyChange={setResponsePretty}
               responseText={responseText}
+              responsePreviewPending={responsePreviewPending}
               responseType={responseType}
               exampleCount={responseExamples.length}
               onBeautify={beautifyResult}
               onSaveExample={openSaveExampleDialog}
+              saveExampleBlockedReason={saveExampleBlockedReason(openTabs.find(t=>t.id===activeTabId)?.source)}
               onCopy={() => { navigator.clipboard?.writeText(responseText); setNotice('Response copied'); }}
               isDark={isDarkAppearance(theme)}
               Editor={TextEditor}

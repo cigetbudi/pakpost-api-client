@@ -1,6 +1,12 @@
 .pp-desktop-approval-signin { display:grid; gap:12px; justify-items:center; text-align:center; min-width:0; }
-.pp-desktop-approval-signin p { margin:0; color:var(--muted); line-height:1.6; font-size:12px; }
+.pp-desktop-approval-signin p { margin:0; color:var(--muted); line-height:1.6; font-size:12px; width:100%; text-align:left; }
 .pp-desktop-approval-signin .pp-google-signin { max-width:100%; overflow-x:auto; }
+.pp-desktop-approval-card .pp-desktop-approval-header p { text-align:left; }
+.pp-desktop-approval-card .pp-desktop-approval-pill.is-ready { padding:4px 0; gap:7px; background:transparent; border:0; border-radius:0; color:var(--green); }
+.pp-desktop-approval-card .pp-desktop-approval-pill.is-ready::before { content:''; width:7px; height:7px; flex:none; background:currentColor; border-radius:50%; }
+.pp-desktop-approval-card .pp-desktop-approval-actions.is-approved { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.pp-desktop-approval-card .pp-desktop-approval-actions.is-approved > .pp-desktop-button { grid-column:auto; width:100%; min-width:0; box-sizing:border-box; white-space:normal; text-align:center; padding:8px 10px; }
+
 /* Keep the same avatar slot dimensions; crop photos without stretching. */
 .pp-desktop-approval-avatar { overflow:hidden; }
 .pp-desktop-approval-avatar img { display:block; width:100%; height:100%; object-fit:cover; }

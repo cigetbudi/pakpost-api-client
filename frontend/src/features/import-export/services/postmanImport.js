@@ -5,7 +5,8 @@ import {splitQuery} from './curlImport.js';
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
 import {postmanRequestSnapshot} from './importedExampleSnapshots.js';
 import {boundedImportLimit} from './importLimits.js';
-function pmUrl(url){if(typeof url==='string')return url;if(!url||typeof url!=='object')return '';return safeString(url.raw||([url.protocol||'https',':','//',(Array.isArray(url.host)?url.host.join('.'):url.host||''),'/',(Array.isArray(url.path)?url.path.join('/'):url.path||'')].join('')));}
+import {postmanResponseCode,postmanResponseStatus} from './postmanResponseFormat.js';
+function pmUrl(url){if(typeof url==='string')return url;if(!url||typeof url!=='object')return '';if(url.raw)return safeString(url.raw);const host=Array.isArray(url.host)?url.host.join('.'):safeString(url.host);return (url.protocol?url.protocol+'://':host.startsWith('{{')?'':'https://')+host+(url.port?':'+url.port:'')+'/'+(Array.isArray(url.path)?url.path.join('/'):safeString(url.path))+(url.hash?'#'+url.hash:'');}
 export function pmScript(events,listen){return (Array.isArray(events)?events:[]).filter(e=>e?.listen===listen&&e.disabled!==true).map(e=>Array.isArray(e.script?.exec)?e.script.exec.join('\n'):safeString(e.script?.exec)).filter(Boolean).join('\n\n');}
 function pmBody(body,draft){if(!body)return;
   if(body.mode==='raw'){draft.body=safeString(body.raw);const lang=body.options?.raw?.language;draft.format=mimeFromHeaders(draft.rows)||({json:'application/json',xml:'application/xml',html:'text/html',text:'text/plain',javascript:'text/plain'}[lang]||'text/plain');}
@@ -20,7 +21,7 @@ export function parsePostmanCollection(doc,{maxRequests}={}){
   const result=[];
   // Preserve execution order of folder events in existing per-request script fields.
   // Each level has its own function scope, like an independent Postman event.
-  const wrap=code=>';(function(){\n'+code+'\n}).call(this);';
+  const wrap=code=>';await (async function(){\n'+code+'\n}).call(this);';
   const merge=(ancestors,own)=>ancestors.length?[...ancestors,...(own.trim()?[own]:[])].map(wrap).join('\n'):own;
   const walk=(items,folder='',parentAuth=doc.auth,folderPath=[],parentPre=[],parentPost=[])=>{
     for(const item of items){
@@ -66,11 +67,11 @@ function parsePmResponses(list){
   return sanitizeResponseExamples(list.slice(0,15).map((item,index)=>({
     id:`pm-${index}-${String(item?.name||'example').replace(/\s+/g,'-').toLowerCase()}`,
     name:safeString(item?.name||item?.status||`Example ${index+1}`),
-    statusCode:Number(item?.code||0)||0,
-    reasonPhrase:safeString(item?.status||''),
+    statusCode:postmanResponseCode(item?.code,item?.status),
+    reasonPhrase:postmanResponseStatus(postmanResponseCode(item?.code,item?.status),item?.status),
     headers:Array.isArray(item?.header)?Object.fromEntries(item.header.map(x=>[safeString(x.key),safeString(x.value)])): {},
-    body:safeString(item?.body||''),
-    contentType:Array.isArray(item?.header)?safeString(item.header.find(x=>String(x.key).toLowerCase()==='content-type')?.value||''):'',
+    body:typeof item?.body==='object'&&item.body!==null?JSON.stringify(item.body,null,2):safeString(item?.body),
+    contentType:(Array.isArray(item?.header)?safeString(item.header.find(x=>String(x.key).toLowerCase()==='content-type')?.value||''):'')||({json:'application/json',xml:'application/xml',html:'text/html'}[item?._postman_previewlanguage]||''),
     description:'',
     requestSnapshot:postmanRequestSnapshot(item?.originalRequest),
     elapsedMs:0,

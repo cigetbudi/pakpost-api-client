@@ -71,6 +71,7 @@ test('UI keeps generated rows out of editable data and both runtime pipelines sh
  const read=path=>readFileSync(new URL('../../src/features/'+path,import.meta.url),'utf8');
  const v=read('requests/components/RequestHeadersView.jsx');assert.match(v,/generatedHeaders=\{showGenerated\?\[\.\.\.authorization,\.\.\.generated\]:authorization\}/);
  assert.match(v,/rows=\{rows\} onChange=\{onChange\}/);assert.match(v,/Auto values are managed/);
- assert.match(read('requests/services/executeWorkbenchRequest.js'),/setHeader\(command.headers,name,value\)/);
- assert.match(read('collections/services/collectionRunnerEngine.js'),/setHeader\(command.headers,name,value\)/);
+ assert.match(read('requests/services/executeWorkbenchRequest.js'),/applyScriptRequest\(/);
+ assert.match(read('collections/services/collectionRunnerEngine.js'),/applyScriptRequest\(/);
+ assert.match(read('requests/services/applyScriptRequest.js'),/setHeader\(command.headers,key,/);
 });

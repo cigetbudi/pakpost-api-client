@@ -10,7 +10,6 @@ export function SaveResponseExampleDialog(props) {
       {result && !result.error && <div className="pp-example-preview"><span className={`pp-example-status ${statusTone(result.statusCode)}`}>{result.statusCode}</span><strong>{result.reasonPhrase || 'HTTP response'}</strong><small>{new Blob([result.body || '']).size.toLocaleString()} B · {result.elapsedMs} ms</small></div>}
       {result&&!result.error&&!result.requestSnapshot&&<p role="status" className="pp-example-warning">No request snapshot was captured for this response. Send the request again to save a paired example; continuing now saves only the response.</p>}
       {result?.requestSnapshot&&<details><summary>Review captured request</summary><div style={{maxHeight:260,overflow:'auto'}}><ExampleRequestPreview snapshot={result.requestSnapshot}/></div></details>}
-      {result?.requestSnapshot&&<label><input type="checkbox" required/> I reviewed the request and response for confidential data.</label>}
       <button className="pp-modal-submit" type="submit" disabled={!result||!!result.error||busyAction}><Save size={16}/> Save example</button>
     </form></Dialog>}
   </>;

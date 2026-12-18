@@ -1,14 +1,32 @@
 
 import { defineConfig } from 'vite';
+import { createRequire } from 'node:module';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import {sandboxLibraryPlugin} from './scripts/sandbox-library-bundles.mjs';
+import {fontWoff2Plugin} from './scripts/font-woff2.mjs';
 
 const apiOrigin = 'http://127.0.0.1:5080';
 
+// Bruno's CommonJS parser expects require('ohm-js').grammar. Ohm v16's
+// module entry exposes a default export instead. Use the exact dependency
+// resolved by Bruno, even when Bun installs it in a nested node_modules.
+const require = createRequire(import.meta.url);
+const brunoRequire = createRequire(require.resolve('@usebruno/lang/v2/src/bruToJson.js'));
+const brunoOhmEntry = brunoRequire.resolve('ohm-js');
+const brunoLanguageEntries = [
+  'bruToJson', 'jsonToBru', 'collectionBruToJson', 'jsonToCollectionBru', 'envToJson', 'jsonToEnv',
+].map(name => `@usebruno/lang/v2/src/${name}.js`);
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), sandboxLibraryPlugin()],
+  css: {postcss:{plugins:[fontWoff2Plugin()]}},
+  resolve: {
+    alias: [{ find: /^ohm-js$/, replacement: brunoOhmEntry }],
+  },
   optimizeDeps: {
     include: [
+      ...brunoLanguageEntries,
       'quickjs-emscripten-core',
       '@jitl/quickjs-singlefile-browser-release-sync/ffi',
       '@jitl/quickjs-singlefile-browser-release-sync/emscripten-module',
@@ -46,6 +64,7 @@ export default defineConfig({
     },
   },
   worker: {
+    plugins: () => [sandboxLibraryPlugin()],
     format: 'es',
   },
 });

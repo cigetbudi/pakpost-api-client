@@ -1,24 +1,34 @@
+// Match quoted strings first so placeholders inside strings stay untouched.
+const templateTokens = /"(?:\\[\s\S]|[^"\\])*"|\{\{\s*\$?[A-Za-z_]\w*\s*\}\}|<<\s*[A-Za-z_]\w*\s*>>/g;
+
+/** Same-length shadow JSON: preserve offsets and line breaks for lint/highlighting. */
+export function maskJsonTemplate(source) {
+  return String(source).replace(templateTokens, token => token[0] === '"' ? token :
+    ' 0' + token.slice(2).replace(/[^\r\n]/g, ' '));
+}
+
 /** Validate strict JSON, then alter whitespace only. Preserve numbers, duplicate
  * keys, key order, escapes and string contents (important for API signatures).
  */
-export function formatJsonLossless(source) {
+export function formatJsonLossless(source, {template=false,maxOutput=Infinity}={}) {
   const text = String(source);
-  JSON.parse(text); // Reject malformed JSON; never serialize the parsed object.
-  const tokens = text.match(/"(?:\\[\s\S]|[^"\\])*"|[^\s{}\[\],:"]+|[{}\[\],:]/g) || [];
+  JSON.parse(template ? maskJsonTemplate(text) : text); // Reject malformed JSON; never serialize the parsed object.
+  const tokens = text.match(template ? /"(?:\\[\s\S]|[^"\\])*"|\{\{\s*\$?[A-Za-z_]\w*\s*\}\}|<<\s*[A-Za-z_]\w*\s*>>|[^\s{}\[\],:"]+|[{}\[\],:]/g : /"(?:\\[\s\S]|[^"\\])*"|[^\s{}\[\],:"]+|[{}\[\],:]/g) || [];
   const out = [];
-  let depth = 0;
-  const newline = () => out.push('\n', '  '.repeat(depth));
+  let depth = 0, size=0;
+  const append=(part,extra)=>{size+=part.length+(extra?.length||0);if(size>maxOutput)throw RangeError('Formatted JSON exceeds preview limit');out.push(part);if(extra!==undefined)out.push(extra);};
+  const newline = () => {if(size+1+depth*2>maxOutput)throw RangeError('Formatted JSON exceeds preview limit');append('\n','  '.repeat(depth));};
   for (let i=0; i<tokens.length; i++) {
     const token = tokens[i];
     if (token === '{' || token === '[') {
-      out.push(token);
-      if (tokens[i+1] === (token === '{' ? '}' : ']')) { out.push(tokens[++i]); continue; }
+      append(token);
+      if (tokens[i+1] === (token === '{' ? '}' : ']')) { append(tokens[++i]); continue; }
       depth++; newline();
     } else if (token === '}' || token === ']') {
-      depth--; newline(); out.push(token);
-    } else if (token === ',') { out.push(','); newline(); }
-    else if (token === ':') out.push(': ');
-    else out.push(token);
+      depth--; newline(); append(token);
+    } else if (token === ',') { append(','); newline(); }
+    else if (token === ':') append(': ');
+    else append(token);
   }
   return out.join('');
 }

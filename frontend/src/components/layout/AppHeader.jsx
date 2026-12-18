@@ -1,4 +1,5 @@
 import {ProfileMenu} from './ProfileMenu.jsx';
+import {EnvironmentSelect} from '../../features/environments/components/EnvironmentSelect.jsx';
 import {isTauriDesktop} from '../../features/collections/services/desktopLocalRepository.js';
 
 // Presentation-only composition: state, API calls and mutation stay in App until their controllers are extracted.
@@ -21,7 +22,7 @@ export function AppHeader(props) {
           {token?<RetroSelect ariaLabel="Storage location for collections and environments" title="Controls storage for both Collections and Environments" className="pp-top-scope" value={storageScope} onChange={updateStorageScope} options={[{value:STORAGE_LOCAL,label:'Local · Browser'},{value:STORAGE_WORKSPACE,label:'Cloud · Neon',disabled:!selectedWs}]}/>:<span className="pp-top-env-local" title="Sign in to use Cloud · Neon">Local · Browser</span>}
           {token&&envScope===STORAGE_WORKSPACE&&<span className="pp-workspace-indicator" title={`Active environment workspace: ${activeWorkspace?.name||'Select workspace'}`}>{activeWorkspace?.name||'Select workspace'}</span>}
           <span className="pp-top-env-label">ENV</span>
-          <RetroSelect ariaLabel="Active environment" title={envScope===STORAGE_WORKSPACE?`Environment for ${workspaces.find(w=>w.id===selectedWs)?.name||'selected workspace'}`:'Local environment'} className="pp-top-environment" value={activeEnvId} onChange={setActiveEnvId} options={[{value:'',label:'No environment'},...currentEnvironments.map(e=>({value:e.id,label:e.name}))]}/>
+          <EnvironmentSelect key={`${envScope}:${selectedWs||'local'}:${me?.id||'guest'}`} ariaLabel="Active environment" title={envScope===STORAGE_WORKSPACE?`Environment for ${workspaces.find(w=>w.id===selectedWs)?.name||'selected workspace'}`:'Local environment'} className="pp-top-environment" value={activeEnvId} onChange={setActiveEnvId} options={[{value:'',label:'No environment'},...currentEnvironments.map(e=>({value:e.id,label:e.name}))]}/>
           <button title="Manage environments" onClick={()=>openContext('environments')}><Settings2 size={16}/></button>
         </div>
         <span className="pp-connection"><span/> Local development</span>

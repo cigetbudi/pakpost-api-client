@@ -1,10 +1,11 @@
-import {useEffect,useState} from 'react';
-import {collectionVariableKey,readCollectionVariables,savedCollectionVariableMap,writeCollectionVariables,validateCollectionVariableRows} from '../services/collectionVariableSession.js';
+import {useEffect,useMemo,useState} from 'react';
+import {collectRuntimeVariableNames,withRuntimeVariableUi} from '../../requests/services/runtimeVariableHints.js';
+import {collectionVariableKey,scriptGlobalSessionKey,readCollectionVariables,savedCollectionVariableMap,writeCollectionVariables,validateCollectionVariableRows} from '../services/collectionVariableSession.js';
 import {mergeRequestVariableUi} from '../services/requestCollectionVariableUi.js';
 
 /** Load only the active collection. Collection defaults and session overlays
  * stay in RAM for Cloud; never change the selected Environment. */
-export function useRequestCollectionVariableUi({source,localCollections,collections,token,userId,selectedWs,membershipRevision,
+export function useRequestCollectionVariableUi({source,preScript,localCollections,collections,token,userId,selectedWs,membershipRevision,storageScope,
   api,savedCollectionVariablesCache,sessionCollectionVariables,refreshSessionEnvironment,environmentUi,varsFromEnv,isSensitiveVariable,setNotice}) {
   const scope=source?.scope,collectionId=source?.collectionId,workspaceId=source?.workspaceId;
   const cloud=scope==='workspace'&&!!token&&!!userId&&workspaceId===selectedWs&&!!collectionId;
@@ -40,6 +41,10 @@ export function useRequestCollectionVariableUi({source,localCollections,collecti
     refreshSessionEnvironment(v=>v+1);
     setNotice('Collection variable changed for this session only. Saved defaults are unchanged.');
   }
-  return mergeRequestVariableUi({environmentUi,varsFromEnv,collectionRows:rows,collectionValues:values,
+  const collectionPreScript=local?local.preScript||'':cloudData?.preScript||'';
+  const runtimeNames=useMemo(()=>collectRuntimeVariableNames(collectionPreScript,preScript),[collectionPreScript,preScript]);
+  const globalValues=readCollectionVariables(sessionCollectionVariables.current,scriptGlobalSessionKey(userId,scope||storageScope||'local',workspaceId||selectedWs));
+  const merged=mergeRequestVariableUi({environmentUi,varsFromEnv,globalValues,collectionRows:rows,collectionValues:values,
     collectionName:name,editCollection,isSensitiveVariable});
+  return {...merged,collectionPreScript,variableUi:withRuntimeVariableUi(merged.variableUi,runtimeNames)};
 }

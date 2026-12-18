@@ -65,7 +65,7 @@ public sealed class AuthController(
     public async Task<ActionResult<BrowserLoginResponse>> Google(GoogleLoginCommand request, CancellationToken ct)
     {
         if (InsecureDeployment) return HttpsRequired();
-        return await EstablishSession(await sender.Send(request, ct), ct);
+        return await EstablishSession(await sender.Send(new GoogleLoginCommand(request.Credential), ct), ct);
     }
 
     [AllowAnonymous, HttpGet("session")]
