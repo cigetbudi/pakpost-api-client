@@ -1,5 +1,63 @@
 # Changelog
 
+## 0.1.6 — Advanced API Workbench, Security & Performance
+
+### Added
+
+- Response Compare with JSON differences and environment comparison.
+- API Test Suite with no-code assertions and data-driven testing.
+- Visual API Workflow with branching, retries and variable extraction.
+- Developer Toolbox with JWT, HMAC, hashing and encoding utilities.
+- Passive API Security Inspector.
+- WebSocket client with bounded message history.
+- Server-Sent Events (SSE) client.
+- GraphQL client with variables, introspection and schema explorer.
+- Optional native Google OAuth with PKCE and automatic loopback callback.
+- Session cookie manager and global ALPN configuration.
+- Multiple environment file imports.
+- Hoppscotch collection export.
+- Searchable environment selector.
+- Manual release of inactive request responses.
+
+### Improved
+
+- Legacy and modern Postman scripting compatibility.
+- Native Bruno scripting and collection interoperability.
+- Insomnia import and export compatibility.
+- Built-in scripting libraries and sandbox APIs.
+- Collection settings caching and explorer performance.
+- Runtime variable previews and unresolved variable indicators.
+- Session history and response memory retention.
+- Lazy loading and QuickJS initialization.
+- Background response formatting.
+- Collection Runner state updates.
+- Request editor, response viewer and example saving.
+- Consistent Tools UI across Light, Dark and OLED themes.
+
+### Security
+
+- Hardened QuickJS scripting isolation and resource limits.
+- Remediated identified vulnerable dependencies.
+- Expanded HTTP proxy address policy regression coverage.
+- Bounded realtime message history and workflow execution.
+- Isolated regular expression execution with timeout.
+- Preserved existing authentication and encryption policies.
+
+### Quality
+
+- Expanded frontend, backend and scripting regression coverage.
+- Validated production bundle performance budgets.
+- Validated local GraphQL, WebSocket and SSE smoke tests.
+- Verified production Web and Backend deployment.
+
+### Known Limitations
+
+- Test Suite and Workflow configurations are session-scoped with manual JSON import/export.
+- WebSocket and SSE use browser/WebView transport.
+- GraphQL subscriptions are not supported.
+- Native Google OAuth requires optional server-side configuration.
+- gRPC and CLI are outside the scope of this release.
+
 ## 0.1.5
 
 ### Added
