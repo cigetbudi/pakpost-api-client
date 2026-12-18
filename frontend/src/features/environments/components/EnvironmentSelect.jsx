@@ -4,8 +4,8 @@ import {Check,ChevronDown,Search} from 'lucide-react';
 import {environmentMenuPosition,filterEnvironmentOptions} from '../services/environmentSelectOptions.js';
 import './environment-select.css';
 
-// Only the active Environment selector needs search. Other RetroSelect menus stay unchanged.
-export function EnvironmentSelect({value,onChange,options=[],ariaLabel='Active environment',className='',title}) {
+// Searchable environment picker shared by REST and advanced Tools.
+export function EnvironmentSelect({value,onChange,options=[],ariaLabel='Active environment',className='',title,disabled=false}) {
   const id=useId(),trigger=useRef(null),menu=useRef(null),search=useRef(null),list=useRef(null);
   const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(0),[position,setPosition]=useState(null);
   const filtered=useMemo(()=>filterEnvironmentOptions(options,query),[options,query]);
@@ -13,7 +13,7 @@ export function EnvironmentSelect({value,onChange,options=[],ariaLabel='Active e
   const activeIndex=Math.max(0,Math.min(active,filtered.length-1));
   const close=(restore=false)=>{setOpen(false);setPosition(null);if(restore)trigger.current?.focus();};
   function show(){setQuery('');setActive(Math.max(0,options.findIndex(o=>String(o.value)===String(value))));setOpen(true);}
-  function choose(option){if(!option)return;onChange(option.value);close(true);}
+  function choose(option){if(disabled||!option)return;onChange(option.value);close(true);}
   useLayoutEffect(()=>{
     if(!open)return;
     const measure=()=>{if(trigger.current)setPosition(environmentMenuPosition(trigger.current.getBoundingClientRect(),window.innerWidth,window.innerHeight,filtered.length));};
@@ -22,6 +22,7 @@ export function EnvironmentSelect({value,onChange,options=[],ariaLabel='Active e
     window.addEventListener('scroll',scroll,true);
     return()=>{window.removeEventListener('resize',measure);window.removeEventListener('scroll',scroll,true);};
   },[open,filtered.length]);
+  useEffect(()=>{if(disabled){setOpen(false);setPosition(null);}},[disabled]);
   const positioned=!!position;
   useLayoutEffect(()=>{if(open&&positioned)search.current?.focus();},[open,positioned]);
   useLayoutEffect(()=>{
@@ -49,11 +50,11 @@ export function EnvironmentSelect({value,onChange,options=[],ariaLabel='Active e
   }
   return <div className={`pp-retro-select ${className}`}>
     <button ref={trigger} type="button" className="pp-select-trigger" role="combobox" aria-label={ariaLabel}
-      aria-haspopup="listbox" aria-expanded={open} aria-controls={open?id:undefined} title={title}
+      aria-haspopup="listbox" aria-expanded={open} aria-controls={open?id:undefined} title={title} disabled={disabled}
       onClick={()=>open?close(true):show()} onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open)show();else search.current?.focus();}}}>
       <span className="pp-select-label">{label}</span><ChevronDown size={15} aria-hidden="true" className={open?'pp-select-chevron open':'pp-select-chevron'}/>
     </button>
-    {open&&position&&createPortal(<div ref={menu} className="pp-select-popover pp-environment-select-menu" style={{position:'fixed',left:position.left,top:position.top,width:position.width}}>
+    {open&&!disabled&&position&&createPortal(<div ref={menu} className="pp-select-popover pp-environment-select-menu" style={{position:'fixed',left:position.left,top:position.top,width:position.width}}>
       <div className="pp-environment-select-search"><Search size={15} aria-hidden="true"/><input ref={search} role="combobox" aria-label="Search environments" aria-autocomplete="list" aria-expanded="true" aria-controls={id}
         aria-activedescendant={filtered.length?`${id}-option-${activeIndex}`:undefined} value={query} placeholder="Search environments…" autoComplete="off" spellCheck={false}
         onChange={e=>{setQuery(e.target.value);setActive(0);if(list.current)list.current.scrollTop=0;}} onKeyDown={handleSearchKey}/></div>

@@ -1,4 +1,4 @@
-import {Server} from 'lucide-react';
+import {Server,Workflow} from 'lucide-react';
 
 // Presentation-only composition: state, API calls and mutation stay in App until their controllers are extracted.
 // Each dependency is explicit so this component can be tested independently.
@@ -10,8 +10,9 @@ export function WorkbenchNavigation(props) {
   } = props;
   return <>
       <nav className="pp-rail pp-module-rail" aria-label="Main modules">
-        <button className={page!=='settings'&&page!=='mock'?'selected':''} aria-label="REST" title="REST API client" onClick={()=>setPage('tester')}><Code2 size={20}/><span>REST</span></button>
+        <button className={page!=='settings'&&page!=='mock'&&page!=='advanced'?'selected':''} aria-label="REST" title="REST API client" onClick={()=>setPage('tester')}><Code2 size={20}/><span>REST</span></button>
         {globalThis.window?.__TAURI_INTERNALS__&&<button className={page==='mock'?'selected':''} aria-label="Mock Server" title="Local Mock Server" onClick={()=>setPage('mock')}><Server size={20}/><span>Mock</span></button>}
+        <button className={page==='advanced'?'selected':''} aria-label="API Workbench" title="Testing, workflows and developer tools" onClick={()=>setPage('advanced')}><Workflow size={20}/><span>Tools</span></button>
         <div className="pp-rail-spacer"/>
         <button className={page==='settings'?'selected':''} aria-label="Settings" title="Settings" onClick={()=>setPage('settings')}><Settings2 size={20}/><span>Settings</span></button>
       </nav>

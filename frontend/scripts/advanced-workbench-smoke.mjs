@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';
+import {makeCommand,compareResponses,graphqlSpec,runWorkflow,planWorkflow} from '../src/features/advanced-workbench/engine.js';
+import {readSse,openSocket} from '../src/features/advanced-workbench/stream.js';
+const base='http://127.0.0.1:18891';const send=async c=>{const r=await fetch(c.url,{method:c.method,headers:c.headers,...(c.body?{body:c.body}:{}),redirect:'error'});return {statusCode:r.status,body:await r.text(),headers:Object.fromEntries(r.headers.entries()),elapsedMs:1};};
+const a=await send(makeCommand({url:base+'/a'})),b=await send(makeCommand({url:base+'/b'}));assert.deepEqual(compareResponses(a,b,['/traceId']).changes.map(x=>x.path),['/data/amount']);console.log('HTTP compare passed');
+const flow=planWorkflow([{id:'auth',request:{url:base+'/auth',method:'POST',body:'{}'},extract:{id:'/id'}},{id:'echo',request:{url:base+'/echo',method:'POST',body:'{"id":{{id}}}'},rules:[{source:'json',op:'equals',path:'/data/id',value:42}]}]);assert.equal((await runWorkflow(flow,{},send)).every(r=>r.passed),true);console.log('Workflow actual HTTP passed');
+const g=await send(makeCommand(graphqlSpec(base+'/graphql','query { __typename }',{},'')));assert.equal(JSON.parse(g.body).data.__typename,'Query');console.log('GraphQL fixture passed');
+const events=[];await readSse(base+'/events',{onEvent:e=>events.push(e)});assert.equal(events.length,5);console.log('SSE actual HTTP passed');
+await new Promise((resolve,reject)=>{let h;const timer=setTimeout(()=>{h?.stop();reject(Error('Timeout'));},3000);h=openSocket('ws://127.0.0.1:18891/ws',{onStatus:s=>{if(s==='Connected')h.send('hello');else if(s.includes('failed')){clearTimeout(timer);reject(Error(s));}},onMessage:m=>{clearTimeout(timer);h.stop();assert.equal(m,'hello');resolve();}});});console.log('WebSocket actual echo passed');

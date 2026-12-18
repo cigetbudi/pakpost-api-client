@@ -1,0 +1,93 @@
+/* The Tools module shares PakPost's theme and form-control tokens. Keep this
+   stylesheet lazy-loaded and scoped; portal menus use the existing select CSS. */
+.pp-awx{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;background:var(--bg);color:var(--text);font:inherit;--awx-control:var(--aw-control,34px)}
+.pp-awx-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 24px 15px;background:var(--top);border-bottom:1px solid var(--border);flex-shrink:0}
+.pp-awx-heading h1{margin:0;font-size:21px;line-height:1.3;font-weight:700;letter-spacing:-.025em}
+.pp-awx-heading p,.pp-awx-page-heading p,.pp-awx-note{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.pp-awx-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text2);font-size:11px;white-space:nowrap}
+.pp-awx-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.pp-awx-nav{display:flex;align-items:center;gap:3px;padding:0 22px;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--border);background:var(--top);flex-shrink:0}
+.pp-awx button:not(.pp-select-trigger){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--awx-control);padding:6px 11px;border:1px solid var(--border);border-radius:var(--aw-radius,6px);background:var(--surface2);color:var(--text2);font:600 12px 'DM Sans',system-ui,sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 110ms ease,border-color 110ms ease,color 110ms ease}
+.pp-awx button svg{flex:none}
+.pp-awx button:not(.pp-select-trigger):hover:not(:disabled){background:var(--hover);color:var(--text);border-color:var(--accent)}
+.pp-awx button:disabled{opacity:.5;cursor:not-allowed}
+.pp-awx button:focus-visible,.pp-awx summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pp-awx .pp-awx-nav button{position:relative;align-self:stretch;min-height:42px;padding:10px 12px;border:0;border-radius:0;background:transparent;color:var(--muted);font-weight:600;flex:none}
+.pp-awx .pp-awx-nav button:hover:not(:disabled){background:var(--hover);color:var(--text)}
+.pp-awx .pp-awx-nav button.active{color:var(--accent);background:var(--accent-soft)}
+.pp-awx .pp-awx-nav button.active::after{content:'';position:absolute;bottom:0;left:10px;right:10px;height:2px;border-radius:2px 2px 0 0;background:var(--accent)}
+.pp-awx button.primary{color:var(--action-text,#fff);background:var(--action,var(--accent));border-color:transparent}
+.pp-awx button.primary:hover:not(:disabled){background:var(--action-hover,var(--accent));color:var(--action-text,#fff);border-color:transparent}
+.pp-awx-scroll{width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 32px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:15px;flex:1;box-sizing:border-box}
+.pp-awx-scroll>*{flex-shrink:0;min-width:0}
+.pp-awx-page-heading h2{margin:0;font-size:18px;font-weight:700;line-height:1.4;letter-spacing:-.02em}
+.pp-awx-session-note{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border:1px solid var(--border-soft);border-radius:7px;background:var(--surface);color:var(--muted);font-size:11px}
+.pp-awx-session-note svg{color:var(--accent);flex:none;margin-top:1px}
+.pp-awx-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.pp-awx-grow{flex:1;min-width:180px}
+.pp-awx-stack,.pp-awx fieldset{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pp-awx fieldset{margin:0}
+.pp-awx fieldset>button,.pp-awx-card>button,.pp-awx-scroll>button{align-self:flex-start}
+.pp-awx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.pp-awx-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:15px;border:1px solid var(--border);border-radius:var(--pp-radius-md,8px);background:var(--surface)}
+.pp-awx-card .pp-awx-card{background:var(--editor)}
+.pp-awx-context{display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,2fr);align-items:end;gap:12px}
+.pp-awx-context[data-compare=true]{grid-template-columns:minmax(140px,1fr) repeat(2,minmax(180px,2fr))}
+.pp-awx-context>button{justify-self:start}
+.pp-awx-field{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;color:var(--text2);font-size:11px;font-weight:600}
+.pp-awx-field>span{overflow-wrap:anywhere}
+.pp-awx-field .pp-retro-select{width:100%;min-width:0}
+.pp-awx .pp-awx-field .pp-select-trigger,.pp-awx input:not([type=checkbox]),.pp-awx textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:var(--awx-control);padding:7px 10px;border:1px solid var(--border);border-radius:var(--aw-radius,6px);background:var(--editor,var(--surface2));color:var(--text);font-size:12px}
+.pp-awx .pp-awx-field .pp-select-trigger{height:var(--awx-control);justify-content:space-between;text-align:left;font-weight:600}
+.pp-awx .pp-awx-field .pp-select-trigger:hover:not(:disabled),.pp-awx .pp-awx-field .pp-select-trigger[aria-expanded=true]{background:var(--hover);border-color:var(--accent)}
+.pp-awx .pp-awx-field .pp-select-trigger:focus-visible,.pp-awx input:focus-visible,.pp-awx textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pp-awx input:disabled,.pp-awx textarea:disabled{opacity:.55;cursor:not-allowed}
+.pp-awx-field[data-method]{flex:0 0 116px}
+.pp-awx-field[data-method] .pp-select-label,.pp-awx-method{font-family:'JetBrains Mono',monospace;font-weight:700}
+.pp-awx [data-method=get] .pp-select-label,.pp-awx .pp-awx-method[data-method=get]{color:var(--green)}
+.pp-awx [data-method=post] .pp-select-label,.pp-awx .pp-awx-method[data-method=post]{color:var(--yellow)}
+.pp-awx [data-method=delete] .pp-select-label,.pp-awx .pp-awx-method[data-method=delete]{color:var(--red)}
+.pp-awx :is([data-method=put],[data-method=patch]) .pp-select-label,.pp-awx .pp-awx-method:is([data-method=put],[data-method=patch]){color:var(--accent)}
+.pp-awx .pp-awx-stack>.pp-awx-row:first-child{align-items:end}
+.pp-awx .pp-awx-check{display:flex;align-items:center;gap:8px;color:var(--text2);font-size:12px;cursor:pointer}
+.pp-awx input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--accent)}
+.pp-awx textarea,.pp-awx pre,.pp-awx code{font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.6;font-weight:400}
+.pp-awx textarea{resize:vertical;min-height:80px}
+.pp-awx pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:var(--editor);border:1px solid var(--border-soft);border-radius:6px;padding:12px;margin:0;user-select:text}
+.pp-awx h3{margin:0;font-size:13px;font-weight:700;line-height:1.4}
+.pp-awx-results>h3,.pp-awx-results>div>h3{margin:0 0 8px;color:var(--text2)}
+.pp-awx-rule{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:12px;border:1px solid var(--border-soft);background:var(--editor);border-radius:7px}
+.pp-awx-rule .pp-awx-field{flex:1;min-width:140px}
+.pp-awx-rule>button{flex:none}
+.pp-awx-good{color:var(--green)}
+.pp-awx-bad,.pp-awx-error{color:var(--red)}
+.pp-awx-error{margin:0;border:1px solid var(--red);padding:10px 12px;border-radius:6px;background:var(--surface);overflow-wrap:anywhere}
+.pp-awx-report{display:grid;grid-template-columns:70px minmax(80px,1fr) minmax(100px,1fr) minmax(0,2fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--border-soft);font-size:12px;overflow-wrap:anywhere}
+.pp-awx-report:last-child{border-bottom:0}
+.pp-awx-flow{display:flex;flex-direction:column;align-items:center;padding:18px 12px;border:1px solid var(--border);background:var(--editor);border-radius:8px;gap:7px;max-height:430px;overflow:auto;color:var(--muted)}
+.pp-awx-node{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:9px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;width:min(100%,560px);box-sizing:border-box;cursor:grab;color:var(--text)}
+.pp-awx-node.active{border-color:var(--accent);background:var(--accent-soft)}
+.pp-awx-node .pp-awx-node-title{border:0;background:transparent;justify-content:flex-start}
+.pp-awx-node>span{font-size:11px;color:var(--text2);flex:1;overflow-wrap:anywhere}
+.pp-awx-node .pp-awx-row{margin-left:auto;gap:4px}
+.pp-awx-node .pp-awx-row button{padding:6px;min-width:var(--awx-control)}
+.pp-awx-method{font-size:10px}
+.pp-awx-empty{display:grid;justify-items:center;text-align:center;gap:8px;color:var(--muted);font-size:12px;padding:24px 12px;min-width:0}
+.pp-awx-empty svg{opacity:.75}
+.pp-awx-diff-row,.pp-awx-finding{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--border-soft);padding:8px 0;font-size:12px;overflow-wrap:anywhere}
+.pp-awx-diff-row:last-child,.pp-awx-finding:last-child{border-bottom:0}
+.pp-awx-finding strong{font-size:10px;color:var(--accent);min-width:64px}
+.pp-awx-finding[data-level=warning] strong,.pp-awx-finding[data-level=warn] strong{color:var(--yellow)}
+.pp-awx-connection{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
+.pp-awx-connection i{width:7px;height:7px;background:currentColor;border-radius:50%;flex:none}
+.pp-awx-connection[data-connected=true]{color:var(--green)}
+.pp-awx-event{display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--border-soft);padding-bottom:10px}
+.pp-awx-event:last-child{border-bottom:0;padding-bottom:0}
+.pp-awx-event small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.pp-awx-direction{display:inline-block;padding:2px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:700;margin-right:4px}
+.pp-awx details{overflow-wrap:anywhere;border-bottom:1px solid var(--border-soft);padding:8px 0}
+.pp-awx summary{cursor:pointer;color:var(--text2);font-size:12px;font-weight:600}
+.pp-awx details p{margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+@media(max-width:850px){.pp-awx-grid,.pp-awx-context[data-compare=true]{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-awx-heading,.pp-awx-scroll{padding-inline:16px}.pp-awx-nav{padding-inline:8px}}
+@media(max-width:600px){.pp-awx-grid,.pp-awx-context,.pp-awx-context[data-compare=true]{grid-template-columns:minmax(0,1fr)}.pp-awx-heading,.pp-awx-scroll{padding-inline:12px}.pp-awx-card{padding:12px}.pp-awx-report{grid-template-columns:60px minmax(0,1fr)}.pp-awx-row .pp-awx-grow{min-width:0;flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.pp-awx button{transition:none}}

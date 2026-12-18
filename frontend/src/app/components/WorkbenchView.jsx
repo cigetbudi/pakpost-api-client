@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { Play, Terminal, Cookie, KeyRound, Eraser } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
 const VaultManager=React.lazy(()=>import('../../features/requests/components/VaultManager.jsx'));
+const AdvancedWorkbench=React.lazy(()=>import('../../features/advanced-workbench/AdvancedWorkbench.jsx'));
 const CookieManager=React.lazy(()=>import('../../features/requests/components/CookieManager.jsx').then(m=>({default:m.CookieManager})));
 const CollectionWorkbenchPanel=React.lazy(()=>import('../../features/collections/components/CollectionWorkbenchPanel.jsx'));
 const ExampleWorkbenchPanel=React.lazy(()=>import('../../features/requests/components/ExampleWorkbenchPanel.jsx'));
@@ -74,6 +75,10 @@ export function WorkbenchView({ model }) {
   const tabMenuIndex=tabMenuOrder.indexOf(tabMenu?.id);
   const canCloseOtherTabs=tabMenuOrder.some(id=>id!==tabMenu?.id&&!tabMenuPinned(id));
   const canCloseRightTabs=tabMenuIndex>=0&&tabMenuOrder.slice(tabMenuIndex+1).some(id=>!tabMenuPinned(id));
+  const compareScope=collectionWorkbench.scopeKey;
+  const [compareCaptures,setCompareCaptures]=useState(()=>({scope:compareScope,left:null,right:null}));
+  useEffect(()=>{setCompareCaptures(old=>old.scope===compareScope?old:{scope:compareScope,left:null,right:null});},[compareScope]);
+  const captures=compareCaptures.scope===compareScope?compareCaptures:{left:null,right:null};
   const [responseMode, setResponseMode] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'collapsed' : 'expanded');
   useEffect(()=>{applyExplorerRendering(readExplorerRendering());},[]);
   const density=useWorkbenchPreferences(prefs=>prefs.density);
@@ -123,7 +128,7 @@ export function WorkbenchView({ model }) {
         updateStorageScope, workspaces, setPage, setSettingsCategory,
         onOpenSecurity:()=>{setSettingsCategory('security');setPage('settings');},}}/>
 
-    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':page==='settings'?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
+    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':(page==='settings'||page==='advanced')?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
 <WorkbenchNavigation {...{        Code2, FileUp, History, Layers3, PanelLeftClose, PanelLeftOpen,
         Settings2, Variable, endRightResize, explorerTab, openContext,
         page, resizeRight, resizingRight, setPage, setRightWidth, setSidebarCollapsed,
@@ -160,6 +165,7 @@ export function WorkbenchView({ model }) {
   }}
 />}
       <main className="pp-content">
+        {page==='advanced'&&<Suspense fallback={<div className="pp-feature-loading" role="status"><Spinner label="Opening API Workbench…"/></div>}><AdvancedWorkbench key={`${collectionWorkbench.scopeKey}:${activeEnvId}:${envScope}`} environments={currentEnvironments} activeEnvId={activeEnvId} isCurrent={()=>collectionWorkbench.scopeRef.current===compareScope&&currentTokenRef.current===token} activeResponse={result} activeUrl={result?.requestSnapshot?.url||''} captures={captures} onCapture={(side,value)=>setCompareCaptures(old=>collectionWorkbench.scopeRef.current!==compareScope?old:{...(old.scope===compareScope?old:{scope:compareScope,left:null,right:null}),[side]:value})} desktop={!!globalThis.window?.__TAURI_INTERNALS__}/></Suspense>}
         {globalThis.window?.__TAURI_INTERNALS__&&<Suspense fallback={page==='mock'?<div className="pp-feature-loading" role="status"><Spinner label="Opening Mock Server…"/></div>:null}><LocalMockWorkbench collections={localCollections} visible={page==='mock'} api={api} token={token} workspaceId={selectedWs} workspaceName={activeWorkspace?.name} currentTokenRef={currentTokenRef} selectedWorkspaceRef={selectedWorkspaceRef} onNotice={setNotice}/></Suspense>}
         {page==='settings'&&<WorkbenchSettings category={settingsCategory} onCategoryChange={setSettingsCategory} theme={theme} onThemeChange={setTheme} token={token} me={me} split={split} onSplitChange={setSplit} interceptorMode={interceptorMode} onInterceptorChange={setInterceptorMode} extensionStatus={extensionStatus} onCheckExtension={refreshExtensionStatus} onBack={()=>setPage('tester')} onOpenEnvironments={()=>{setPage('tester');openContext('environments')}} onOpenImportExport={()=>{setPage('tester');openContext('exchange')}}/>}
         <RequestTabs collectionWorkbench={collectionWorkbench} onActivateCollection={id=>{collectionWorkbench.activate(id);setPage('tester');}} store={requestWorkbenchStore} page={page} remoteAlerts={remoteAlerts} snapshot={snapshot} draftsRef={draftsRef} tabDragRef={tabDragRef} selectTab={selectTab} closeTab={closeTab} showTabContext={showTabContext} setTabMenu={setTabMenu} addTab={addTab} navigate={navigate} token={token} collectionsScope={collectionsScope} realtimeStatus={realtimeStatus} openRequestHistory={openRequestHistory}/>
