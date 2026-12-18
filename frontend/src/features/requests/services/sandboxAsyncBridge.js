@@ -7,7 +7,7 @@ const ops=new Set(['importKey','exportKey','generateKey','sign','verify','digest
 const isRecord=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 export function createAsyncOperations({hostCrypto=globalThis.crypto,sendRequest,cookieOperation,runRequest,vaultOperation,deadline=Infinity}={}){
-  const keys=new Map();let count=0,cryptoCount=0,httpCount=0,savedCount=0,vaultCount=0,total=0;let closed=false;
+  const keys=new Map();let count=0,cryptoCount=0,httpCount=0,savedCount=0,vaultCount=0,total=0;let closed=false, pendingCrypto=0, pendingCalls=0, cryptoWork=0;
   function check(){if(closed||Date.now()>deadline)throw fail('Script execution timed out.');}
   function decode(value,depth=0){
     if(depth>12)throw fail('Crypto argument nesting exceeded');
@@ -41,9 +41,36 @@ export function createAsyncOperations({hostCrypto=globalThis.crypto,sendRequest,
     return value;
   }
   const algorithmPositions={importKey:[2],generateKey:[0],sign:[0],verify:[0],digest:[0],encrypt:[0],decrypt:[0],deriveBits:[0],deriveKey:[0,2]};
+  // Native crypto runs outside the QuickJS CPU interrupt. Bound both in-flight
+  // operations and cumulative expensive work before dispatching to WebCrypto.
+  const digestBytes={'SHA-1':20,'SHA-256':32,'SHA-384':48,'SHA-512':64};
+  function chargeCrypto(name,values){
+    let work=1;
+    if(name==='deriveBits'||name==='deriveKey'){
+      const algorithm=values[0];
+      if(String(algorithm?.name).toUpperCase()==='PBKDF2'){
+        const hash=String(algorithm.hash?.name??algorithm.hash).toUpperCase();
+        const targetHash=String(values[2]?.hash?.name??values[2]?.hash).toUpperCase();
+        const bits=name==='deriveBits'?values[2]:(values[2]?.length??(['SHA-384','SHA-512'].includes(targetHash)?1024:512));
+        work=algorithm.iterations*Math.max(1,Math.ceil(bits/(8*(digestBytes[hash]||20))));
+      }
+    }
+    if(name==='generateKey'&&String(values[0]?.name).toUpperCase().startsWith('RSA'))work=500000;
+    if(!Number.isSafeInteger(work)||cryptoWork+work>2000000)throw fail('Crypto work quota exceeded');
+    cryptoWork+=work;
+    for(const value of values){if(value?.algorithm?.modulusLength>4096)throw fail('RSA modulus quota exceeded');}
+    if(name==='importKey'){
+      const data=values[1];
+      if(ArrayBuffer.isView(data)&&data.byteLength>65536)throw fail('Crypto key input quota exceeded');
+      if(values[0]==='jwk'&&data?.kty==='RSA'&&(typeof data.n!=='string'||data.n.length>683))throw fail('RSA modulus quota exceeded');
+    }
+  }
   async function call(raw){
+    let admitted=false;
     try{
       check();if(typeof raw!=='string'||raw.length>MAX_MESSAGE||(total+=raw.length)>12*MAX_MESSAGE||++count>256)throw fail('Async capability quota exceeded');
+      if(pendingCalls>=32)throw fail('Concurrent async capability quota exceeded');
+      pendingCalls++;admitted=true;
       const [op,...args]=JSON.parse(raw);let value;
       if(op==='delay'){
         const ms=args[0];if(!Number.isFinite(ms)||ms<0||ms>2500)throw fail('Timer delay exceeds 2500 ms');
@@ -62,10 +89,17 @@ export function createAsyncOperations({hostCrypto=globalThis.crypto,sendRequest,
         const [name,encoded]=args;if(!ops.has(name)||!Array.isArray(encoded)||++cryptoCount>128||!hostCrypto?.subtle)throw fail('Unsupported crypto operation or quota exceeded');
         const values=decode(encoded);for(const index of algorithmPositions[name]||[])checkAlgorithm(values[index]);
         if(name==='deriveBits'&&(!Number.isInteger(values[2])||values[2]<1||values[2]>65536))throw fail('Derived bits quota exceeded');
-        value=encode(await hostCrypto.subtle[name](...values));
+        if(pendingCrypto>=4)throw fail('Concurrent crypto quota exceeded');
+        chargeCrypto(name,values);pendingCrypto++;
+        try{
+          const result=await hostCrypto.subtle[name](...values);check();
+          if(result?.algorithm?.modulusLength>4096)throw fail('RSA modulus quota exceeded');
+          value=encode(result);
+        }finally{pendingCrypto--;}
       }else throw fail('Unsupported async capability');
       check();const result=JSON.stringify({value});if(result.length>MAX_MESSAGE||(total+=result.length)>12*MAX_MESSAGE)throw fail('Async response quota exceeded');return result;
     }catch(e){return JSON.stringify({error:{name:String(e?.name||'Error').slice(0,80),message:String(e?.message||'Async operation failed').slice(0,500)}});}
+    finally{if(admitted)pendingCalls--;}
   }
   return {call,close(){closed=true;keys.clear();}};
 }

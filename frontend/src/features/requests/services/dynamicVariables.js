@@ -96,4 +96,8 @@ export function dynamicValue(key,scope){
   state.cache.set(name,value);return value;
 }
 
-export function dynamicScriptValues(scope){return Object.fromEntries(Object.keys(DYNAMIC_VARIABLES).map(key=>[key,dynamicValue(key,scope)]));}
+export function dynamicScriptValues(scope){
+  const state=scopes.get(scope);
+  if(!state)throw Error('Dynamic variable requires a request scope');
+  return state.scriptValues??=Object.freeze(Object.fromEntries(Object.keys(DYNAMIC_VARIABLES).map(key=>[key,dynamicValue(key,scope)])));
+}

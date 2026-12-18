@@ -26,7 +26,7 @@ export async function executeWorkbenchRequest({
   request, environmentValues, collectionValues, loadCollectionValues, loadCollectionSettings,
   saveCollectionValues, saveEnvironmentValues, buildOutgoing, dispatch, isCurrent = () => true,
   prepareTransport=()=>null, sanitizeTransportResponse=response=>response,
-  trace = () => {}, sandbox = runSandbox, onRuntimePreview, globalValues={},saveGlobalValues=()=>{}, authorizeScriptHttp=()=>false, authorizeScriptCrossOrigin=()=>false, readScriptAdditionalOrigins, loadSavedScriptRequest,authorizeSavedScriptRequest=()=>false, vaultAccess,authorizeScriptVault=()=>false, cookieAccess, authorizeScriptCookies=()=>false,
+  signal, trace = () => {}, sandbox = runSandbox, onRuntimePreview, globalValues={},saveGlobalValues=()=>{}, authorizeScriptHttp=()=>false, authorizeScriptCrossOrigin=()=>false, readScriptAdditionalOrigins, loadSavedScriptRequest,authorizeSavedScriptRequest=()=>false, vaultAccess,authorizeScriptVault=()=>false, cookieAccess, authorizeScriptCookies=()=>false,
 }) {
   const { method, url, rows, body, format, preScript, postScript, formFields, binaryFile, params } = request;
   const logs = [], tests = [];
@@ -36,12 +36,12 @@ export async function executeWorkbenchRequest({
   let globalVars={...globalValues};
   let allowedOrigin=null,cookieApi=null,httpPolicy=null,runRequest;
   let vaultOperation;
-  const scriptOptions=(response,actualUrl)=>({...(vaultOperation?{vaultOperation}:{}),...(runRequest?{runRequest}:{}),...(cookieApi?{cookieSnapshot:cookieApi.snapshot(response,actualUrl),cookieOperation:(...args)=>{if(!isCurrent())throw Error('Request cancelled');return cookieApi.call(...args);}}:{}),globalVariables:globalVars,dynamicValues:dynamicScriptValues(dynamicScope),...(allowedOrigin?{sendRequest:async (config,active=()=>true)=>{
+  const scriptOptions=(response,actualUrl,hasScript=true)=>({signal,...(vaultOperation?{vaultOperation}:{}),...(runRequest?{runRequest}:{}),...(cookieApi?{cookieSnapshot:cookieApi.snapshot(response,actualUrl),cookieOperation:(...args)=>{if(!isCurrent())throw Error('Request cancelled');return cookieApi.call(...args);}}:{}),globalVariables:globalVars,dynamicValues:hasScript?dynamicScriptValues(dynamicScope):{},...(allowedOrigin?{sendRequest:async (config,active=()=>true,operationSignal)=>{
     if(!isCurrent())throw Error('Request cancelled');
     const command=httpPolicy(config);
     if(!active()||!isCurrent())throw Error('Script request cancelled or timed out');
-    const response=await dispatch(command,prepareTransport(command));
-    if(!isCurrent())throw Error('Request cancelled');return scriptHttpResponse(response);
+    const response=await dispatch(command,prepareTransport(command),operationSignal);
+    if(!isCurrent()||!active())throw Error('Script request cancelled or timed out');return scriptHttpResponse(response);
   }}:{})});
   let collectionVars = { ...collectionValues };
   let collectionPre = "", collectionPost = "";
@@ -68,7 +68,7 @@ export async function executeWorkbenchRequest({
     // while waiting for a person to read a permission dialog.
     const rootOrigin=scriptRequestOrigin(url,dynamicVariableScope({...globalVars,...collectionVars,...variables},dynamicScope));
     if(loadSavedScriptRequest&&rootOrigin&&/\brunRequest\b/.test(sourceCode)&&authorizeSavedScriptRequest({origin:rootOrigin,scope:'collection'}))
-      runRequest=createSavedScriptRequestExecutor({load:loadSavedScriptRequest,sandbox,send:command=>dispatch(command,prepareTransport(command)),approve:({origin})=>origin===rootOrigin,isCurrent,collectionPre,collectionPost,currentId:request.requestId});
+      runRequest=createSavedScriptRequestExecutor({load:loadSavedScriptRequest,sandbox,send:(command,operationSignal)=>dispatch(command,prepareTransport(command),operationSignal),approve:({origin})=>origin===rootOrigin,isCurrent,collectionPre,collectionPost,currentId:request.requestId});
     if(vaultAccess&&/\bvault\b/.test(sourceCode)&&authorizeScriptVault({method:'read and change',name:'current session'}))vaultOperation=createScriptVault(vaultAccess,()=>true,isCurrent);
     if(/\bsendRequest\b/.test([collectionPre,collectionPost,preScript,postScript].join('\n'))){
       const origin=scriptRequestOrigin(url,dynamicVariableScope({...globalVars,...collectionVars,...variables},dynamicScope));
@@ -93,7 +93,7 @@ export async function executeWorkbenchRequest({
       method, url, params, formFields,
       headers: Object.fromEntries(rows.filter(x => x.key?.trim() && x.enabled !== false).map(x => [x.key.trim(), x.value])),
       body: languageFromMime(format) === 'json' ? stripJsonComments(body) : body, format,
-    }, dynamicVariableScope(resolvedScriptVariables({...globalVars,...collectionVars}, variables),dynamicScope)), null, {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, {}, scriptOptions());
+    }, dynamicVariableScope(resolvedScriptVariables({...globalVars,...collectionVars}, variables),dynamicScope)), null, {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, {}, scriptOptions(undefined,undefined,Boolean(collectionPre.trim()||preScript?.trim())));
     timeline.mark('pre');
     if (pre.error) {
       pre.logs?.forEach(line => trace(scriptConsoleLevel(line), 'pre-script', line));
@@ -138,7 +138,7 @@ export async function executeWorkbenchRequest({
     try {
       if (!isCurrent()) throw new Error('Request cancelled: account changed');
       const post = await runCollectionPhase(sandbox,collectionPost,postScript, 'post', pre.environmentVariables || environmentValues,
-        command, response, pre.localVariables || {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, pre.legacyHelpers || {}, scriptOptions(response,command.url));
+        command, response, pre.localVariables || {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, pre.legacyHelpers || {}, scriptOptions(response,command.url,Boolean(collectionPost.trim()||postScript?.trim())));
       logs.push(...post.logs.map(line => 'POST: ' + line));
       tests.push(...post.tests);
       post.logs.forEach(line => trace(scriptConsoleLevel(line), 'post-script', line));

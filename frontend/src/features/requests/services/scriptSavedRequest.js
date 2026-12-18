@@ -17,7 +17,7 @@ function values(input={}){
 // Execute a referenced saved request in a fresh sandbox. The caller supplies an
 // authorized same-collection loader. No recursive orchestration or Cloud writes.
 export function createSavedScriptRequestExecutor({load,sandbox,send,approve=()=>false,isCurrent=()=>true,collectionPre='',collectionPost='',currentId}){
-  return async (input,active=()=>true)=>{
+  return async (input,active=()=>true,signal)=>{
     const valid=()=>isCurrent()&&active();const check=()=>{if(!valid())throw Error('Referenced request cancelled');};
     check();const id=input?.id;
     if(typeof id!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(id)||id===currentId)throw Error('Expected a different saved request ID in this collection');
@@ -31,7 +31,7 @@ export function createSavedScriptRequestExecutor({load,sandbox,send,approve=()=>
     if(draft.formFields.some(x=>x.fileName&&!x.fileBase64))throw Error('Referenced multipart file is not attached');
     if(draft.format==='binary'&&!draft.binaryFile.base64)throw Error('Referenced binary file is not attached');
     const scope=dynamicVariableScope({...globals,...collection,...env,...data,...local});
-    const settings={globalVariables:globals,dynamicValues:dynamicScriptValues(scope)};
+    const settings={signal,globalVariables:globals,dynamicValues:dynamicScriptValues(scope)};
     const info={requestId:id,requestName:target.requestName||target.name||'Saved request'};
     const pre=await runCollectionPhase(sandbox,collectionPre,target.preScript||'','pre',env,postmanRequestSnapshot({method,url:draft.url,headers:Object.fromEntries(draft.rows.filter(r=>r.key&&r.enabled!==false).map(r=>[r.key,r.value])),body:languageFromMime(draft.format)==='json'?stripJsonComments(draft.body):draft.body,format:draft.format,params:draft.params,formFields:draft.formFields},scope),null,local,collection,data,info,{},settings);
     check();if(pre.error)throw Error('Referenced pre-request: '+pre.error);if(pre.skipRequest)return null;
@@ -42,7 +42,7 @@ export function createSavedScriptRequestExecutor({load,sandbox,send,approve=()=>
     if(command.bodyMode==='binary'&&!draft.binaryFile.base64)throw Error('Referenced binary file is not attached');
     if(command.bodyMode==='raw'){const problem=syntaxProblem(command.body,languageFromMime(draft.format));if(problem)throw Error('Invalid referenced request body: '+problem.message);}
     if(!approve({id,name:info.requestName,method,origin:url.origin}))throw Error('Referenced request not authorized');
-    check();const response=await send(command);check();
+    check();const response=await send(command,signal);check();
     const post=await runCollectionPhase(sandbox,collectionPost,target.postScript||'','post',pre.environmentVariables||env,command,response,pre.localVariables||local,pre.collectionVariables||collection,data,info,pre.legacyHelpers||{}, {...settings,globalVariables:pre.globalVariables||globals});
     check();if(post.error)throw Error('Referenced post-response: '+post.error);
     // Referenced script state is private. Return only the bounded response.

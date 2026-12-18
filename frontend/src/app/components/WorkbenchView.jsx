@@ -249,11 +249,16 @@ export function WorkbenchView({ model }) {
           collectionVariables={runnerTarget.collectionVariables} onClose={closeRunner}
           vaultAccess={networkSession.vaultAccess(runnerTarget)}
           cookieAccess={networkSession.supported?networkSession.cookieAccess(runnerTarget):undefined}
-          send={command=>{
+          send={(command,signal)=>{
             if(runnerTarget.transport!==networkSession.mode)throw Error('Interceptor changed. Reopen Collection Runner.');
-            return networkSession.send(command,prepared=>runnerTarget.transport==='proxy'
-              ?api('/api/proxy/send','POST',prepared)
-              :dispatchRequest(prepared,runnerTarget.transport),runnerTarget);
+            return networkSession.send(command,async prepared=>{
+              if(signal?.aborted)throw Error('Script request cancelled');
+              const response=await (runnerTarget.transport==='proxy'
+                ?api('/api/proxy/send','POST',prepared,'',{signal})
+                :dispatchRequest(prepared,runnerTarget.transport,{signal}));
+              if(signal?.aborted)throw Error('Script request cancelled');
+              return response;
+            },runnerTarget);
           }}/>
       </Suspense>
     </div>}

@@ -116,13 +116,15 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
         const rootOrigin=scriptRequestOrigin(request.url,cookieVars);
         const runRequest=allowSavedScriptRequests&&rootOrigin?createSavedScriptRequestExecutor({load:async id=>steps.find(r=>r.id===id),sandbox:script,send,approve:({origin})=>origin===rootOrigin,isCurrent:()=>!signal?.aborted,collectionPre:collectionPreScript,collectionPost:collectionPostScript,currentId:request.id}):undefined;
         const vaultOperation=vaultAccess&&allowScriptVault?createScriptVault(vaultAccess,()=>true,()=>!signal?.aborted):undefined;
-        const options=(response,actualUrl)=>({runRequest,...(vaultOperation?{vaultOperation}:{}),...(cookieApi?{cookieSnapshot:cookieApi.snapshot(response,actualUrl),cookieOperation:(...args)=>{if(signal?.aborted)throw Error('Request cancelled');return cookieApi.call(...args);}}:{}),globalVariables:globals,dynamicValues:dynamicScriptValues(dynamicScope),...(origin?{sendRequest:async config=>{
-          if(signal?.aborted)throw Error('Request cancelled');
-          return scriptHttpResponse(await send(scriptHttpCommand(config,origin)));
+        const options=(response,actualUrl,hasScript=true)=>({signal,runRequest,...(vaultOperation?{vaultOperation}:{}),...(cookieApi?{cookieSnapshot:cookieApi.snapshot(response,actualUrl),cookieOperation:(...args)=>{if(signal?.aborted)throw Error('Request cancelled');return cookieApi.call(...args);}}:{}),globalVariables:globals,dynamicValues:hasScript?dynamicScriptValues(dynamicScope):{},...(origin?{sendRequest:async (config,active=()=>true,operationSignal)=>{
+          if(signal?.aborted||!active())throw Error('Request cancelled');
+          const response=await send(scriptHttpCommand(config,origin),operationSignal);
+          if(signal?.aborted||!active())throw Error('Script request cancelled or timed out');
+          return scriptHttpResponse(response);
         }}:{})});
         const pre=await runCollectionPhase(script,collectionPreScript,request.preScript||'','pre',env,
           postmanRequestSnapshot({method:row.method,url:request.url,headers:Object.fromEntries((request.rows||[]).filter(r=>r.key&&r.enabled!==false).map(r=>[r.key,r.value])),body:request.body||'',format:request.format,params:request.params,formFields:request.formFields},dynamicVariableScope(resolvedScriptVariables({...globals,...collection},{...env,...dataVars},local),dynamicScope)),
-          null,local,collection,data,info,{},options());
+          null,local,collection,data,info,{},options(undefined,undefined,Boolean(collectionPreScript?.trim()||request.preScript?.trim())));
         const logs=[...(pre.logs||[])];
         if(pre.error){row.logs=logs.slice(-MAX_VISIBLE_LOGS).map(safeText);throw Error('Pre-request: '+pre.error);}
         env={...pre.environmentVariables};collection={...pre.collectionVariables};local={...pre.localVariables};globals=pre.globalVariables||globals;
@@ -136,7 +138,7 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
         const response=await send(command);
         row.status=response.statusCode;
         row.elapsedMs=Number.isFinite(response.elapsedMs)?response.elapsedMs:Date.now()-started;
-        const post=await runCollectionPhase(script,collectionPostScript,request.postScript||'','post',env,command,response,local,collection,data,info,pre.legacyHelpers||{},options(response,command.url));
+        const post=await runCollectionPhase(script,collectionPostScript,request.postScript||'','post',env,command,response,local,collection,data,info,pre.legacyHelpers||{},options(response,command.url,Boolean(collectionPostScript?.trim()||request.postScript?.trim())));
         logs.push(...(post.logs||[]));
         row.logs=logs.slice(-MAX_VISIBLE_LOGS).map(safeText);
         row.tests=[...(pre.tests||[]),...(post.tests||[])].slice(0,100).map(test=>({

@@ -93,7 +93,7 @@ export function createRequestExecutionActions(dependencies) {
       const globalsCurrent=()=>isCurrent()&&(!dependencies.historyIsCurrent||dependencies.historyIsCurrent());
         const executed=await executeWorkbenchRequest({
           request:{method,url,rows,params,body,format,formFields,binaryFile,preScript,postScript,interceptorMode,auth:draftsRef.current[tabId],requestName:draftsRef.current[tabId]?.requestName,requestId:sourceAtSend?.requestId},
-          environmentValues,collectionValues,trace,
+          environmentValues,collectionValues,trace,signal:controller.signal,
           cookieAccess:dependencies.networkSession?.supported?dependencies.networkSession.cookieAccess(sourceAtSend):undefined,
           loadSavedScriptRequest:sourceAtSend?.collectionId?async id=>{
             if(!isCurrent()||(dependencies.historyIsCurrent&&!dependencies.historyIsCurrent()))throw Error('Request cancelled');
@@ -128,11 +128,11 @@ export function createRequestExecutionActions(dependencies) {
           buildOutgoing:(vars,script)=>buildOutgoing(vars,script),
           prepareTransport:command=>dependencies.networkSession?.prepare(command,sourceAtSend),
           sanitizeTransportResponse:response=>dependencies.networkSession?.publicResponse(response)??response,
-          dispatch:async(command,ticket)=>{
+          dispatch:async(command,ticket,operationSignal)=>{
             if(!isCurrent())throw Error('Request cancelled');
-            const options={signal:controller.signal};
+            const options={signal:operationSignal||controller.signal};
             const response=await (interceptorMode==='proxy'?api('/api/proxy/send','POST',command,'',options):dispatchRequest(command,interceptorMode,options));
-            if(!isCurrent())throw Error('Request cancelled');
+            if(!isCurrent()||operationSignal?.aborted)throw Error('Request cancelled');
             return dependencies.networkSession?.receive(command,response,ticket)??response;
           },
         });

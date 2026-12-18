@@ -26,7 +26,7 @@ async function execute(code,input={},options={}){
   }finally{bridge?.close();ctx.dispose();runtime.dispose();}
 }
 test('real Moment and Lodash package, pinned npm alias, full Chai and UUID run inside QuickJS',async()=>{
-  const r=await execute(`const m=require('moment');const lodash=require('lodash');const chai=require('chai');const uuid=require('uuid');pm.variables.set('date',m.utc('2026-12-18T01:02:03Z').add(7,'hours').format('YYYYMMDDHHmmss'));pm.variables.set('legacy',_.get({a:{b:7}},'a.b'));pm.variables.set('cache',pm.require('npm:moment@2.30.1')===m);pm.variables.set('uuid',uuid.validate(uuid.v4()));pm.test('chai',()=>chai.expect({a:{b:7}}).to.have.nested.property('a.b',7));pm.test('pm.expect',()=>pm.expect([1,2,3]).to.include.members([1,3]));`);
+  const r=await execute(`const m=require('moment');const lodash=require('lodash');const chai=require('chai');const uuid=require('uuid');pm.variables.set('date',m.utc('2026-12-18T01:02:03Z').add(7,'hours').format('YYYYMMDDHHmmss'));pm.variables.set('legacy',_.get({a:{b:7}},'a.b'));pm.variables.set('cache',pm.require('npm:moment@${manifest.moment}')===m);pm.variables.set('uuid',uuid.validate(uuid.v4()));pm.test('chai',()=>chai.expect({a:{b:7}}).to.have.nested.property('a.b',7));pm.test('pm.expect',()=>pm.expect([1,2,3]).to.include.members([1,3]));`);
   assert.deepEqual(r.localVariables,{date:'20261218080203',legacy:'7',cache:'true',uuid:'true'});assert.ok(r.tests.every(x=>x.passed),JSON.stringify(r.tests));
 });
 test('real XML2JS, legacy xml2Json, Cheerio and CSV libraries',async()=>{

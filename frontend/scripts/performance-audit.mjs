@@ -54,6 +54,7 @@ export function collectBundleMetrics(distDir) {
     initialCssGzipBytes:sum(initial.filter(f=>f.name.endsWith('.css')),'gzipBytes'),
     allJsGzipBytes:sum(js,'gzipBytes'),
     allCssGzipBytes:sum(css,'gzipBytes'),
+    sandboxWorkerGzipBytes:sum(js.filter(f=>/(?:^|\/)sandbox\.worker-[^/]+\.js$/i.test(f.name)),'gzipBytes'),
     consoleChunkGzipBytes:sum(js.filter(f=>/PakpostConsole/i.test(f.name)),'gzipBytes'),
     editorChunkGzipBytes:sum(js.filter(f=>!initialUrls.has(f.name)&&(editorUrls.has(f.name)||/(?:^|\/)Editors-[^/]+\.js$/i.test(f.name))),'gzipBytes'),
     largestJsChunks:js.slice().sort((a,b)=>b.bytes-a.bytes).slice(0,5),
@@ -85,6 +86,7 @@ export function reportBundleMetrics(metrics,baseline=null){
     `  Total JS chunks:  ${KiB(metrics.allJsGzipBytes)} (${metrics.jsFiles} files)`,
     `  Console chunk:    ${KiB(metrics.consoleChunkGzipBytes)} (loads on demand)`,
     `  Editor chunk:     ${KiB(metrics.editorChunkGzipBytes||0)} (loads on Body / Scripts / Response)`,
+    `  Sandbox worker:   ${KiB(metrics.sandboxWorkerGzipBytes||0)} (loaded on script execution)`,
     `  Tools chunk:      ${KiB(metrics.toolsChunkGzipBytes||0)} (loads on Code / Import-Export)`,
     ...(metrics.largestJsChunks||[]).map(f=>`  Chunk: ${f.name} — ${KiB(f.bytes)} raw / ${KiB(f.gzipBytes)} gzip`),
     `  Entry assets:     ${metrics.initialAssets.join(', ')||'not detected'}`
