@@ -3,7 +3,8 @@ import {isBrunoCollection,parseBrunoCollection} from './brunoJson.js';
 import {isHoppscotchCollection,parseHoppscotchCollection} from './hoppscotchCollectionImport.js';
 /** Stable public import/export API. Parsers are pure and never execute imported scripts. */
 import {parseOpenApiCollection,parseInsomniaV4} from './portableFormats.js';
-import {isInsomniaV5,parseInsomniaV5,parseInsomniaYaml} from './insomniaV5.js';
+import {isInsomniaV5,parseInsomniaV5} from './insomniaV5Core.js';
+import {parseInsomniaYaml} from './insomniaYaml.js';
 import {parseEnvironmentDocument} from '../../environments/services/environmentImport.js';
 import {isSensitiveVariable} from '../../environments/services/variableExperience.js';
 import {safeString} from './draftFormat.js';

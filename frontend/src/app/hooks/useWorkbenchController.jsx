@@ -1,7 +1,7 @@
 import {createNetworkSession} from '../../features/requests/services/networkSession.js';
 import {createCollectionSettingsCache} from '../../features/collections/services/collectionSettingsCache.js';
 import { loadDesktopEnvironments, saveDesktopEnvironments } from '../../features/environments/services/desktopEnvironmentRepository.js';
-import { loadDesktopHistory, saveDesktopHistory } from '../../features/requests/services/desktopHistoryRepository.js';
+import { loadDesktopHistory, saveDesktopHistory,sanitizeLocalHistory } from '../../features/requests/services/desktopHistoryRepository.js';
 import { createActiveEnvironmentBridge } from '../../features/environments/controllers/createActiveEnvironmentBridge.js';
 import { useRequestCollectionVariableUi } from '../../features/collections/hooks/useRequestCollectionVariableUi.js';
 import {useRuntimeVariablePreview} from '../../features/requests/hooks/useRuntimeVariablePreview.js';
@@ -101,9 +101,9 @@ import {noEnvironmentSessionKey,sessionEnvironmentKey,readableEnvironmentValues,
 import { readEnvironmentSelections, writeEnvironmentSelections } from '../../features/environments/services/environmentContext.js';
 import { FastTooltip } from '../../components/ui/FastTooltip';
 import {useVisibleWorkbenchCollections} from '../../features/collections/hooks/useVisibleWorkbenchCollections.js';
-import {requestResponseView} from '../../features/requests/services/requestResponseView.js';
 import {toggleWorkspaceCollection, setAllWorkspaceCollections, workspaceCollectionKey} from '../../features/collections/services/collectionExpansion';
-import { blankDraft, parseCurl, isCurl, parseImportText } from '../../features/import-export/services/importExport';
+import {blankDraft} from '../../features/import-export/services/draftFormat.js';
+import {parseCurl,isCurl} from '../../features/import-export/services/curlImport.js';
 import {parseEnvironmentDocument,uniqueEnvironmentImports} from '../../features/environments/services/environmentImport';
 import {readWorkbenchCache} from '../../features/workspace/services/workspaceCache';
 import {toLocalCollection,validateLibrary,readLocalCollections,writeLocalCollections} from '../../features/collections/services/localCollections';
@@ -215,6 +215,7 @@ export function useWorkbenchController() {
   const setResTab = useStore(requestWorkbenchStore, s => s.setResTab);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(RECOVERED.result || null);
+  const resultRef=useRef(result);resultRef.current=result;
   const [recent, setRecent] = useState(CACHED?.recent || []);
   const [desktopEnvReady,setDesktopEnvReady] = useState(()=>!isTauriDesktop());
   const [desktopHistoryReady,setDesktopHistoryReady] = useState(()=>!isTauriDesktop());
@@ -236,7 +237,9 @@ export function useWorkbenchController() {
   },[localEnvironments,desktopEnvReady]);
   useEffect(()=>{
     if(!isTauriDesktop()||!desktopHistoryReady)return;
-    desktopHistorySaveQueue.current=desktopHistorySaveQueue.current.catch(()=>{}).then(()=>saveDesktopHistory(recent));
+    // Queue metadata only, not closures retaining previous response payloads.
+    const metadata=sanitizeLocalHistory(recent);
+    desktopHistorySaveQueue.current=desktopHistorySaveQueue.current.catch(()=>{}).then(()=>saveDesktopHistory(metadata));
     desktopHistorySaveQueue.current.catch(err=>console.error('Desktop history write failed:',err));
   },[recent,desktopHistoryReady]);
   const [workspaceUiStore] = useState(createWorkspaceUiStore);
@@ -515,6 +518,7 @@ export function useWorkbenchController() {
     setNotice, setStorageScope, setWorkspaceEnvironments, token, workspaceCollectionDocs, workspaceDocKey,
     workspaceDraft,
   });
+  const presentationTabId=activeTabRef.current;
   const { selectFormat, beautifyBody, beautifyResult,
     buildOutgoing, buildCodeRequest, codePreviewRequest } = createRequestPresentationActions({
     binaryFile, body, buildRedactedCodeRequest, buildRequestCommand,
@@ -522,6 +526,7 @@ export function useWorkbenchController() {
     getMessage, hasJsonComments, languageFromMime, method, params, result,
     rows, setBody, setFormat, setNotice, setPrettyResponse,
     setResponsePretty, url, varsFromEnv:varsForRequest,
+    isResultCurrent:()=>activeTabRef.current===presentationTabId&&resultRef.current===result,
   });
   useEffect(() => {
     let ignore = false;
@@ -746,7 +751,7 @@ export function useWorkbenchController() {
       collectionWorkbench.open({...target,collectionName});setPage('tester');
     },
     importRequestsAndEnvironments, loadSavedRequest, localCollectionName, localCollections, openCollectionRunner, openCollectionVariables,
-    openDocumentation, openExportChoice, openRequestHistory, openTabs, openTabsRef, parseImportText,
+    openDocumentation, openExportChoice, openRequestHistory, openTabs, openTabsRef,
     pendingSource, readSavedCollectionVariables, renameResponseExample, requestFingerprint, responseExamples, restoreDraft,
     rows, sanitizeResponseExamples, savedRequests, selectTab, selectedCol, selectedWs,
     setActionDialog, setActionName, setActiveTabId, setAllWorkspaceCollections, setCollectionImportBusy, setCollectionImportDestination,
@@ -806,11 +811,6 @@ export function useWorkbenchController() {
   const {visibleCollections,visibleLocalCollections}=useVisibleWorkbenchCollections({
     collections,workspaceRequestLists,explorerSearch,collectionSort,selectedWs,localCollections,
   });
-  // Typing in a request must not parse/pretty-print an unchanged response again.
-  const {responseType,responseText}=useMemo(
-    ()=>requestResponseView(result,resTab,responsePretty,prettyResponse),
-    [result,resTab,responsePretty,prettyResponse]
-  );
   function undoDeletedLocalRequest(){
     const entry=undoLocalDelete;setUndoLocalDelete(null);
     if(!entry||entry.expires<Date.now())return;
@@ -858,7 +858,7 @@ export function useWorkbenchController() {
     body, cancelRequestRename, draggingRef, editingRequestName, finishRequestRename, formFields, format,
     headerCount, importCurlIntoCurrent, isCurl, isReadOnlyCloudTab, loading, method, onSplitterEnd,
     onSplitterMove, openSaveExampleDialog, panesRef, params, postScript, preScript, reqTab,
-    requestNameInputRef, resTab, resetSandboxRequest, responseExamples, responsePretty, responseText, responseType,
+    requestNameInputRef, resTab, resetSandboxRequest, responseExamples, responsePretty, prettyResponse,
     result, rows, saveCurrent, scriptDiagnostic, scriptError, scriptJump, scriptLog,
     scriptTests, selectFormat, sendRequest, cancelRequest:requestActions.cancelRequest, canCancelRequest:!!executionRef.current?.canCancel, setApiKeyIn, setApiKeyName, setApiKeyValue, setAuthType,
     setBasicPassword, setBasicUsername, setBearerToken, setBinaryFile, setBody, setCurrentRequestName, setFormFields,

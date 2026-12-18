@@ -10,15 +10,32 @@ import {installSandboxRandom} from './sandboxRandom.js';
 import {installSandboxWebApis} from './sandboxWebApis.js';
 import {settleSandboxAsyncPromise} from './sandboxPromise.js';
 import {createAsyncOperations,installSandboxAsyncBridge} from './sandboxAsyncBridge.js';
-// Bundle the text with the worker module graph; never execute CryptoJS on the host.
-import cryptoJsSource from 'crypto-js/crypto-js.js?raw';
-import sandboxLibrarySources,{versions as sandboxLibraryVersions} from 'virtual:pakpost-sandbox-libraries';
+// Bundle source data, never execute library code on the worker host.
+import sandboxLibrarySources,{versions as sandboxLibraryVersions,cryptoSource} from 'virtual:pakpost-sandbox-libraries';
+import {createLibrarySourceReader} from './sandboxLibraryCodec.js';
+import {inflateSync} from 'fflate';
 
-let activeHttp=new Map(),httpSequence=0;
+let activeHttp=new Map(),httpSequence=0,preparedModule,executing=false;
+function initializeQuickJS(){
+  // Only WASM initialization is overlapped. No runtime/context or guest code
+  // exists until a real, validated execution message arrives.
+  if(!preparedModule){
+    preparedModule=Promise.resolve().then(async()=>{
+      const wasmModule=await loadQuickJSModule();
+      wasmModule.type='sync';
+      return new QuickJSWASMModule(wasmModule,new QuickJSFFI(wasmModule));
+    });
+    preparedModule.catch(()=>{}); // preparation failure is reported on execution
+  }
+  return preparedModule;
+}
 self.onmessage = async ({data}) => {
   if(data?.kind==='script-http-result'){
     const task=activeHttp.get(data.callId);if(task){activeHttp.delete(data.callId);data.error?task.reject(Error(data.error)):task.resolve(data.response);}return;
   }
+  if(data?.kind==='prepare'){if(!executing)initializeQuickJS();return;}
+  if(executing)return;
+  executing=true;
   const {id, code, phase, variables, collectionVariables, localVariables, request, response, iterationData, iterationInfo, legacyHelpers, globalVariables, dynamicValues, allowScriptHttp, allowScriptCookies, allowSavedRequest, allowScriptVault, cookieSnapshot}=data;
   let runtime, vm, asyncBridge;
   let sourceStartLine=1;
@@ -26,11 +43,7 @@ self.onmessage = async ({data}) => {
     validateScriptInput({code,phase,variables,collectionVariables,localVariables,request,response,iterationData,iterationInfo,legacyHelpers,globalVariables,dynamicValues,cookieSnapshot});
     let QuickJS;
     try {
-      // Same construction sequence as QuickJS 0.32.0 from-variant.ts, using its
-      // exported modules. Each worker still owns an isolated WASM instance.
-      const wasmModule = await loadQuickJSModule();
-      wasmModule.type = 'sync';
-      QuickJS = new QuickJSWASMModule(wasmModule, new QuickJSFFI(wasmModule));
+      QuickJS = await initializeQuickJS();
     }
     catch (error) { throw Error('Cannot initialize QuickJS runtime: '+(error?.message||String(error))); }
     runtime = QuickJS.newRuntime();
@@ -45,25 +58,16 @@ self.onmessage = async ({data}) => {
     asyncBridge=installSandboxAsyncBridge(vm,createAsyncOperations({deadline,vaultOperation:allowScriptVault?args=>new Promise((resolve,reject)=>{const callId=++httpSequence;activeHttp.set(callId,{resolve,reject});self.postMessage({id,kind:'script-vault',callId,args});}):undefined,cookieOperation:allowScriptCookies?(...args)=>new Promise((resolve,reject)=>{const callId=++httpSequence;activeHttp.set(callId,{resolve,reject});self.postMessage({id,kind:'script-cookie',callId,args});}):undefined,runRequest:allowSavedRequest?request=>new Promise((resolve,reject)=>{const callId=++httpSequence;activeHttp.set(callId,{resolve,reject});self.postMessage({id,kind:'script-saved',callId,request});}):undefined,sendRequest:allowScriptHttp?request=>new Promise((resolve,reject)=>{
       const callId=++httpSequence;activeHttp.set(callId,{resolve,reject});self.postMessage({id,kind:'script-http',callId,request});
     }):undefined}));
-    {
-      // Always initialize the bundled crypto library so aliases/dynamic access also work.
-      // CryptoJS captures native crypto when its UMD bundle initializes.
-      installSandboxRandom(vm,globalThis.crypto,!!globalThis.crypto?.subtle);
-      const libraryResult = vm.evalCode(cryptoJsSource, 'crypto-js.js');
-      if (libraryResult.error) {
-        const error = vm.dump(libraryResult.error);
-        libraryResult.error.dispose();
-        throw new Error('Cannot load crypto-js: ' + JSON.stringify(error));
-      }
-      libraryResult.value.dispose();
-    }
+    // CryptoJS captures native crypto on first use, not on every script phase.
+    installSandboxRandom(vm,globalThis.crypto,!!globalThis.crypto?.subtle);
 
     // Only the allowlisted bundle text crosses this bridge. Packages are loaded
     // lazily per phase so scripts that do not use them keep their normal cost.
+    const readPackage=createLibrarySourceReader(sandboxLibrarySources,cryptoSource,inflateSync,{deadline});
     const packageSource=vm.newFunction('pakpostPackageSource',name=>{
       if(vm.typeof(name)!=='string')return vm.undefined;
-      const key=vm.getString(name);
-      return Object.hasOwn(sandboxLibrarySources,key)?vm.newString(sandboxLibrarySources[key]):vm.undefined;
+      const source=readPackage(vm.getString(name));
+      return typeof source==='string'?vm.newString(source):vm.undefined;
     });
     try{vm.setProp(vm.global,'__pakpostLibrarySource',packageSource);}finally{packageSource.dispose();}
     const packages=vm.evalCode('globalThis.__pakpostLibrarySources='+JSON.stringify(Object.fromEntries(Object.keys(sandboxLibrarySources).map(key=>[key,sandboxLibraryVersions[key]||true]))),'pakpost-library-sources.js');
@@ -98,6 +102,19 @@ self.onmessage = async ({data}) => {
         return __libraryCache[name]=library;
       };
       const __libraryDefault=name=>{const library=__loadLibrary(name);return library.default??library;};
+      // Keep real global identity (including aliases and computed access) while
+      // avoiding CryptoJS initialization in scripts using only Web Crypto.
+      if(__librarySources&&!Object.hasOwn(globalThis,'CryptoJS')){
+        const loadCrypto=()=>{
+          const source=__librarySource('crypto-js');
+          if(typeof source!=='string')throw Error('Cannot read crypto-js');
+          delete globalThis.CryptoJS;
+          (0,eval)(source);
+          if(!globalThis.CryptoJS)throw Error('Cannot initialize crypto-js');
+          return globalThis.CryptoJS;
+        };
+        Object.defineProperty(globalThis,'CryptoJS',{configurable:true,enumerable:true,get:loadCrypto,set:value=>Object.defineProperty(globalThis,'CryptoJS',{value,writable:true,configurable:true,enumerable:true})});
+      }
       const __asyncTasks=[];
       const __call=async(op,...args)=>{
         if(typeof __bridge!=='function')throw Error('Async capability unavailable');
@@ -475,17 +492,21 @@ self.onmessage = async ({data}) => {
         writeUInt32BE(value,offset=0){if(!Number.isInteger(value)||value<0||value>4294967295)throw RangeError('Value outside uint32');new DataView(this.buffer,this.byteOffset,this.byteLength).setUint32(offset,value,false);return offset+4;}
         writeUInt32LE(value,offset=0){if(!Number.isInteger(value)||value<0||value>4294967295)throw RangeError('Value outside uint32');new DataView(this.buffer,this.byteOffset,this.byteLength).setUint32(offset,value,true);return offset+4;}
       }
-      const Buffer=__librarySources?.buffer?__loadLibrary('buffer').Buffer:__FallbackBuffer;
       if(__librarySources?.buffer){
-        const from=Buffer.from, toString=Buffer.prototype.toString, byteLength=Buffer.byteLength;
-        const encoding=e=>typeof e==='string'&&e.toLowerCase()==='base64url'?'base64':e;
-        Buffer.from=function(value,enc,...args){return from.call(this,value,encoding(enc),...args);};
-        Buffer.byteLength=function(value,enc){return byteLength.call(this,value,encoding(enc));};
-        Buffer.prototype.toString=function(enc,...args){const text=toString.call(this,encoding(enc),...args);return typeof enc==='string'&&enc.toLowerCase()==='base64url'?text.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):text;};
-        const isEncoding=Buffer.isEncoding;Buffer.isEncoding=e=>e==='base64url'||isEncoding(e);
-        const alloc=Buffer.alloc;Buffer.alloc=function(size,...args){if(!Number.isInteger(size)||size<0||size>1048576)throw RangeError('Buffer allocation limit');return alloc.call(this,size,...args);};
-      }
-      globalThis.Buffer=Buffer;
+        const loadBuffer=()=>{
+          const Buffer=__loadLibrary('buffer').Buffer;
+          const from=Buffer.from, toString=Buffer.prototype.toString, byteLength=Buffer.byteLength;
+          const encoding=e=>typeof e==='string'&&e.toLowerCase()==='base64url'?'base64':e;
+          Buffer.from=function(value,enc,...args){return from.call(this,value,encoding(enc),...args);};
+          Buffer.byteLength=function(value,enc){return byteLength.call(this,value,encoding(enc));};
+          Buffer.prototype.toString=function(enc,...args){const text=toString.call(this,encoding(enc),...args);return typeof enc==='string'&&enc.toLowerCase()==='base64url'?text.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):text;};
+          const isEncoding=Buffer.isEncoding;Buffer.isEncoding=e=>e==='base64url'||isEncoding(e);
+          const alloc=Buffer.alloc;Buffer.alloc=function(size,...args){if(!Number.isInteger(size)||size<0||size>1048576)throw RangeError('Buffer allocation limit');return alloc.call(this,size,...args);};
+          Object.defineProperty(globalThis,'Buffer',{value:Buffer,writable:true,configurable:true,enumerable:true});
+          return Buffer;
+        };
+        Object.defineProperty(globalThis,'Buffer',{configurable:true,enumerable:true,get:loadBuffer,set:value=>Object.defineProperty(globalThis,'Buffer',{value,writable:true,configurable:true,enumerable:true})});
+      }else globalThis.Buffer=__FallbackBuffer;
       const __words=bytes=>{const words=[];for(let i=0;i<bytes.length;i++)words[i>>>2]=(words[i>>>2]||0)|(bytes[i]<<(24-(i%4)*8));return CryptoJS.lib.WordArray.create(words,bytes.length);};
       const __fromWords=words=>new Buffer(Array.from({length:words.sigBytes},(_,i)=>(words.words[i>>>2]>>>(24-(i%4)*8))&255));
       const __nodeDigest=(algorithm,key)=>{

@@ -1,7 +1,7 @@
 import React,{useState,useMemo} from 'react';
 import {ChevronRight,Code2,Columns2,LayoutPanelTop,Link2,Lock,Maximize2,Minimize2,ShieldCheck} from 'lucide-react';
 import {languageFromMime} from '../services/requestBodyFormats.js';
-import {requestResponseView} from '../services/requestResponseView.js';
+import {useResponsePreview} from '../hooks/useResponsePreview.js';
 import {exampleTabLabel,exampleRequestRows} from '../services/exampleWorkbenchView.js';
 import {splitPercentForKey} from '../../../app/hooks/layoutSizing.js';
 import './example-workbench.css';
@@ -30,7 +30,7 @@ export default function ExampleWorkbenchPanel({target,theme,isDark,TextEditor,Re
   const mode=snapshot?.bodyMode||'none';
   const {params,headers,formFields}=useMemo(()=>exampleRequestRows(snapshot),[snapshot]);
   const [reqTab,setReqTab]=useState('body'),[resTab,setResTab]=useState('body'),[responsePretty,setResponsePretty]=useState(true);
-  const {responseText,responseType}=requestResponseView(result,resTab,responsePretty,'');
+  const {responseText,responseType,responsePreviewPending}=useResponsePreview(result,resTab,responsePretty,'',responseMode!=='collapsed');
   const bodyType=mode==='none'?'None':snapshot?.contentType||({multipart:'multipart/form-data',urlencoded:'application/x-www-form-urlencoded',binary:'application/octet-stream'}[mode]||'text/plain');
   const authHeaders=headers.filter(row=>/authorization|api[-_]?key|token|cookie|credential|secret|signature/i.test(row.key));
   return <div className="pp-tester pp-example-readonly" aria-label="Saved request and response example">
@@ -65,7 +65,7 @@ export default function ExampleWorkbenchPanel({target,theme,isDark,TextEditor,Re
         <div className="pp-pane-footer"><ShieldCheck size={14}/><span>{snapshot?.truncated?'Request snapshot is incomplete.':snapshot?.source==='openapi'?'Contract example · Not a recorded request':snapshot?.source==='imported'?'Imported request example · Known credentials redacted':'Saved request · Known credentials redacted'}</span><span className="pp-footer-tail">Read-only</span></div>
       </section>
       <div role="separator" aria-label="Resize request and response panels" aria-orientation={split==='vertical'?'vertical':'horizontal'} aria-valuemin={22} aria-valuemax={78} aria-valuenow={Math.round(splitPercent)} tabIndex={0} title="Drag or use arrow keys to resize. Double-click to reset." onDoubleClick={()=>setSplitPercent(50)} onKeyDown={e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;const next=splitPercentForKey(splitPercent,e.key,split,e.shiftKey);if(next!==null){e.preventDefault();setSplitPercent(next);}}} className="pp-splitter" onPointerDown={e=>{draggingRef.current=true;e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={onSplitterMove} onPointerUp={onSplitterEnd} onPointerCancel={onSplitterEnd}><span className="pp-splitter-handle"/></div>
-      <ResponsePane savedExample mode={responseMode} onModeChange={setResponseMode} result={result} loading={false} resTab={resTab} onResTabChange={setResTab} responsePretty={responsePretty} onResponsePrettyChange={setResponsePretty} responseText={responseText} responseType={responseType} exampleCount={0} onBeautify={()=>setResponsePretty(true)} onCopy={async()=>{try{await navigator.clipboard.writeText(responseText);onNotice?.('Response copied');}catch{onNotice?.('Unable to copy response');}}} isDark={isDark} Editor={TextEditor}/>
+      <ResponsePane savedExample mode={responseMode} onModeChange={setResponseMode} result={result} loading={false} resTab={resTab} onResTabChange={setResTab} responsePretty={responsePretty} onResponsePrettyChange={setResponsePretty} responseText={responseText} responsePreviewPending={responsePreviewPending} responseType={responseType} exampleCount={0} onBeautify={()=>setResponsePretty(true)} onCopy={async()=>{try{await navigator.clipboard.writeText(responseText);onNotice?.('Response copied');}catch{onNotice?.('Unable to copy response');}}} isDark={isDark} Editor={TextEditor}/>
     </div>
   </div>;
 }

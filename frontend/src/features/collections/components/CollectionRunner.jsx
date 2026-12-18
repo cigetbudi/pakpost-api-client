@@ -1,5 +1,6 @@
+import {createRunnerProgressPublisher} from '../services/runnerProgress.js';
 import {parseRunnerData,runnerReport,runnerJUnit} from '../services/runnerData.js';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{memo,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {WorkbenchButton} from '../../../components/ui/WorkbenchButton.jsx';
 import {CheckCircle2,ChevronDown,ChevronRight, CircleX, Play, Square, X} from 'lucide-react';
 import {executeCollectionRun,RUNNER_MAX_ITERATIONS,RUNNER_MAX_DELAY_MS,RUNNER_MAX_STEPS} from '../services/collectionRunnerEngine.js';
@@ -24,9 +25,11 @@ export default function CollectionRunner({target,requests=[],environmentVariable
   const [failure,setFailure]=useState('');
   const [expanded,setExpanded]=useState('');
   const [running,setRunning]=useState(false);
-  const controller=useRef(null);
-  useEffect(()=>()=>controller.current?.abort(),[]);
-  const dangerous=useMemo(()=>requests.some(r=>selected.includes(r.id)&&!['GET','HEAD','OPTIONS'].includes(String(r.method).toUpperCase())),[requests,selected]);
+  const controller=useRef(null),publisherRef=useRef(null);
+  useEffect(()=>()=>{publisherRef.current?.close();controller.current?.abort();},[]);
+  const selectedSet=useMemo(()=>new Set(selected),[selected]);
+  const toggleExpanded=useCallback(id=>setExpanded(old=>old===id?'':id),[]);
+  const dangerous=useMemo(()=>requests.some(r=>selectedSet.has(r.id)&&!['GET','HEAD','OPTIONS'].includes(String(r.method).toUpperCase())),[requests,selectedSet]);
   const steps=selected.length*iterations;
   const invalidOptions=!Number.isInteger(iterations)||iterations<1||iterations>RUNNER_MAX_ITERATIONS||!Number.isInteger(delayMs)||delayMs<0||delayMs>RUNNER_MAX_DELAY_MS;
   const blocked=running||dataBusy||!!dataError||invalidOptions||!selected.length||steps>RUNNER_MAX_STEPS||(dangerous&&!confirmWrites);
@@ -34,16 +37,17 @@ export default function CollectionRunner({target,requests=[],environmentVariable
     if(blocked||controller.current)return;
     const aborter=new AbortController();controller.current=aborter;
     setRunning(true);setFailure('');setSummary(null);setExpanded('');
+    const publisher=createRunnerProgressPublisher(setSummary);publisherRef.current=publisher;
     try{
       await executeCollectionRun({requests,selectedIds:selected,iterations,delayMs,stopOnFailure,
         environmentVariables,collectionVariables,collectionPreScript:target?.preScript,collectionPostScript:target?.postScript,iterationData:dataset,signal:aborter.signal,
         script:runSandbox,send,allowScriptHttp,vaultAccess,allowScriptVault,allowSavedScriptRequests,cookieAccess,allowScriptCookies,globalVariables:target?.globalVariables,
-        onProgress:setSummary,
+        onProgress:publisher.push,
         onStep:row=>appendConsoleEvent({executionId:row.runId,phase:'runner',level:row.passed||row.skipped?'info':'error',
           message:`${row.method} ${row.name} · iteration ${row.iteration} · ${row.skipped?'skipped':row.passed?'passed':row.error||'failed'}`,
           method:row.method,status:row.status??undefined,elapsedMs:row.elapsedMs,passed:row.passed})});
     }catch(error){setFailure(String(error?.message||error).slice(0,400));}
-    finally{setRunning(false);controller.current=null;}
+    finally{publisher.flush();publisher.close();publisherRef.current=null;setRunning(false);controller.current=null;}
   }
   async function loadData(event){
     const file=event.target.files?.[0];event.target.value='';if(!file||running)return;
@@ -63,7 +67,7 @@ export default function CollectionRunner({target,requests=[],environmentVariable
           <div className="pp-runner-section-head"><strong>Requests</strong><span>{selected.length} selected</span></div>
           <div className="pp-runner-select-actions"><button disabled={running} onClick={()=>{setSelected(requests.map(r=>r.id));setConfirmWrites(false)}}>Select all</button><button disabled={running} onClick={()=>{setSelected([]);setConfirmWrites(false)}}>Clear</button></div>
           <div className="pp-runner-requests" role="group" aria-label="Select endpoints">
-            {requests.map(request=><label className="pp-runner-request" key={request.id}><input type="checkbox" checked={selected.includes(request.id)} disabled={running} onChange={()=>toggle(request.id)}/><span className={`pp-http-label ${String(request.method||'GET').toLowerCase()}`}>{request.method||'GET'}</span><span title={request.requestName||request.name}>{request.requestName||request.name||'Untitled'}</span></label>)}
+            {requests.map(request=><label className="pp-runner-request" key={request.id}><input type="checkbox" checked={selectedSet.has(request.id)} disabled={running} onChange={()=>toggle(request.id)}/><span className={`pp-http-label ${String(request.method||'GET').toLowerCase()}`}>{request.method||'GET'}</span><span title={request.requestName||request.name}>{request.requestName||request.name||'Untitled'}</span></label>)}
             {!requests.length&&<p className="pp-runner-empty">No saved requests in this Collection.</p>}
           </div>
           <div className="pp-runner-config">
@@ -92,21 +96,7 @@ export default function CollectionRunner({target,requests=[],environmentVariable
             {summary.limitReached&&<p className="form-error">100-step execution limit reached. Check for a workflow loop.</p>}
             {!running&&<div className="pp-runner-select-actions"><button onClick={()=>exportReport('json')}>Export JSON</button><button onClick={()=>exportReport('xml')}>Export JUnit XML</button></div>}
             <div className="pp-runner-result-list">
-              {summary.rows.map(row=><div className="pp-runner-result" key={row.id}>
-                <button type="button" className="pp-runner-result-title" aria-expanded={expanded===row.id} onClick={()=>setExpanded(old=>old===row.id?'':row.id)}>
-                  {row.skipped?<span>–</span>:row.passed?<CheckCircle2 size={15} className="pp-runner-green"/>:<CircleX size={15} className="pp-runner-red"/>}
-                  <span className={`pp-http-label ${row.method.toLowerCase()}`}>{row.method}</span>
-                  <span className="pp-runner-result-name">{row.name}</span>
-                  <span className="pp-runner-result-meta">#{row.iteration} · {row.skipped?'SKIP':row.status??'ERR'} · {row.elapsedMs}ms</span>
-                  {expanded===row.id?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
-                </button>
-                {expanded===row.id&&<div className="pp-runner-result-detail">
-                  {row.error&&<p className="pp-runner-error">{row.error}</p>}
-                  {row.tests.map((test,i)=><div className={test.passed?'pp-runner-test-pass':'pp-runner-test-fail'} key={i}>{test.passed?'✓':'✕'} {test.name} {test.error&&<small>— {test.error}</small>}</div>)}
-                  {row.logs.length>0&&<pre>{row.logs.join('\n')}</pre>}
-                  {!row.tests.length&&!row.logs.length&&!row.error&&<p>No script tests/logs for this request.</p>}
-                </div>}
-              </div>)}
+              {summary.rows.map(row=><RunnerResultRow key={row.id} row={row} expanded={expanded===row.id} onToggle={toggleExpanded}/>)}
             </div>
             <p className="pp-runner-hint">Responses and variables are not stored. Script log masking is best-effort—avoid printing secrets in scripts.</p>
           </>}
@@ -114,3 +104,21 @@ export default function CollectionRunner({target,requests=[],environmentVariable
       </div>
     </section>;
 }
+
+const RunnerResultRow=memo(function RunnerResultRow({row,expanded,onToggle}){
+  return <div className="pp-runner-result">
+                <button type="button" className="pp-runner-result-title" aria-expanded={expanded} onClick={()=>onToggle(row.id)}>
+                  {row.skipped?<span>–</span>:row.passed?<CheckCircle2 size={15} className="pp-runner-green"/>:<CircleX size={15} className="pp-runner-red"/>}
+                  <span className={`pp-http-label ${row.method.toLowerCase()}`}>{row.method}</span>
+                  <span className="pp-runner-result-name">{row.name}</span>
+                  <span className="pp-runner-result-meta">#{row.iteration} · {row.skipped?'SKIP':row.status??'ERR'} · {row.elapsedMs}ms</span>
+                  {expanded?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
+                </button>
+                {expanded&&<div className="pp-runner-result-detail">
+                  {row.error&&<p className="pp-runner-error">{row.error}</p>}
+                  {row.tests.map((test,i)=><div className={test.passed?'pp-runner-test-pass':'pp-runner-test-fail'} key={i}>{test.passed?'✓':'✕'} {test.name} {test.error&&<small>— {test.error}</small>}</div>)}
+                  {row.logs.length>0&&<pre>{row.logs.join('\n')}</pre>}
+                  {!row.tests.length&&!row.logs.length&&!row.error&&<p>No script tests/logs for this request.</p>}
+                </div>}
+              </div>;
+});

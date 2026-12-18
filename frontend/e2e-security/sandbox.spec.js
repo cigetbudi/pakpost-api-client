@@ -33,3 +33,18 @@ test('actual QuickJS detects failing Postman assertions and supports deep equali
   const {output}=await execute(page,`pm.test('false must fail',()=>pm.expect(false).to.be.true);pm.test('deep equal',()=>pm.expect({a:1,b:[2]}).to.deep.equal({b:[2],a:1}));pm.test('missing property',()=>pm.expect({a:1}).to.have.property('b'));`);
   expect(output.error).toBeNull();expect(output.tests.map(t=>t.passed)).toEqual([false,true,false]);
 });
+
+test('prepared worker runs once and subsequent execution has fresh guest state',async({page})=>{
+  const results=await page.evaluate(async()=>{
+    const {runSandbox}=await import('/src/features/requests/services/runScript.js');
+    const {prepareSandboxWorker}=await import('/src/features/requests/services/sandboxPreparation.js');
+    const prepared=prepareSandboxWorker();
+    try{
+      const first=await runSandbox('globalThis.phaseMarker="private";pm.environment.set("one",require("moment").utc("2026-01-01").format("YYYYMMDD"));','pre',{},null,null,{},{},{},{},{},{preparedWorker:prepared});
+      const consumed=prepared.take()===null;
+      const second=await runSandbox('pm.test("fresh guest",()=>pm.expect(typeof globalThis.phaseMarker).to.equal("undefined"));','pre',{},null,null);
+      return {first,second,consumed};
+    }finally{prepared?.dispose();}
+  });
+  expect(results.first.error).toBeNull();expect(results.first.environmentVariables.one).toBe('20260101');expect(results.consumed).toBe(true);expect(results.second.error).toBeNull();expect(results.second.tests[0].passed).toBe(true);
+});

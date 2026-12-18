@@ -3,7 +3,7 @@ import {applyExplorerRendering,readExplorerRendering} from '../../features/setti
 import {Spinner} from '../../components/ui/AsyncFeedback.jsx';
 import { WorkbenchOverlays } from './WorkbenchOverlays.jsx';
 import React, { useEffect, useState } from 'react';
-import { Play, Terminal, Cookie, KeyRound } from 'lucide-react';
+import { Play, Terminal, Cookie, KeyRound, Eraser } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
 const VaultManager=React.lazy(()=>import('../../features/requests/components/VaultManager.jsx'));
 const CookieManager=React.lazy(()=>import('../../features/requests/components/CookieManager.jsx').then(m=>({default:m.CookieManager})));
@@ -49,7 +49,7 @@ export function WorkbenchView({ model }) {
     finishRequestRename, formFields, format, headerCount, importCurlIntoCurrent, isCurl,
     isReadOnlyCloudTab, loading, method, onSplitterEnd, onSplitterMove, openSaveExampleDialog,
     panesRef, params, postScript, preScript, reqTab, requestNameInputRef,
-    resTab, resetSandboxRequest, responseExamples, responsePretty, responseText, responseType,
+    resTab, resetSandboxRequest, responseExamples, responsePretty, prettyResponse,
     result, rows, saveCurrent, scriptDiagnostic, scriptError, scriptJump,
     scriptLog, scriptTests, selectFormat, sendRequest, cancelRequest, canCancelRequest, setApiKeyIn, setApiKeyName,
     setApiKeyValue, setAuthType, setBasicPassword, setBasicUsername, setBearerToken, setBinaryFile,
@@ -183,6 +183,7 @@ export function WorkbenchView({ model }) {
           <button role="menuitem" onClick={()=>performTabAction('pin',tabMenu.id)}>{tabMenuPinned(tabMenu.id)?'Unpin tab':'Pin tab'}</button>
           {!tabMenuCollection&&<>
           <button role="menuitem" onClick={()=>performTabAction('duplicate',tabMenu.id)}><Copy size={14}/> Duplicate tab</button>
+          <button role="menuitem" onClick={()=>performTabAction('releaseResponses',tabMenu.id)}><Eraser size={14}/> Release inactive responses</button>
           <button role="menuitem" onClick={()=>{selectTab(tabMenu.id);setTabMenu(null);setTimeout(()=>openSaveAs(),0);}}><Save size={14}/> Save as new request</button>
           </>}
 
@@ -210,8 +211,8 @@ export function WorkbenchView({ model }) {
         format, headerCount, importCurlIntoCurrent, isCurl, isDarkAppearance, isReadOnlyCloudTab,
         loading, method, onSplitterEnd, onSplitterMove, openSaveAs, openSaveExampleDialog,
         openTabs, panesRef, params, postScript, preScript, reqTab,
-        requestNameInputRef, resTab, resetSandboxRequest, responseExamples, responsePretty, responseText,
-        responseType, result, rows, saveCurrent, scriptDiagnostic, scriptError,
+        requestNameInputRef, resTab, resetSandboxRequest, responseExamples, responsePretty, prettyResponse,
+        result, rows, saveCurrent, scriptDiagnostic, scriptError,
         scriptJump, scriptLog, scriptTests, selectFormat, selectedWs, sendRequest, cancelRequest, canCancelRequest,
         setApiKeyIn, setApiKeyName, setApiKeyValue, setAuthType, setBasicPassword, setBasicUsername,
         setBearerToken, setBinaryFile, setBody, setCurrentRequestName, setFormFields, setMethod,

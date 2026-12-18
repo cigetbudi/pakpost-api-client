@@ -1,4 +1,4 @@
-import {parseImportText} from './importExport.js';
+const parseImportText=(...args)=>import('./importExport.js').then(module=>module.parseImportText(...args));
 import {collectionImportSources} from './storageScope.js';
 import {collectionImportLimit,collectionImportFileLimit,MAX_LOCAL_COLLECTIONS,isDesktopImport} from './importLimits.js';
 import {readZipDocuments} from './safeZipImport.js';
@@ -17,7 +17,7 @@ export async function prepareCollectionImport(value,destination,{desktop=isDeskt
   async function add(doc,nativeParsed=null){
     if(report.length>=MAX_IMPORT_FILES)throw Error(`Maximum ${MAX_IMPORT_FILES} documents per import.`);
     expandedBytes+=doc.size;if(expandedBytes>maxBytes)throw Error(`Expanded files exceed ${maxBytes/1024/1024} MiB.`);
-    let parsed;try{parsed=nativeParsed||parse(doc.text.replace(/^\uFEFF/,''),{maxRequests});}catch(e){throw Error(`${doc.name}: ${e.message}`);}
+    let parsed;try{parsed=nativeParsed||await parse(doc.text.replace(/^\uFEFF/,''),{maxRequests});}catch(e){throw Error(`${doc.name}: ${e.message}`);}
     const sources=collectionImportSources(parsed);
     if(session||parsed.kind==='pakpost'&&report.length)throw Error('Import a Pakpost session separately from collection and environment files.');
     if(parsed.kind==='pakpost'&&allowSession){session=parsed;report.push({name:doc.name,format:'Pakpost session',collections:0,requests:parsed.requests.length,environments:parsed.environments.length,warning:'Restores open tabs, not saved collections.'});return;}

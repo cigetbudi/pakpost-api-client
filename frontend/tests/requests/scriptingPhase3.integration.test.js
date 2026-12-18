@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
-import {webcrypto,pbkdf2Sync} from 'node:crypto';
+import {webcrypto,pbkdf2Sync,createHmac} from 'node:crypto';
 import {newQuickJSWASMModuleFromVariant} from 'quickjs-emscripten-core';
 import releaseVariant from '@jitl/quickjs-singlefile-browser-release-sync';
+import {inflateSync} from 'fflate';
+import {packLibrarySource} from '../../scripts/pack-sandbox-library.mjs';
+import {createLibrarySourceReader} from '../../src/features/requests/services/sandboxLibraryCodec.js';
 import {buildSandboxLibrarySources} from '../../scripts/sandbox-library-bundles.mjs';
 import {installSandboxWebApis} from '../../src/features/requests/services/sandboxWebApis.js';
 import {installSandboxRandom} from '../../src/features/requests/services/sandboxRandom.js';
@@ -12,15 +15,16 @@ import {createAsyncOperations,installSandboxAsyncBridge} from '../../src/feature
 import {settleSandboxAsyncPromise} from '../../src/features/requests/services/sandboxPromise.js';
 import {parseScriptOutput} from '../../src/features/requests/services/sandboxLimits.js';
 import {buildScript} from './sandboxWebApis.fixture.js';
-const require=createRequire(import.meta.url);const cryptoSource=readFileSync(require.resolve('crypto-js/crypto-js.js'),'utf8');
-const packages=await buildSandboxLibrarySources();const manifest=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url),'utf8')).dependencies;
+const require=createRequire(import.meta.url);const cryptoSource=packLibrarySource(readFileSync(require.resolve('crypto-js/crypto-js.js'),'utf8'));
+const packages=Object.fromEntries(Object.entries(await buildSandboxLibrarySources()).map(([key,source])=>[key,packLibrarySource(source)]));const manifest=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url),'utf8')).dependencies;
 const QuickJS=await newQuickJSWASMModuleFromVariant(releaseVariant);
 async function execute(code,input={},options={}){
   const runtime=QuickJS.newRuntime();runtime.setMemoryLimit(48*1024*1024);runtime.setMaxStackSize(1024*1024);const deadline=Date.now()+3500;runtime.setInterruptHandler(()=>Date.now()>deadline);const ctx=runtime.newContext();let bridge;
   const unwrap=result=>{if(result.error){try{throw Error(JSON.stringify(ctx.dump(result.error)));}finally{result.error.dispose();}}return result.value;};
   try{
-    installSandboxWebApis(ctx,deadline);bridge=installSandboxAsyncBridge(ctx,createAsyncOperations({hostCrypto:webcrypto,deadline,...options}));installSandboxRandom(ctx,webcrypto,true);unwrap(ctx.evalCode(cryptoSource,'crypto-js.js')).dispose();
-    const handle=ctx.newFunction('packageSource',name=>{const key=ctx.getString(name);return Object.hasOwn(packages,key)?ctx.newString(packages[key]):ctx.undefined;});try{ctx.setProp(ctx.global,'__pakpostLibrarySource',handle);}finally{handle.dispose();}
+    installSandboxWebApis(ctx,deadline);bridge=installSandboxAsyncBridge(ctx,createAsyncOperations({hostCrypto:webcrypto,deadline,...options}));installSandboxRandom(ctx,webcrypto,true);
+    const readPackage=createLibrarySourceReader(packages,cryptoSource,inflateSync,{deadline});
+    const handle=ctx.newFunction('packageSource',name=>{const key=ctx.getString(name);options.packageLoads?.push(key);const source=readPackage(key);return typeof source==='string'?ctx.newString(source):ctx.undefined;});try{ctx.setProp(ctx.global,'__pakpostLibrarySource',handle);}finally{handle.dispose();}
     unwrap(ctx.evalCode('globalThis.__pakpostLibrarySources='+JSON.stringify(Object.fromEntries(Object.keys(packages).map(key=>[key,manifest[key]||true]))))).dispose();
     const result=unwrap(await settleSandboxAsyncPromise(ctx,runtime,unwrap(ctx.evalCode(buildScript(code,input).source,'pakpost-script.js')),deadline,bridge.pending));try{const data=parseScriptOutput(ctx.getString(result));assert.equal(data.scriptFault,null,JSON.stringify(data.scriptFault));return data;}finally{result.dispose();}
   }finally{bridge?.close();ctx.dispose();runtime.dispose();}
@@ -40,4 +44,11 @@ test('full Buffer, Node browser modules and PBKDF2 preserve previous Base64URL b
 });
 test('real Handlebars rendering, Faker and Moment timezone',async()=>{
   const r=await execute(`const m=require('moment-timezone');pm.variables.set('tz',m.tz('2026-12-18T01:02:03Z','Asia/Jakarta').format('HH:mm'));const faker=require('@faker-js/faker').faker;faker.seed(42);pm.variables.set('name',typeof faker.person.firstName());pm.visualizer.set('{{#with row}}<h2>{{name}}</h2>{{#unless disabled}}<p>Enabled</p>{{/unless}}{{/with}}',{row:{name:'<test>',disabled:false}});`);assert.equal(r.localVariables.tz,'08:02');assert.equal(r.localVariables.name,'string');assert.equal(r.visualization.renderedHtml,'<h2>&lt;test&gt;</h2><p>Enabled</p>');
+});
+
+test('packed libraries are decoded on demand with stable global aliases',async()=>{
+  const loads=[];await execute('pm.variables.set("ok","yes")',{}, {packageLoads:loads});assert.deepEqual(loads,[]);
+  const result=await execute(`const c=globalThis['Crypto'+'JS'];pm.variables.set('crypto',c===require('crypto-js'));const b=globalThis['Buf'+'fer'];pm.variables.set('buffer',b===require('buffer').Buffer);pm.variables.set('hash',c.HmacSHA256('hello','key').toString());pm.variables.set('encoded',b.from('PakPost').toString('base64'));`,{}, {packageLoads:loads});
+  assert.deepEqual(result.localVariables,{crypto:'true',buffer:'true',hash:createHmac('sha256','key').update('hello').digest('hex'),encoded:'UGFrUG9zdA=='});
+  assert.deepEqual(loads,['crypto-js','buffer']);
 });

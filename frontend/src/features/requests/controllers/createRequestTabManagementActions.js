@@ -1,3 +1,4 @@
+import {releaseInactiveResponses} from '../services/responseRetention.js';
 import {planMixedTabClose} from '../../collections/services/mixedTabClose.js';
 // Close, duplicate, unsaved confirmation and tab context menu.
 export function createRequestTabManagementActions(dependencies) {
@@ -12,11 +13,17 @@ export function createRequestTabManagementActions(dependencies) {
   function performTabAction(action,id,confirmed=false){
       setTabMenu(null);
       if(action==='pin'){if(dependencies.collectionWorkbench?.tabs.some(t=>t.id===id))dependencies.collectionWorkbench.pin(id);else setOpenTabs(tabs=>tabs.map(tab=>tab.id===id?{...tab,pinned:!tab.pinned,preview:false}:tab));return;}
+      if(action==='releaseResponses'){
+        const count=releaseInactiveResponses(draftsRef.current,activeTabRef.current,dependencies.executionRef?.current?.tabId);
+        dependencies.setNotice?.(count?`Released cached responses from ${count} inactive tab(s). Request drafts are unchanged.`:'No inactive responses to release.');return;
+      }
       if(action==='duplicate'){
         stashActive();const source=draftsRef.current[id];if(!source)return;
         const newId=`t${++tabSequence.current}`;
-        const cloned=JSON.parse(JSON.stringify(source));
-        draftsRef.current[newId]={...cloned,binaryFile:{name:cloned.binaryFile?.name||'',base64:''},result:null,scriptLog:[],scriptTests:[],scriptError:''};
+        // Never clone response bodies, formatted output or script logs merely to discard them.
+        const {result:_result,prettyResponse:_pretty,scriptLog:_logs,scriptTests:_tests,scriptError:_error,scriptDiagnostic:_diagnostic,...requestOnly}=source;
+        const cloned=JSON.parse(JSON.stringify({...requestOnly,binaryFile:{name:source.binaryFile?.name||'',base64:''}}));
+        draftsRef.current[newId]={...cloned,binaryFile:{name:cloned.binaryFile?.name||'',base64:''},result:null,prettyResponse:'',scriptLog:[],scriptTests:[],scriptError:'',scriptDiagnostic:null};
         const sourceTab=openTabs.find(t=>t.id===id);
         const index=openTabs.findIndex(t=>t.id===id);
         const copyName=`${sourceTab?.name||'Request'} (copy)`;
@@ -48,6 +55,7 @@ export function createRequestTabManagementActions(dependencies) {
         return;
       }
       const plan=planTabClose(openTabs,id,activeTabRef.current,action);
+      if(dependencies.executionRef?.current&&plan.removedIds.includes(dependencies.executionRef.current.tabId)){dependencies.setNotice?.('Wait for the active operation before closing tabs.');return;}
       if(!confirmed){
         const unsaved=plan.removedIds.filter(tabId=>{
           const tab=openTabs.find(t=>t.id===tabId);

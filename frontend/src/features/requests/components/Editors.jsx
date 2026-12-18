@@ -101,7 +101,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
     });
   },[value,syncExternalValueImmediately]);
 
-  const basicSetup=useMemo(()=>({foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly}),[lineNumbers,readOnly]);
+  const basicSetup=useMemo(()=>({foldGutter:lineNumbers,lineNumbers,highlightActiveLine:!readOnly,autocompletion:!readOnly,history:!readOnly,historyKeymap:!readOnly}),[lineNumbers,readOnly]);
   function findNext(backward=false){
     const view=editorView.current;
     if(!view||!query)return;
@@ -123,7 +123,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const closeHover=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;setHover(null);};
   const delayClose=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=setTimeout(closeHover,180);};
   const keepHover=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;};
-  useEffect(()=>()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);},[]);
+  useEffect(()=>()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;},[]);
   useEffect(()=>{closeHover();},[variableSignature,value]);
   useEffect(()=>{if(scriptDiagnostics&&editorView.current)forceLinting(editorView.current);},[scriptDiagnostics,scriptDiagnostic]);
   useEffect(()=>{

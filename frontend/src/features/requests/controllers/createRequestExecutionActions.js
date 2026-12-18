@@ -1,6 +1,6 @@
 import {rememberVisualization} from '../services/scriptVisualizer.js';
 import {scriptGlobalSessionKey} from '../../collections/services/collectionVariableSession.js';
-import {createSessionHistoryEntry} from '../services/sessionHistory.js';
+import {createSessionHistoryEntry,retainSessionHistory} from '../services/sessionHistory.js';
 // Request workbench actions. Stateless factory: shared logic remains scoped to the mounted App.
 // Dependencies are passed from the current render; no singleton store or persist middleware.
 export function createRequestExecutionActions(dependencies) {
@@ -79,7 +79,11 @@ export function createRequestExecutionActions(dependencies) {
       const runToken=currentTokenRef.current;
       try {
       trace('info','request','Execution started',{method});
-      stashActive();setLoading(true);setResult(null);setPrettyResponse('');setResponsePretty(true);
+      stashActive();
+      // The old response is no longer shown while sending; release the stale
+      // draft copy too, including manually formatted text and script output.
+      draftsRef.current[tabId]={...draftsRef.current[tabId],result:null,prettyResponse:'',scriptLog:[],scriptTests:[],scriptError:'',scriptDiagnostic:null};
+      setLoading(true);setResult(null);setPrettyResponse('');setResponsePretty(true);
       setScriptError('');setScriptDiagnostic(null);setScriptJump(null);setScriptLog([]);setScriptTests([]);
       // Freeze the account, workspace, environment and Collection for this Send.
       const environmentValues=varsFromEnv();
@@ -141,12 +145,12 @@ export function createRequestExecutionActions(dependencies) {
         const {response,command,logs,tests,scriptError,scriptDiagnostic,visualization,effectiveHeaders}=executed;
         const r=Array.isArray(effectiveHeaders)?{...response,effectiveHeaders}:response;
         if(visualization)rememberVisualization(r,visualization);
-        draftsRef.current[tabId]={...draftsRef.current[tabId],result:r,resTab:'body',scriptLog:logs,scriptTests:tests,scriptError,scriptDiagnostic};
-        if(tabId===activeTabRef.current){setResult(r);setResTab('body');setScriptLog(logs);setScriptTests(tests);setScriptError(scriptError);setScriptDiagnostic(scriptDiagnostic);}
+        draftsRef.current[tabId]={...draftsRef.current[tabId],result:r,prettyResponse:'',responsePretty:true,resTab:'body',scriptLog:logs,scriptTests:tests,scriptError,scriptDiagnostic};
+        if(tabId===activeTabRef.current){setResult(r);setPrettyResponse('');setResponsePretty(true);setResTab('body');setScriptLog(logs);setScriptTests(tests);setScriptError(scriptError);setScriptDiagnostic(scriptDiagnostic);}
         setOpenTabs(t=>t.map(x=>x.id===tabId?{...x,status:r.statusCode}:x));
         if(historyEpochAtSend===dependencies.historyEpoch?.current&&(!dependencies.historyIsCurrent||dependencies.historyIsCurrent())&&!isReadOnlyCloudTab({source:sourceAtSend},canEditCloud,selectedWs)){
           try{const entry=createSessionHistoryEntry(command,r,dependencies.historyScope);
-            setRecent(old=>[entry,...old].slice(0,20));
+            setRecent(old=>retainSessionHistory([entry,...old]));
           }catch{/* History capture must not change a successful HTTP response. */}
         }
       }catch(e){

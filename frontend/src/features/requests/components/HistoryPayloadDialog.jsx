@@ -12,7 +12,7 @@ export function HistoryPayloadDialog({entry,onClose}) {
       <p className="pp-history-url">{entry.url}</p>
       <p className="pp-muted-small">Payloads are session-only. Known credentials are redacted; other confidential data may remain. File bytes are not retained.</p>
       <div className="pp-history-payload-tabs" role="group" aria-label="History payload"><button type="button" aria-pressed={tab==='request'} onClick={()=>setTab('request')}>Request</button><button type="button" aria-pressed={tab==='response'} onClick={()=>setTab('response')}>Response</button></div>
-      {!entry.payload?<p className="pp-body-empty">Only metadata is available. Payloads are not retained after restarting or changing workspace/session.</p>:tab==='request'?request?<>
+      {!entry.payload?<p className="pp-body-empty">{entry.payloadReleased?'Only metadata is available. Older payloads are released when the session history memory budget is reached.':'Only metadata is available. Payloads are not retained after restarting or changing workspace/session.'}</p>:tab==='request'?request?<>
         <strong>Request headers</strong><pre>{JSON.stringify(request.headers,null,2)}</pre>
         <strong>Request body</strong><pre>{request.bodyMode==='binary'?'Binary file bytes omitted':request.bodyMode==='multipart'||request.bodyMode==='urlencoded'?JSON.stringify(request.formFields,null,2):prettyJson(request.body)||'No request body'}</pre>
         {request.truncated&&<p>Request snapshot is incomplete or exceeds the capture limit.</p>}

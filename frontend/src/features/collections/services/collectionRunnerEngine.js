@@ -1,3 +1,5 @@
+import {runSandbox} from '../../requests/services/runScript.js';
+import {prepareSandboxWorker} from '../../requests/services/sandboxPreparation.js';
 import {createScriptVault} from '../../requests/services/scriptVault.js';
 import {createSavedScriptRequestExecutor} from '../../requests/services/scriptSavedRequest.js';
 import {createScriptCookies} from '../../requests/services/scriptCookies.js';
@@ -92,7 +94,7 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
     const dataVars=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v??'')]));
     for(let stepIndex=0;stepIndex<steps.length;){
       if(summary.completed>=RUNNER_MAX_STEPS){summary.status='failed';summary.limitReached=true;break outer;}
-      const request=steps[stepIndex];let next;
+      const request=steps[stepIndex];let next,preparedPost;
       const advance=()=>{
         if(next===undefined){stepIndex++;return;}
         if(next===null){stepIndex=steps.length;return;}
@@ -135,10 +137,11 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
         const command=applyScriptRequest(prepareRequest(pre.requestBodyOverride===undefined?request:{...request,body:pre.requestBodyOverride},variables),pre,variables);
         if(command.bodyMode==='raw'){const problem=syntaxProblem(command.body,languageFromMime(request.format||'application/json'));if(problem)throw Error('Invalid request body: '+problem.message);}
         if(signal?.aborted)throw Error('Request cancelled');
+        if(script===runSandbox&&typeof Worker==='function'&&(collectionPostScript?.trim()||request.postScript?.trim()))preparedPost=prepareSandboxWorker(signal);
         const response=await send(command);
         row.status=response.statusCode;
         row.elapsedMs=Number.isFinite(response.elapsedMs)?response.elapsedMs:Date.now()-started;
-        const post=await runCollectionPhase(script,collectionPostScript,request.postScript||'','post',env,command,response,local,collection,data,info,pre.legacyHelpers||{},options(response,command.url,Boolean(collectionPostScript?.trim()||request.postScript?.trim())));
+        const post=await runCollectionPhase(script,collectionPostScript,request.postScript||'','post',env,command,response,local,collection,data,info,pre.legacyHelpers||{},{...options(response,command.url,Boolean(collectionPostScript?.trim()||request.postScript?.trim())),preparedWorker:preparedPost});
         logs.push(...(post.logs||[]));
         row.logs=logs.slice(-MAX_VISIBLE_LOGS).map(safeText);
         row.tests=[...(pre.tests||[]),...(post.tests||[])].slice(0,100).map(test=>({
@@ -159,7 +162,7 @@ export async function executeCollectionRun({requests,selectedIds,iterations=1,de
       }catch(error){
         row.error=safeText(error?.message||error);
         row.passed=false;row.skipped=false;stepIndex++;
-      }
+      }finally{preparedPost?.dispose();}
       if(row.elapsedMs===null)row.elapsedMs=Date.now()-started;
       summary.completed++;
       if(row.skipped)summary.skipped++;else if(row.passed)summary.passed++;else summary.failed++;

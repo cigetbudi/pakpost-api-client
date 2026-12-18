@@ -1,11 +1,12 @@
 // Request/response formatting and code preview.
 import {beautifyTimer} from '../services/jsonFormatting.js';
+import {MAX_PRETTY_RESPONSE} from '../services/requestResponseView.js';
 export function createRequestPresentationActions({
   binaryFile, body, buildRedactedCodeRequest, buildRequestCommand,
   buildRequestPreview, currentAuth, formFields, format, formatSource,
   getMessage, hasJsonComments, languageFromMime, method, params, result,
   rows, setBody, setFormat, setNotice, setPrettyResponse,
-  setResponsePretty, url, varsFromEnv,
+  setResponsePretty, url, varsFromEnv, isResultCurrent=()=>true,
 }) {
   const selectFormat=(v)=>{setFormat(v);};
   async function beautifyBody(){
@@ -23,10 +24,11 @@ export function createRequestPresentationActions({
     if(!result||result.error)return;
     const timer=beautifyTimer('response');
     try{
-      const formatted=await formatSource(result.body||'',languageFromMime(result.headers?.['Content-Type']||result.headers?.['content-type']||'')), done=performance.now();
+      const formatted=await formatSource(result.body||'',languageFromMime(result.headers?.['Content-Type']||result.headers?.['content-type']||''),{maxOutput:MAX_PRETTY_RESPONSE}), done=performance.now();
+      if(!isResultCurrent())return;
       setPrettyResponse(formatted);setResponsePretty(true);timer.finish(done);
     }
-    catch(e){setNotice(`Cannot format response: ${getMessage(e)}`)}
+    catch(e){if(isResultCurrent())setNotice(`Cannot format response: ${getMessage(e)}`)}
   }
   const commandRequest = () => ({method,url,rows,params,body,format,formFields,binaryFile,auth:currentAuth()});
   function buildOutgoing(vars=varsFromEnv(),script={}) {

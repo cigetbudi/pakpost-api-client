@@ -1,7 +1,7 @@
 import {redactSavedRequest} from '../../requests/services/credentialPolicy.js';
 /** Pure local collection operations. Never mutates the browser's cached collection state. */
 import {toLocalCollection,validateLibrary} from './localCollections.js';
-import {createLocalPostmanExport} from '../../import-export/services/importExport.js';
+import {createLocalPostmanExport} from '../../import-export/services/postmanExport.js';
 import {renameResponseExample} from '../../requests/services/responseExamples.js';
 import {duplicateLocalFolder} from './duplicateLocalFolder.js';
 

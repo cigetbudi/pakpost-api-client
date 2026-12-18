@@ -1,8 +1,7 @@
 import {readVisualization,safeVisualizerDocument} from '../../features/requests/services/scriptVisualizer.js';
-import {ResponseAnalysis} from './ResponseAnalysis.jsx';
 import {RequestTimeline} from './RequestTimeline.jsx';
 import {ExampleRequestPreview} from '../../features/requests/components/ExampleRequestPreview.jsx';
-import {useEffect, useMemo, useState} from 'react';
+import {lazy,Suspense,useEffect, useMemo, useState} from 'react';
 import {Spinner} from '../ui/AsyncFeedback.jsx';
 import React from 'react';
 import {
@@ -22,6 +21,8 @@ import {
 import { statusTone } from '../../features/requests/services/responseExamples.js';
 import { languageFromMime } from '../../features/requests/services/requestTools.js';
 
+const ResponseAnalysis=lazy(()=>import('./ResponseAnalysis.jsx').then(m=>({default:m.ResponseAnalysis})));
+
 /**
  * Read-only response view. All state lives in the workbench owner; this
  * component only renders the response and forwards user-initiated actions.
@@ -37,6 +38,7 @@ export function ResponsePane({
   responsePretty,
   onResponsePrettyChange,
   responseText,
+  responsePreviewPending=false,
   responseType,
   exampleCount,
   onBeautify,
@@ -48,6 +50,14 @@ export function ResponsePane({
   variableUi,
   savedExample = false,
 }) {
+  // Keep an opened Analysis panel alive (baseline/path survive tab switching),
+  // but never construct it before the first explicit visit.
+  const [analysisOpened,setAnalysisOpened]=useState(resTab==='analysis');
+  useEffect(()=>{if(resTab==='analysis')setAnalysisOpened(true);},[resTab]);
+  const [highlightResult,setHighlightResult]=useState(null);
+  const largeText=resTab==='body'&&responseText.length>=256*1024;
+  const plainPreview=largeText&&highlightResult!==result;
+  useEffect(()=>{setHighlightResult(null);},[result]);
   const [elapsed,setElapsed]=useState(0);
   useEffect(()=>{
     if(!loading){setElapsed(0);return;}
@@ -114,7 +124,7 @@ export function ResponsePane({
         </button>
       </div>
 
-      <div className="pp-panel-body pp-response-body" style={['analysis','timeline','example-request','visualize'].includes(resTab)?{display:'none'}:undefined}>
+      {['body','headers'].includes(resTab)&&<div className="pp-panel-body pp-response-body">
         {!result ? (
           <div className="pp-response-empty">
             <div className="pp-response-empty-symbol">{loading?<Spinner size={28}/>:<Terminal size={28}/>}</div>
@@ -130,13 +140,15 @@ export function ResponsePane({
           </div>
         ) : (
           <>
-            <div className="pp-response-code" hidden={resTab==='analysis'}>
+            {responsePreviewPending&&<div role="status" className="pp-response-warning">Formatting large response in background…</div>}
+            {largeText&&<div className="pp-response-warning">Large response · {plainPreview?'plain text preview':'syntax highlighting enabled'} <button type="button" aria-pressed={!plainPreview} onClick={()=>setHighlightResult(plainPreview?result:null)}>{plainPreview?'Enable highlighting':'Disable highlighting'}</button></div>}
+            <div className="pp-response-code">
               <Editor
                 readOnly
                 outputTools
                 defaultWrap={true}
                 value={responseText}
-                lang={resTab === 'headers' ? 'json' : languageFromMime(responseType)}
+                lang={resTab === 'headers' ? 'json' : plainPreview ? 'text' : languageFromMime(responseType)}
                 theme={isDark ? 'dark' : 'light'}
                 minHeight="250px"
               />
@@ -145,10 +157,10 @@ export function ResponsePane({
             {result.isBinary && <div className="pp-response-warning">Binary content displayed as Base64.</div>}
           </>
         )}
-      </div>
+      </div>}
 
       </>}
-      <div style={{display:mode!=='collapsed'&&resTab==='analysis'?'flex':'none',flex:1,minHeight:0,overflow:'auto'}}><ResponseAnalysis result={result} variableUi={variableUi}/></div>
+      {(analysisOpened||resTab==='analysis')&&<div style={{display:mode!=='collapsed'&&resTab==='analysis'?'flex':'none',flex:1,minHeight:0,overflow:'auto'}}><Suspense fallback={<div role="status">Opening Analysis…</div>}><ResponseAnalysis result={result} variableUi={variableUi} visible={mode!=='collapsed'&&resTab==='analysis'}/></Suspense></div>}
       {mode!=='collapsed'&&resTab==='visualize'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}>{visualDocument?.error?<p role="alert">{visualDocument.error}</p>:visualDocument?.html?<iframe title="Static response visualization" sandbox="" referrerPolicy="no-referrer" srcDoc={visualDocument.html} style={{width:'100%',minHeight:'280px',height:'100%',border:0,background:'#fff'}}/>:null}</div>}
       {mode!=='collapsed'&&resTab==='timeline' &&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><RequestTimeline result={result}/></div>}
       {mode!=='collapsed'&&resTab==='example-request'&&<div className="pp-panel-body pp-response-body" style={{overflow:'auto'}}><ExampleRequestPreview snapshot={result?.requestSnapshot}/></div>}

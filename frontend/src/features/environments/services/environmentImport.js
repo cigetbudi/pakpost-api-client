@@ -1,5 +1,5 @@
 import {brunoEnvironmentRows} from '../../import-export/services/brunoJson.js';
-import {insomniaV5Environments} from '../../import-export/services/insomniaV5.js';
+import {insomniaV5Environments} from '../../import-export/services/insomniaV5Core.js';
 import {insomniaCredentialName} from '../../import-export/services/insomniaCredentials.js';
 /** Offline environment import. Never evaluates scripts, uploads input, or resolves remote URLs. */
 import {normalizeHoppscotchVariables} from '../../import-export/services/hoppscotchCompat.js';

@@ -36,7 +36,7 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
     setSession(old=>previous?.contextKey===contextKey?rebaseCollectionValues(previous.values,next,old):next);
   },[contextKey,sessionBaseKey]);
   const sessionKeys=Object.keys(session).filter(k=>!rows.some(v=>v.key===k));
-  const savedChanged=JSON.stringify(rows)!==JSON.stringify(initial?.variables||[]);
+  const savedChanged=useMemo(()=>JSON.stringify(rows)!==JSON.stringify(initial?.variables||[]),[rows,initial]);
   const scriptsChanged=preScript!==(initial?.preScript||'')||postScript!==(initial?.postScript||'');
   const sessionChanged=Object.keys(session).length!==Object.keys(sessionBase).length||Object.entries(session).some(([key,value])=>!Object.hasOwn(sessionBase,key)||sessionBase[key]!==value);
   function updateRow(index,field,value){setRows(old=>old.map((r,i)=>{
@@ -75,6 +75,8 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
     };
     window.addEventListener('keydown',handler,true);return()=>window.removeEventListener('keydown',handler,true);
   });
+  // Preserve the draft hooks and dirty flags, but unmount hidden DOM/editors.
+  if(!active)return null;
   return <div className="pp-cv-dialog pp-cv-workbench-editor">
       <div className="dialog-top"><div><h2>{target?.name||'Collection'}</h2><p>Collection settings · {target?.scope==='workspace'?'Cloud Workspace':'Local'}</p></div><button className="icon-btn" aria-label="Close" onClick={close} disabled={blocked}><X size={17}/></button></div>
       <div className="pp-cv-tabs" role="tablist" aria-label="Collection settings">

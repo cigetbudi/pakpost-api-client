@@ -4,7 +4,7 @@ import {Check,ClipboardPaste,Copy,Download,FileJson,FileUp,Import,ShieldAlert,Up
 import {GENERATORS,generateCode} from '../services/requestTools';
 import {TextEditor} from './Editors';
 import {RetroSelect} from '../../../components/ui/RetroSelect';
-import {createSessionExport} from '../../import-export/services/importExport';
+import {createSessionExport} from '../../import-export/services/sessionFormats.js';
 import {exportCollectionByFormat} from '../../import-export/services/exportFormats';
 import {ImportDestinationPicker} from '../../../components/ui/ImportDestinationPicker';
 import {defaultStorageScope,allowedStorageScope,STORAGE_WORKSPACE} from '../../import-export/services/storageScope.js';

@@ -7,7 +7,7 @@ import {LocalCollectionBranch} from './LocalCollectionBranch.jsx';
 import {selectCloudItem} from '../services/cloudSelection.js';
 import {localTargetKey,localTargetFromKey,collectLocalVisibleKeys,MAX_LOCAL_BULK_ITEMS,localGroupDragDetails} from '../services/localBulkSelection.js';
 import {readExplorerRendering} from '../../settings/services/explorerRendering.js';
-import {filterCollectionTree,makeCollectionTree} from '../services/localCollections';
+import {createCollectionTreeCache} from '../services/localCollections';
 import {collectLocalExpansionKeys} from '../services/collectionExpansion';
 import {MenuActionItem} from '../../../components/ui/MenuActionItem';
 import {Dialog} from '../../../components/ui/WorkbenchPrimitives.jsx';
@@ -54,15 +54,9 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
   },[]);
   // Only opened collections build trees. Reuse each immutable Local request
   // array's tree until it changes, instead of rebuilding on every UI keystroke.
-  const treeCache = useRef(new WeakMap());
-  const cachedTree = (requests,folderDocs) => {
-    let cached = treeCache.current.get(requests);
-    if (!cached||cached.folderDocs!==folderDocs) {
-      cached={folderDocs,tree:makeCollectionTree(requests,folderDocs)};
-      treeCache.current.set(requests,cached);
-    }
-    return cached.tree;
-  };
+  const treeCache=useRef(null);
+  if(!treeCache.current)treeCache.current=createCollectionTreeCache();
+  const cachedTree=col=>treeCache.current(col.requests,col.folderDocs,col.name.toLowerCase().includes(search.toLowerCase())?'':search);
   const toggle=(key,defaultOpen=false)=>setExpanded(old=>({...old,[key]:!(old[key]??defaultOpen)}));
   useEffect(()=>{
     const reveal=event=>{const id=event.detail?.collectionId;
@@ -116,9 +110,10 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     }catch{/* Ignore malformed drops from outside the workbench. */}
     finally{endFolderDrag();endRequestDrag();}
   };
+  const matchingCollections=useMemo(()=>{const term=search.toLowerCase();return term?new Set(collections.filter(col=>(col.requests||[]).some(r=>`${r.name||r.requestName} ${r.url||''}`.toLowerCase().includes(term))).map(col=>col.id)):null;},[collections,search]);
   const collectionNodes=useMemo(()=>visibleCollectionNodes(collections,{sort:collectionSort,search,
     isOpen:col=>expanded[`collection:${col.id}`]===true,
-    requestMatches:col=>(col.requests||[]).some(r=>`${r.name||r.requestName} ${r.url||''}`.toLowerCase().includes(search.toLowerCase()))}),[collections,collectionSort,search,expanded]);
+    requestMatches:col=>matchingCollections?.has(col.id)||false}),[collections,collectionSort,search,expanded,matchingCollections]);
   const group=useCollectionGroup({collections,visibleIds:collectionNodes.map(n=>n.collection.id),scopeKey:`local:${search}`,onApply:operation=>onAction({...operation,action:operation.action==='delete'?'deleteCollectionGroup':'moveCollectionGroup'}),onNotice,onSelect:clearSelection});
   const denseTree=useMemo(()=>collectionNodes.reduce((count,{collection:col})=>
     count+(search||expanded[`collection:${col.id}`]===true?(col.requests||[]).length+Object.keys(col.folderDocs||{}).length:0),0)>=400,[collectionNodes,search,expanded]);
@@ -131,8 +126,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
       [[],...localFolderPaths(destinationCollection)]):[];
   const visibleKeys=()=>collectionNodes.flatMap(({collection:col})=>{
     if(!search&&expanded[`collection:${col.id}`]!==true)return [];
-    const raw=cachedTree(col.requests,col.folderDocs);
-    const tree=col.name.toLowerCase().includes(search.toLowerCase())?raw:filterCollectionTree(raw,search);
+    const tree=cachedTree(col);
     return collectLocalVisibleKeys(tree,col.id,expanded,search);
   });
   const choose=(event,item)=>{
@@ -208,8 +202,7 @@ export function LocalCollectionsTree({collections,search='',onOpen,onOpenExample
     {collectionNodes.map(({collection:col,depth})=>{
       const key=`collection:${col.id}`;const opened=!!search||expanded[key]===true;
       // Closed Local collections keep their expansion state, not a hidden DOM subtree.
-      const rawTree=opened?cachedTree(col.requests,col.folderDocs):null;
-      const tree=rawTree&&(col.name.toLowerCase().includes(search.toLowerCase())?rawTree:filterCollectionTree(rawTree,search));
+      const tree=opened?cachedTree(col):null;
       return <div key={col.id} className="pp-local-collection" onDragOver={e=>{if(isLocalDrag(e.dataTransfer)){e.preventDefault();e.dataTransfer.dropEffect='move';setDropTarget(key);}}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setDropTarget(old=>old===key?'':old);}} onDrop={e=>{
         if(isCollectionDrag(e.dataTransfer))return;
         e.preventDefault();e.stopPropagation();setDropTarget('');drop(e,col.id,[]);

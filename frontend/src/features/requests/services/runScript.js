@@ -1,10 +1,11 @@
+import {createSandboxWorker} from './sandboxPreparation.js';
 import {validateScriptInput} from './sandboxLimits.js';
 export async function runSandbox(code,phase,variables,request,response,localVariables={},collectionVariables={},iterationData={},iterationInfo={},legacyHelpers={},options={}) {
-  if(options.signal?.aborted)throw Error('Script execution cancelled');
-  if(!code?.trim())return {variables:{...options.globalVariables,...collectionVariables,...variables,...iterationData,...localVariables},globalVariables:{...options.globalVariables},environmentVariables:{...variables},collectionVariables:{...collectionVariables},localVariables:{...localVariables},logs:[],tests:[],error:null};
+  if(options.signal?.aborted){options.preparedWorker?.dispose();throw Error('Script execution cancelled');}
+  if(!code?.trim()){options.preparedWorker?.dispose();return {variables:{...options.globalVariables,...collectionVariables,...variables,...iterationData,...localVariables},globalVariables:{...options.globalVariables},environmentVariables:{...variables},collectionVariables:{...collectionVariables},localVariables:{...localVariables},logs:[],tests:[],error:null};}
   const input={code,phase,variables,request,response,localVariables,collectionVariables,iterationData,iterationInfo,legacyHelpers,globalVariables:options.globalVariables||{},dynamicValues:options.dynamicValues||{},allowScriptVault:typeof options.vaultOperation==='function',allowSavedRequest:typeof options.runRequest==='function',allowScriptHttp:typeof options.sendRequest==='function',allowScriptCookies:typeof options.cookieOperation==='function',cookieSnapshot:options.cookieSnapshot||{}};
-  validateScriptInput(input);
-  const worker=new Worker(new URL('./sandbox.worker.js',import.meta.url),{type:'module'});
+  try{validateScriptInput(input);}catch(error){options.preparedWorker?.dispose();throw error;}
+  const worker=options.preparedWorker?.take()||createSandboxWorker();
   const id=Date.now().toString(36);
   return new Promise((resolve,reject)=>{
     let settled=false,httpCalls=0,cookieCalls=0,savedCalls=0,vaultCalls=0;
@@ -13,7 +14,7 @@ export async function runSandbox(code,phase,variables,request,response,localVari
     const cancel=()=>finish(new Error('Script execution cancelled'));
     const finish=(error,value)=>{
       if(settled)return;
-      settled=true;clearTimeout(timeout);clearTimeout(operationTimeout);options.signal?.removeEventListener('abort',cancel);operation.abort();worker.terminate();
+      settled=true;clearTimeout(timeout);clearTimeout(operationTimeout);options.signal?.removeEventListener('abort',cancel);operation.abort();worker.onmessage=worker.onerror=worker.onmessageerror=null;worker.terminate();
       if(error)reject(error);else resolve(value);
     };
     const timeout=setTimeout(()=>finish(new Error('Script worker timed out.')),9000);

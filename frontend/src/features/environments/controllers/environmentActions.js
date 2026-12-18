@@ -17,7 +17,7 @@ export function createEnvironmentActions(dependencies) {
   }
   async function importEnvironmentFile(sourceText,requestedDestination){
     let doc;
-    try{doc=JSON.parse(sourceText)}catch{const {parseInsomniaYaml}=await import('../../import-export/services/insomniaV5.js');doc=parseInsomniaYaml(sourceText);}
+    try{doc=JSON.parse(sourceText)}catch{const {parseInsomniaYaml}=await import('../../import-export/services/insomniaYaml.js');doc=parseInsomniaYaml(sourceText);}
     const imported=parseEnvironmentDocument(doc);
     if(!imported?.length)throw Error('No supported environments found. Choose a Postman, Hoppscotch, Bruno or Insomnia v4/v5 environment export.');
     const destination=allowedStorageScope(!!token,requestedDestination);

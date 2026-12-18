@@ -1,9 +1,9 @@
 import {exportBrunoCollection,exportBrunoEnvironment} from './brunoJson.js';
 import {exportHoppscotchCollection,exportHoppscotchEnvironment} from './hoppscotchExport.js';
 /** Small, dependency-free exporters. Never send data to a remote conversion service. */
-import {createPostmanCollection,createLocalPostmanExport,safeExportDraft} from './importExport.js';
+import {createPostmanCollection,createLocalPostmanExport,safeExportDraft} from './postmanExport.js';
 import {exportInsomniaV4Collection} from './portableFormats.js';
-import {exportInsomniaV5Collection,exportInsomniaV5Environment} from './insomniaV5.js';
+import {exportInsomniaV5Collection,exportInsomniaV5Environment} from './insomniaV5Core.js';
 import {insomniaEnvironmentData} from './insomniaCredentials.js';
 
 const safeName = name => String(name || 'Pakpost export').replace(/[^a-z0-9_-]+/gi,'_').slice(0,90);

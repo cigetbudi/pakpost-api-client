@@ -2,11 +2,13 @@ import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
+import {packLibrarySource} from './pack-sandbox-library.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const require=createRequire(import.meta.url);
 // These are build-time dependencies only. The generated code is a string which
 // is evaluated inside QuickJS, never imported/evaluated as host JS.
 const entries={lodash:'lodash',moment:'moment',chai:'chai',ajv:'ajv','ajv-formats':'ajv-formats',tv4:'tv4',xml2js:'xml2js',cheerio:'cheerio',handlebars:'handlebars/dist/handlebars.js',buffer:'buffer',uuid:'uuid','csv-parse/sync':'csv-parse/sync',path:'path-browserify',url:'url/',punycode:'punycode/',querystring:'querystring-es3',assert:'assert/',events:'events/',util:'util/',string_decoder:'string_decoder/',stream:'stream-browserify',timers:'timers-browserify','@faker-js/faker':'@faker-js/faker/locale/en','moment-timezone':'moment-timezone'};
+const packedCryptoSource=()=>packLibrarySource(readFileSync(require.resolve('crypto-js/crypto-js.js'),'utf8'));
 const versions=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).dependencies;
 let cached;
 export function buildSandboxLibrarySources(){
@@ -24,5 +26,5 @@ export function buildSandboxLibrarySources(){
 }
 export function sandboxLibraryPlugin(){
   const id='virtual:pakpost-sandbox-libraries',resolved='\0'+id;
-  return {name:'pakpost-sandbox-libraries',resolveId(value){if(value===id)return resolved;},async load(value){if(value===resolved)return 'export default '+JSON.stringify(await buildSandboxLibrarySources())+'; export const versions='+JSON.stringify(Object.fromEntries(Object.keys(entries).filter(key=>versions[key]).map(key=>[key,versions[key]])))+';';}};
+  return {name:'pakpost-sandbox-libraries',resolveId(value){if(value===id)return resolved;},async load(value){if(value===resolved)return 'export default '+JSON.stringify(Object.fromEntries(Object.entries(await buildSandboxLibrarySources()).map(([name,source])=>[name,packLibrarySource(source)])))+'; export const cryptoSource='+JSON.stringify(packedCryptoSource())+'; export const versions='+JSON.stringify(Object.fromEntries(Object.keys(entries).filter(key=>versions[key]).map(key=>[key,versions[key]])))+';';}};
 }

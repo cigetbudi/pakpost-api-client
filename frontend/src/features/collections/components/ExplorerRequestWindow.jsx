@@ -15,6 +15,7 @@ export function ExplorerRequestWindow({rows,enabled,renderRow,cloudKeys=null}){
 function WindowedRows({rows,renderRow,cloudKeys}){
   const anchorRef=useRef(null),scheduleRef=useRef(null),pointerPin=useRef(null);
   const keyIndex=useMemo(()=>new Map(rows.map((row,index)=>[String(row.windowKey??row.id),index])),[rows]);
+  const cloudIndex=useMemo(()=>{const map=new Map();if(cloudKeys)rows.forEach((row,index)=>{for(const key of [String(row.id),`request:${row.id}`])if(!map.has(key))map.set(key,index);});return map;},[rows,cloudKeys]);
   const [windowState,setWindowState]=useState({height:28,segments:[]});
   const measured=useRef(windowState);
   useLayoutEffect(()=>{
@@ -59,7 +60,7 @@ function WindowedRows({rows,renderRow,cloudKeys}){
     if(!root)return;
     return registerExplorerNavigationWindow(anchor,{
       count:rows.length,
-      indexForCloudKey:key=>rows.findIndex(row=>String(row.id)===key||`request:${row.id}`===key),
+      indexForCloudKey:key=>cloudKeys?(cloudIndex.get(key)??-1):rows.findIndex(row=>String(row.id)===key||`request:${row.id}`===key),
       focus(index){
         if(index<0||index>=rows.length||!anchor.isConnected)return false;
         const find=()=>anchor.querySelector(`[data-pp-window-index="${index}"]`)?.querySelector(EXPLORER_ROW);
@@ -79,7 +80,7 @@ function WindowedRows({rows,renderRow,cloudKeys}){
         return focusExplorerRow(target);
       },
     });
-  },[rows,keyIndex]);
+  },[rows,keyIndex,cloudKeys,cloudIndex]);
   const {height,segments}=windowState;
   // After a filter/delete, a previously committed range may exceed the new count.
   // Clamp it before rendering; the layout effect recalculates the new window.

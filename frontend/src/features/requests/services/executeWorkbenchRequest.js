@@ -10,6 +10,7 @@ import {captureRequestExample} from './requestExampleSnapshot.js';
 import {applyScriptRequest} from './applyScriptRequest.js';
 import {effectiveHeaders} from './effectiveHeaders.js';
 import { runSandbox } from './runScript.js';
+import {prepareSandboxWorker} from './sandboxPreparation.js';
 import {runCollectionPhase} from '../../collections/services/collectionScripts.js';
 import { postmanRequestSnapshot } from './postmanCompat.js';
 import { languageFromMime, syntaxProblem, resolveVars } from './requestTools.js';
@@ -35,7 +36,9 @@ export async function executeWorkbenchRequest({
   let variables = { ...environmentValues };
   let globalVars={...globalValues};
   let allowedOrigin=null,cookieApi=null,httpPolicy=null,runRequest;
-  let vaultOperation;
+  let vaultOperation,preparedPre,preparedPost;
+  // Start a pristine worker while awaiting collection settings, not while idle.
+  const prepare=()=>sandbox===runSandbox&&typeof Worker==='function'?prepareSandboxWorker(signal):null;
   const scriptOptions=(response,actualUrl,hasScript=true)=>({signal,...(vaultOperation?{vaultOperation}:{}),...(runRequest?{runRequest}:{}),...(cookieApi?{cookieSnapshot:cookieApi.snapshot(response,actualUrl),cookieOperation:(...args)=>{if(!isCurrent())throw Error('Request cancelled');return cookieApi.call(...args);}}:{}),globalVariables:globalVars,dynamicValues:hasScript?dynamicScriptValues(dynamicScope):{},...(allowedOrigin?{sendRequest:async (config,active=()=>true,operationSignal)=>{
     if(!isCurrent())throw Error('Request cancelled');
     const command=httpPolicy(config);
@@ -53,6 +56,7 @@ export async function executeWorkbenchRequest({
     return fault;
   };
   try {
+    if(preScript?.trim()&& (loadCollectionSettings||loadCollectionValues))preparedPre=prepare();
     if (loadCollectionSettings) {
       const settings=await loadCollectionSettings();
       collectionVars=settings.values;
@@ -93,7 +97,8 @@ export async function executeWorkbenchRequest({
       method, url, params, formFields,
       headers: Object.fromEntries(rows.filter(x => x.key?.trim() && x.enabled !== false).map(x => [x.key.trim(), x.value])),
       body: languageFromMime(format) === 'json' ? stripJsonComments(body) : body, format,
-    }, dynamicVariableScope(resolvedScriptVariables({...globalVars,...collectionVars}, variables),dynamicScope)), null, {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, {}, scriptOptions(undefined,undefined,Boolean(collectionPre.trim()||preScript?.trim())));
+    }, dynamicVariableScope(resolvedScriptVariables({...globalVars,...collectionVars}, variables),dynamicScope)), null, {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, {}, {...scriptOptions(undefined,undefined,Boolean(collectionPre.trim()||preScript?.trim())),preparedWorker:preparedPre});
+    preparedPre?.dispose();preparedPre=null;
     timeline.mark('pre');
     if (pre.error) {
       pre.logs?.forEach(line => trace(scriptConsoleLevel(line), 'pre-script', line));
@@ -130,6 +135,7 @@ export async function executeWorkbenchRequest({
     const sentHeaders=effectiveHeaders(command,rows,pre.requestHeaderOverrides,request.auth,variables);
     timeline.mark('prepare');
     const requestSnapshot=captureRequestExample(command,request.auth,variables);
+    if(collectionPost.trim()||postScript?.trim())preparedPost=prepare();
     const response = await dispatch(command,transportTicket);
     timeline.mark('transport');
     trace(response.statusCode >= 400 ? 'warn' : 'info', 'network', 'HTTP response received',
@@ -138,7 +144,7 @@ export async function executeWorkbenchRequest({
     try {
       if (!isCurrent()) throw new Error('Request cancelled: account changed');
       const post = await runCollectionPhase(sandbox,collectionPost,postScript, 'post', pre.environmentVariables || environmentValues,
-        command, response, pre.localVariables || {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, pre.legacyHelpers || {}, scriptOptions(response,command.url,Boolean(collectionPost.trim()||postScript?.trim())));
+        command, response, pre.localVariables || {}, collectionVars, {}, {requestName:request.requestName,requestId:request.requestId}, pre.legacyHelpers || {}, {...scriptOptions(response,command.url,Boolean(collectionPost.trim()||postScript?.trim())),preparedWorker:preparedPost});
       logs.push(...post.logs.map(line => 'POST: ' + line));
       tests.push(...post.tests);
       post.logs.forEach(line => trace(scriptConsoleLevel(line), 'post-script', line));
@@ -180,5 +186,5 @@ export async function executeWorkbenchRequest({
       if (error?.[key] !== undefined) fault[key] = error[key];
     }
     throw fault;
-  }
+  }finally{preparedPre?.dispose();preparedPost?.dispose();}
 }
