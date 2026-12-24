@@ -50,6 +50,7 @@ public static class PersistenceServiceExtensions
         services.AddScoped<IWorkspaceCapacity, WorkspaceCapacity>();
         services.AddScoped<IWorkspaceInvitationRepository, WorkspaceInvitationRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
+        services.AddScoped<IProtocolLibraryRepository, ProtocolLibraryRepository>();
         services.AddScoped<ICollectionFolderRepository, CollectionFolderRepository>();
         services.AddScoped<ISavedRequestRepository, SavedRequestRepository>();
         services.AddScoped<ISavedRequestRevisionRepository, SavedRequestRevisionRepository>();

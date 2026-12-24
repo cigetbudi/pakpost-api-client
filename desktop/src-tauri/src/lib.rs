@@ -36,6 +36,8 @@ pub fn run() {
             remote::disconnect_remote,
             database::load_local_collections,
             database::save_local_collections,
+            database::load_local_protocol_library,
+            database::save_local_protocol_library,
             database::load_local_environments,
             database::save_local_environments,
             database::load_local_history,

@@ -14,7 +14,8 @@ if (execute == dryRun || args.Length != 3 ||
         "Usage: --dry-run|--execute --expect-database <database-name> " +
         "(set ConnectionStrings__Postgres, WorkspaceRotation__OldMasterKey, " +
         "WorkspaceRotation__OldMasterKeyId, WorkspaceRotation__NewMasterKey, " +
-        "WorkspaceRotation__NewMasterKeyId, WorkspaceRotation__ExpectedWorkspaces)");
+        "WorkspaceRotation__NewMasterKeyId, WorkspaceRotation__ExpectedWorkspaces, " +
+        "WorkspaceRotation__ExpectedProtocolLibraries and WorkspaceRotation__ExpectedProtocolRevisions if respective tables exist)");
     return 2;
 }
 
@@ -97,9 +98,82 @@ try
             WorkspaceKeyRewrap.Rewrap(row.WorkspaceId, oldId, row.WrappedKey, oldCrypto, newCrypto)));
     }
 
+    // The protocol table is additive. Support databases that predate its migration,
+    // but never silently skip an existing table or a malformed protocol envelope.
+    var protocolUpdates = new List<(Guid WorkspaceId, string Protocol, int Revision, string NewWrappedKey, bool Archived)>();
+    bool hasProtocolTable;
+    await using (var exists = new NpgsqlCommand(
+        "SELECT to_regclass('collection.protocol_libraries') IS NOT NULL", connection, transaction))
+        hasProtocolTable = (bool)(await exists.ExecuteScalarAsync() ?? false);
+    if (hasProtocolTable)
+    {
+        var expectedLibraries = int.Parse(Required("WorkspaceRotation__ExpectedProtocolLibraries"));
+        if (expectedLibraries < 0) throw new InvalidOperationException("Invalid expected protocol library count");
+        await using (var tableLock = new NpgsqlCommand(
+            "LOCK TABLE collection.protocol_libraries IN SHARE ROW EXCLUSIVE MODE", connection, transaction))
+            await tableLock.ExecuteNonQueryAsync();
+        await using (var command = new NpgsqlCommand("""
+            SELECT "WorkspaceId", "Protocol", "Revision", "MasterKeyId", "WrappedKey", "Ciphertext"
+            FROM collection.protocol_libraries
+            ORDER BY "WorkspaceId", "Protocol" FOR UPDATE
+            """, connection, transaction))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                var workspaceId = reader.GetGuid(0);
+                var protocol = reader.GetString(1);
+                var revision = reader.GetInt32(2);
+                var envelope = new ProtocolLibraryEnvelope(reader.GetString(3), reader.GetString(4), reader.GetString(5));
+                protocolUpdates.Add((workspaceId, protocol, revision,
+                    oldCrypto.RewrapProtocolLibrary(workspaceId, protocol, revision, envelope, newCrypto), false));
+            }
+        }
+        if (protocolUpdates.Count != expectedLibraries)
+            throw new InvalidOperationException("Protocol library count mismatch; rotation aborted");
+    }
+    else if (Environment.GetEnvironmentVariable("WorkspaceRotation__ExpectedProtocolLibraries") is { Length: > 0 } expected
+        && int.Parse(expected) != 0)
+        throw new InvalidOperationException("Expected protocol libraries but schema is absent");
+
+    bool hasRevisionTable;
+    await using (var exists = new NpgsqlCommand(
+        "SELECT to_regclass('collection.protocol_library_revisions') IS NOT NULL", connection, transaction))
+        hasRevisionTable = (bool)(await exists.ExecuteScalarAsync() ?? false);
+    if (hasRevisionTable)
+    {
+        var expectedRevisions = int.Parse(Required("WorkspaceRotation__ExpectedProtocolRevisions"));
+        if (expectedRevisions < 0) throw new InvalidOperationException("Invalid expected protocol revision count");
+        await using (var tableLock = new NpgsqlCommand(
+            "LOCK TABLE collection.protocol_library_revisions IN SHARE ROW EXCLUSIVE MODE", connection, transaction))
+            await tableLock.ExecuteNonQueryAsync();
+        await using (var command = new NpgsqlCommand("""
+            SELECT "WorkspaceId", "Protocol", "Revision", "MasterKeyId", "WrappedKey", "Ciphertext"
+            FROM collection.protocol_library_revisions
+            ORDER BY "WorkspaceId", "Protocol", "Revision" FOR UPDATE
+            """, connection, transaction))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                var workspaceId = reader.GetGuid(0);
+                var protocol = reader.GetString(1);
+                var revision = reader.GetInt32(2);
+                var envelope = new ProtocolLibraryEnvelope(reader.GetString(3), reader.GetString(4), reader.GetString(5));
+                protocolUpdates.Add((workspaceId, protocol, revision,
+                    oldCrypto.RewrapProtocolLibrary(workspaceId, protocol, revision, envelope, newCrypto), true));
+            }
+        }
+        if (protocolUpdates.Count(x => x.Archived) != expectedRevisions)
+            throw new InvalidOperationException("Protocol revision count mismatch; rotation aborted");
+    }
+    else if (Environment.GetEnvironmentVariable("WorkspaceRotation__ExpectedProtocolRevisions") is { Length: > 0 } expectedHistory
+        && int.Parse(expectedHistory) != 0)
+        throw new InvalidOperationException("Expected protocol revisions but schema is absent");
+
     if (!execute)
     {
-        Console.WriteLine($"DRY RUN OK: {rows.Count} Workspace DEKs verified; database '{expectedDatabase}'. No writes.");
+        Console.WriteLine($"DRY RUN OK: {rows.Count} Workspace DEKs and {protocolUpdates.Count} Protocol DEKs verified; database '{expectedDatabase}'. No writes.");
         await transaction.RollbackAsync();
         return 0;
     }
@@ -119,8 +193,27 @@ try
             throw new InvalidOperationException("Concurrent change detected; rolling back rotation");
     }
 
+    foreach (var update in protocolUpdates)
+    {
+        // This identifier is chosen from two fixed table names, never from input.
+        var table = update.Archived ? "collection.protocol_library_revisions" : "collection.protocol_libraries";
+        await using var command = new NpgsqlCommand($"""
+            UPDATE {table}
+            SET "MasterKeyId" = @new_id, "WrappedKey" = @wrapped
+            WHERE "WorkspaceId" = @workspace_id AND "Protocol" = @protocol AND "Revision" = @revision AND "MasterKeyId" = @old_id
+            """, connection, transaction);
+        command.Parameters.AddWithValue("new_id", newId);
+        command.Parameters.AddWithValue("wrapped", update.NewWrappedKey);
+        command.Parameters.AddWithValue("workspace_id", update.WorkspaceId);
+        command.Parameters.AddWithValue("protocol", update.Protocol);
+        command.Parameters.AddWithValue("revision", update.Revision);
+        command.Parameters.AddWithValue("old_id", oldId);
+        if (await command.ExecuteNonQueryAsync() != 1)
+            throw new InvalidOperationException("Concurrent protocol change detected; rolling back rotation");
+    }
+
     await transaction.CommitAsync();
-    Console.WriteLine($"COMMITTED: {updates.Count} Workspace DEKs rewrapped in '{expectedDatabase}'. " +
+    Console.WriteLine($"COMMITTED: {updates.Count} Workspace DEKs and {protocolUpdates.Count} Protocol DEKs rewrapped in '{expectedDatabase}'. " +
         "Deploy the NEW master key AND its ID together before restarting the API.");
     return 0;
 }

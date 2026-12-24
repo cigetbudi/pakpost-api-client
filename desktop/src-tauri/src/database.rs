@@ -1,4 +1,4 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -304,4 +304,218 @@ pub fn save_local_history(app: tauri::AppHandle, snapshot: Value) -> Result<(), 
     let conn = open_db(&app)?;
     conn.execute("INSERT INTO local_state(key,json,updated_at) VALUES('history',?1,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET json=excluded.json,updated_at=CURRENT_TIMESTAMP", params![json]).map_err(|e|e.to_string())?;
     Ok(())
+}
+
+// Protocol templates use a separate bounded library per local account/protocol.
+// The legacy WebView copy is retained by the client as a recovery backup.
+const MAX_PROTOCOL_LIBRARY: usize = 1024 * 1024;
+fn protocol_scope(account: &str, protocol: &str) -> Result<(), String> {
+    if !matches!(protocol, "graphql" | "websocket" | "grpc" | "sse") || account.is_empty() || account.len() > 128 || !account.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err("Invalid local protocol scope".into());
+    }
+    Ok(())
+}
+fn protocol_ref(value: &str) -> bool {
+    value.strip_prefix("{{").and_then(|s| s.strip_suffix("}}"))
+        .is_some_and(|s| { let s = s.trim(); !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')) })
+}
+fn validate_protocol_settings(protocol: &str, mode: &str, raw: &str) -> Result<(), String> {
+    let settings: Value = serde_json::from_str(raw).map_err(|_| "Invalid protocol settings")?;
+    let s = settings.as_object().ok_or("Invalid protocol settings")?;
+    if s.len()!=4 { return Err("Invalid protocol settings".into()); }
+    for key in ["preScript", "postScript"] {
+        if s.get(key).and_then(Value::as_str).map_or(true, |v| v.encode_utf16().count()>32768) { return Err("Invalid protocol script".into()); }
+    }
+    let rows=s.get("rows").and_then(Value::as_array).ok_or("Invalid headers")?;
+    if rows.len()>64 || (protocol=="websocket" && !rows.is_empty()) { return Err("Invalid headers".into()); }
+    let header_name=|v: &str| v.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+.^_`|~-".contains(&b));
+    for row in rows {
+        let r=row.as_object().ok_or("Invalid header row")?;
+        let key=r.get("key").and_then(Value::as_str).ok_or("Invalid header key")?;
+        let value=r.get("value").and_then(Value::as_str).ok_or("Invalid header value")?;
+        let reference=if let Some((scheme, tail))=value.split_once(' ') { if ["bearer","basic","token"].contains(&scheme.to_ascii_lowercase().as_str()) { tail.trim_start() } else { value } } else { value };
+        if r.len()!=4 || key.len()>200 || !header_name(key) || value.encode_utf16().count()>8192 || (!value.is_empty()&&!protocol_ref(reference)) || r.get("enabled").and_then(Value::as_bool).is_none() || r.get("description").and_then(Value::as_str).map_or(true, |v| v.encode_utf16().count()>512) { return Err("Invalid header row".into()); }
+    }
+    let auth=s.get("auth").and_then(Value::as_object).ok_or("Invalid authorization")?;
+    let kind=auth.get("authType").and_then(Value::as_str).ok_or("Invalid authorization")?;
+    let location=auth.get("apiKeyIn").and_then(Value::as_str).ok_or("Invalid authorization")?;
+    let name=auth.get("apiKeyName").and_then(Value::as_str).ok_or("Invalid authorization")?;
+    if auth.len()!=7 || !matches!(kind,"none"|"bearer"|"basic"|"apiKey") || !matches!(location,"header"|"query") || name.len()>120 || !header_name(name) || (protocol=="websocket"&&kind!="none") || (mode=="subscription"&&kind=="apiKey"&&location=="query") { return Err("Invalid authorization".into()); }
+    for key in ["bearerToken","basicUsername","basicPassword","apiKeyValue"] {
+        let v=auth.get(key).and_then(Value::as_str).ok_or("Invalid credential")?;
+        if v.encode_utf16().count()>8192 || (!v.is_empty()&&!protocol_ref(v)) { return Err("Literal credentials cannot be saved".into()); }
+    }
+    Ok(())
+}
+fn validate_protocol_document(protocol: &str, document: &str) -> Result<(), String> {
+    if document.len() > MAX_PROTOCOL_LIBRARY { return Err("Protocol library exceeds 1 MiB".into()); }
+    let value: Value = serde_json::from_str(document).map_err(|_| "Invalid protocol document")?;
+    let version = value.get("version").and_then(Value::as_u64);
+    if !matches!(version, Some(1) | Some(2) | Some(3) | Some(4) | Some(6)) || value.get("protocol").and_then(Value::as_str) != Some(protocol) || value.as_object().map_or(true, |o| o.len() != 4) { return Err("Invalid protocol document".into()); }
+    let requests = value.get("requests").and_then(Value::as_array).ok_or("Invalid protocol requests")?;
+    let collections = value.get("collections").and_then(Value::as_array).ok_or("Invalid protocol collections")?;
+    if requests.len() > 200 || collections.len() > 200 { return Err("Protocol collection limit exceeded".into()); }
+    let common = ["id", "name", "collection", "folder", "url"];
+    let extras: &[&str] = match protocol { "graphql" => &["headers", "query", "variables", "operation", "mode", "token"], "websocket" => &["message"], "sse" => &["headers", "token"], "grpc" => &["headers", "token", "method", "protobuf"], _ => return Err("Invalid protocol".into()) };
+    for record in requests {
+        let obj = record.as_object().ok_or("Invalid protocol request")?;
+        let has_examples = matches!(version, Some(2) | Some(3) | Some(4) | Some(6));
+        let has_settings = matches!(version, Some(3) | Some(4) | Some(6));
+        let has_docs = version == Some(6);
+        if obj.len() != common.len() + extras.len() + (if has_examples { 1 } else { 0 }) + (if has_settings { 1 } else { 0 }) + (if has_docs { 1 } else { 0 }) || obj.iter().any(|(key,v)| if has_examples && key == "responseExamples" { !v.is_array() } else if has_settings && key == "settings" { !v.is_string() } else if has_docs && key == "documentation" { v.as_str().map_or(true, |s| s.encode_utf16().count()>16000) } else { (!common.contains(&key.as_str()) && !extras.contains(&key.as_str())) || !v.is_string() }) { return Err("Unsupported protocol request fields".into()); }
+        if has_settings { validate_protocol_settings(protocol, record.get("mode").and_then(Value::as_str).unwrap_or(""), record.get("settings").and_then(Value::as_str).ok_or("Invalid protocol settings")?)?; }
+        if has_examples {
+            let examples = record.get("responseExamples").and_then(Value::as_array).ok_or("Invalid response examples")?;
+            if examples.len() > 15 { return Err("Too many response examples".into()); }
+            let mut ids = std::collections::HashSet::new(); let mut names = std::collections::HashSet::new();
+            for ex in examples {
+                let fields = ex.as_object().ok_or("Invalid response example")?;
+                let id = ex.get("id").and_then(Value::as_str).ok_or("Invalid example id")?;
+                let name = ex.get("name").and_then(Value::as_str).ok_or("Invalid example name")?;
+                let label = ex.get("label").and_then(Value::as_str).ok_or("Invalid example label")?;
+                let body = ex.get("body").and_then(Value::as_str).ok_or("Invalid example body")?;
+                let status = ex.get("statusCode").and_then(Value::as_u64).ok_or("Invalid example status")?;
+                let snapshot = ex.get("requestSnapshot");
+                if let Some(value) = snapshot {
+                    if !has_settings || protocol!="graphql" { return Err("Unsupported request snapshot".into()); }
+                    let v=value.as_object().ok_or("Invalid request snapshot")?;
+                    let url=v.get("url").and_then(Value::as_str).ok_or("Invalid snapshot URL")?;
+                    let headers=v.get("headerNames").and_then(Value::as_array).ok_or("Invalid snapshot headers")?;
+                    if v.len()!=3 || url.len()>8192 || !(url.starts_with("http://")||url.starts_with("https://")) || url.contains(['?','#','\\']) || url.split_once("://").is_some_and(|(_,rest)|rest.split('/').next().unwrap_or("").contains('@')) || v.get("body").and_then(Value::as_str).map_or(true,|b|b.encode_utf16().count()>64000) || headers.len()>64 || headers.iter().any(|h| h.as_str().map_or(true,|k|k.is_empty()||k.len()>200||!k.bytes().all(|b| b.is_ascii_alphanumeric()||b"!#$%&'*+.^_`|~-".contains(&b)))) {return Err("Invalid request snapshot".into());}
+                }
+                if fields.len()!=5+(if snapshot.is_some() {1} else {0}) || id.is_empty() || id.len()>80 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b==b'-' || b==b'_') || !ids.insert(id) || name.is_empty() || name.trim()!=name || name.encode_utf16().count()>140 || name.chars().any(char::is_control) || !names.insert(name.to_lowercase()) || label.is_empty() || label.trim()!=label || label.encode_utf16().count()>128 || label.chars().any(char::is_control) || body.encode_utf16().count()>64000 || (status!=0 && !(100..=599).contains(&status)) {return Err("Invalid response example".into());}
+            }
+        }
+        if let Some(token) = record.get("token").and_then(Value::as_str) { if !token.is_empty() && !protocol_ref(token) { return Err("Literal credentials cannot be saved".into()); } }
+        if let Some(raw) = record.get("headers").and_then(Value::as_str) {
+            let h: Value = serde_json::from_str(raw).map_err(|_| "Invalid headers")?;
+            let headers = h.as_object().ok_or("Invalid headers")?;
+            if headers.len() > 64 { return Err("Too many headers".into()); }
+            for v in headers.values() {
+                let text = v.as_str().ok_or("Invalid header")?;
+                let reference = if let Some((scheme, tail)) = text.split_once(' ') { if ["bearer", "basic", "token"].contains(&scheme.to_ascii_lowercase().as_str()) { tail.trim_start() } else { text } } else { text };
+                if !protocol_ref(reference) { return Err("Literal headers cannot be saved".into()); }
+            }
+        }
+        // Do not store literal credentials in the authority or query. The JS
+        // template validator also checks hierarchy, URL schemes and all fields.
+        let raw = record.get("url").and_then(Value::as_str).ok_or("Invalid URL")?;
+        if raw.contains('#') || raw.contains('\\') || raw.chars().any(char::is_control) { return Err("Invalid URL".into()); }
+        if let Some((_, rest)) = raw.split_once("://") { if rest.split(['/', '?']).next().unwrap_or("").contains('@') { return Err("Embedded URL credentials cannot be saved".into()); } }
+        if let Some((_, query)) = raw.split_once('?') { for pair in query.split('&') { if let Some((_, v)) = pair.split_once('=') { if !v.is_empty() && !protocol_ref(v) { return Err("Literal URL query values cannot be saved".into()); } } } }
+    }
+    for col in collections {
+        let obj = col.as_object().ok_or("Invalid protocol collection")?;
+        if obj.len() != (if version == Some(6) {8} else if version == Some(4) {6} else {5}) || obj.keys().any(|k| !matches!(k.as_str(), "id" | "name" | "parentCollectionId" | "sortOrder" | "folders") && !(matches!(version, Some(4) | Some(6)) && k == "variables") && !(version == Some(6) && matches!(k.as_str(), "documentation" | "folderDocumentation"))) || col.get("id").and_then(Value::as_str).is_none() || col.get("name").and_then(Value::as_str).is_none() || col.get("folders").and_then(Value::as_array).is_none() { return Err("Invalid protocol collection".into()); }
+        if version == Some(6) {
+            let notes = col.get("folderDocumentation").and_then(Value::as_array).ok_or("Invalid folder documentation")?;
+            let paths = col.get("folders").and_then(Value::as_array).ok_or("Invalid folders")?;
+            let mut seen = std::collections::HashSet::new();
+            if notes.len()>200 || col.get("documentation").and_then(Value::as_str).map_or(true, |s| s.encode_utf16().count()>16000) { return Err("Invalid documentation".into()); }
+            for note in notes {
+                let path = note.get("path").and_then(Value::as_array).ok_or("Invalid documentation path")?;
+                let serialized = serde_json::to_string(path).map_err(|_| "Invalid documentation path")?;
+                if path.is_empty() || path.len()>12 || !paths.iter().any(|p| p.as_array()==Some(path)) || !seen.insert(serialized) || note.as_object().map_or(true, |o| o.len()!=2) || note.get("text").and_then(Value::as_str).map_or(true, |s| s.encode_utf16().count()>16000) { return Err("Invalid folder documentation".into()); }
+            }
+        }
+        if matches!(version, Some(4) | Some(6)) {
+            let vars = col.get("variables").and_then(Value::as_array).ok_or("Invalid collection variables")?;
+            if vars.len() > 100 { return Err("Too many collection variables".into()); }
+            let mut keys = std::collections::HashSet::new();
+            for row in vars {
+                let key = row.get("key").and_then(Value::as_str).ok_or("Invalid variable key")?;
+                let val = row.get("value").and_then(Value::as_str).ok_or("Invalid variable value")?;
+                let secret = row.get("isSecret").and_then(Value::as_bool).ok_or("Invalid variable secret flag")?;
+                let lowered = key.to_ascii_lowercase();
+                let sensitive = ["token","passwd","password","secret","authorization","credential","bearer","jwt","apikey","api_key","privatekey","private_key"].iter().any(|part| lowered.contains(*part));
+                if row.as_object().map_or(true, |o| o.len()!=3) || key.is_empty() || key.len()>120 || !key.as_bytes().first().is_some_and(|b| b.is_ascii_alphabetic() || *b==b'_') || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b==b'_') || !keys.insert(key.to_ascii_lowercase()) || val.encode_utf16().count()>8192 || ((secret || sensitive) && !val.is_empty()) { return Err("Invalid collection variable".into()); }
+            }
+        }
+    }
+    Ok(())
+}
+fn ensure_protocol_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch("CREATE TABLE IF NOT EXISTS local_protocol_libraries (account TEXT NOT NULL, protocol TEXT NOT NULL, revision INTEGER NOT NULL, document TEXT NOT NULL, PRIMARY KEY(account,protocol));").map_err(|e| e.to_string())
+}
+fn read_protocol_library(conn: &Connection, account: &str, protocol: &str) -> Result<Option<Value>, String> {
+    protocol_scope(account, protocol)?;
+    ensure_protocol_schema(conn)?;
+    match conn.query_row("SELECT revision,document FROM local_protocol_libraries WHERE account=?1 AND protocol=?2", params![account,protocol], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?))) {
+        Ok((revision,document)) => { validate_protocol_document(protocol,&document)?; Ok(Some(serde_json::json!({"revision":revision,"document":document}))) },
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+fn write_protocol_library(conn: &mut Connection, account: &str, protocol: &str, revision: i64, document: &str) -> Result<Value, String> {
+    protocol_scope(account, protocol)?;
+    validate_protocol_document(protocol, document)?;
+    if !(0..2147483647).contains(&revision) { return Err("Invalid protocol revision".into()); }
+    ensure_protocol_schema(conn)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+    if revision != 0 {
+        let previous: Option<String> = tx.query_row("SELECT document FROM local_protocol_libraries WHERE account=?1 AND protocol=?2 AND revision=?3", params![account,protocol,revision], |row| row.get(0)).optional().map_err(|e| e.to_string())?;
+        if previous.as_ref().and_then(|s| serde_json::from_str::<Value>(s).ok()).and_then(|v| v.get("version").and_then(Value::as_u64)) == Some(6) && serde_json::from_str::<Value>(document).ok().and_then(|v| v.get("version").and_then(Value::as_u64)) != Some(6) { return Err("Update PakPost before saving this library".into()); }
+    }
+    let changed = if revision == 0 {
+        tx.execute("INSERT INTO local_protocol_libraries(account,protocol,revision,document) VALUES(?1,?2,1,?3) ON CONFLICT(account,protocol) DO NOTHING",params![account,protocol,document])
+    } else {
+        tx.execute("UPDATE local_protocol_libraries SET revision=revision+1,document=?3 WHERE account=?1 AND protocol=?2 AND revision=?4",params![account,protocol,document,revision])
+    }.map_err(|e| e.to_string())?;
+    if changed != 1 { return Err("Local protocol revision changed; reload before saving".into()); }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"revision":revision+1,"document":document}))
+}
+#[tauri::command]
+pub async fn load_local_protocol_library(app: tauri::AppHandle, account: String, protocol: String) -> Result<Option<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || read_protocol_library(&open_db(&app)?,&account,&protocol)).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn save_local_protocol_library(app: tauri::AppHandle, account: String, protocol: String, revision: i64, document: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || write_protocol_library(&mut open_db(&app)?,&account,&protocol,revision,&document)).await.map_err(|e| e.to_string())?
+}
+#[cfg(test)]
+mod protocol_library_tests {
+    #[test]
+    fn version_six_documentation_is_bounded_and_local_secrets_stay_session_only() {
+        let doc = r##"{"version":6,"protocol":"sse","requests":[],"collections":[{"id":"c1","name":"Demo","parentCollectionId":null,"sortOrder":1,"folders":[["Users"]],"variables":[{"key":"api_token","value":"","isSecret":true}],"documentation":"# Collection notes","folderDocumentation":[{"path":["Users"],"text":"# Folder notes"}]}]}"##;
+        let mut db=Connection::open_in_memory().unwrap();
+        assert_eq!(write_protocol_library(&mut db,"guest","sse",0,doc).unwrap()["revision"],1);
+        assert_eq!(read_protocol_library(&db,"guest","sse").unwrap().unwrap()["document"],doc);
+        assert!(validate_protocol_document("sse",&doc.replace("\"value\":\"\"","\"value\":\"literal-secret\"")).is_err());
+        assert!(validate_protocol_document("sse",&doc.replace("# Folder notes",&"x".repeat(16001))).is_err());
+        assert!(validate_protocol_document("sse",&doc.replace("\"path\":[\"Users\"]","\"path\":[\"Missing\"]")).is_err());
+        let old=r#"{"version":1,"protocol":"sse","requests":[],"collections":[]}"#;
+        assert!(write_protocol_library(&mut db,"guest","sse",1,old).is_err());
+    }
+
+    use super::*;
+    #[test]
+    fn explicit_response_examples_use_version_two_and_persist() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let doc = r#"{"version":2,"protocol":"sse","requests":[{"id":"a","name":"Demo","collection":"Demo","folder":"","url":"https://example.test/events","headers":"{}","token":"","responseExamples":[{"id":"e","name":"Example","label":"Received event","body":"pong","statusCode":0}]}],"collections":[{"id":"c","name":"Demo","parentCollectionId":null,"sortOrder":1,"folders":[]}]}"#;
+        assert_eq!(write_protocol_library(&mut db,"guest","sse",0,doc).unwrap()["revision"],1);
+        assert_eq!(read_protocol_library(&db,"guest","sse").unwrap().unwrap()["document"],doc);
+        assert!(validate_protocol_document("sse",&doc.replace("\"version\":2","\"version\":1")).is_err());
+        assert!(validate_protocol_document("sse",&doc.replace("\"statusCode\":0","\"statusCode\":700")).is_err());
+    }
+    #[test]
+    fn collection_defaults_v4_persist_but_secrets_are_rejected() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let doc = r#"{"version":4,"protocol":"sse","requests":[],"collections":[{"id":"c","name":"Demo","parentCollectionId":null,"sortOrder":1,"folders":[],"variables":[{"key":"base_url","value":"https://example.test","isSecret":false},{"key":"api_token","value":"","isSecret":true}]}]}"#;
+        assert_eq!(write_protocol_library(&mut db,"guest","sse",0,doc).unwrap()["revision"],1);
+        assert_eq!(read_protocol_library(&db,"guest","sse").unwrap().unwrap()["document"],doc);
+        assert!(validate_protocol_document("sse", &doc.replace("\"value\":\"\"", "\"value\":\"literal\"")).is_err());
+        assert!(validate_protocol_document("sse", &doc.replace("\"version\":4", "\"version\":3")).is_err());
+    }
+    #[test]
+    fn local_protocol_scope_and_revision_are_isolated() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let doc = r#"{"version":1,"protocol":"sse","requests":[],"collections":[]}"#;
+        assert!(read_protocol_library(&db,"guest","sse").unwrap().is_none());
+        assert_eq!(write_protocol_library(&mut db,"guest","sse",0,doc).unwrap()["revision"],1);
+        assert!(write_protocol_library(&mut db,"guest","sse",0,doc).is_err());
+        assert!(read_protocol_library(&db,"other","sse").unwrap().is_none());
+        assert!(read_protocol_library(&db,"guest","grpc").unwrap().is_none());
+        assert!(write_protocol_library(&mut db,"guest","grpc",0,doc).is_err());
+    }
 }

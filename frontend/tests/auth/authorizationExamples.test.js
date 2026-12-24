@@ -64,6 +64,6 @@ test('local and Neon collection examples collapse by default and provide accessi
   const explorer=readFileSync(new URL('../../src/features/collections/components/WorkbenchExplorer.jsx',import.meta.url),'utf8');
   assert.match(explorer,/expandedWorkspaceExamples\[/);
   assert.match(explorer,/pp-workspace-example-toggle/);
-  assert.match(app, /<VariableAwareInput placeholder="\{\{AuthToken\}\}/);
+  assert.match(app, /<CredentialInput Input=\{VariableAwareInput\} placeholder="\{\{AuthToken\}\}/);
   assert.match(app, /ariaLabel="Bearer token"/);
 });

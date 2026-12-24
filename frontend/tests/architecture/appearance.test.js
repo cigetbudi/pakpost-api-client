@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APPEARANCE_THEMES, normalizeAppearance, isDarkAppearance, nextAppearance, readAppearance } from '../../src/features/settings/services/appearance.js';
 
-test('three reference themes have stable identifiers and semantic modes', () => {
+test('three classic themes retain stable identifiers and semantic modes', () => {
   assert.deepEqual(APPEARANCE_THEMES.map(t => t.id), ['light', 'dark', 'oled']);
   assert.ok(APPEARANCE_THEMES.every(t => t.swatches.length === 4));
 });

@@ -1,4 +1,5 @@
 import {useWorkbenchPreferences} from '../../settings/services/useWorkbenchPreferences.js';
+import {isDarkAppearance} from '../../settings/services/appearance.js';
 import {Search, WrapText} from 'lucide-react';
 import React, {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import CodeMirror, {ExternalChange,EditorState} from '@uiw/react-codemirror';
@@ -77,7 +78,7 @@ const templateJsonHighlight=ViewPlugin.fromClass(class {
   }
 },{decorations:plugin=>plugin.decorations});
 
-export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,defaultWrap,syncExternalValueImmediately=false,onBeautifyBody,toolbarLeading=null,bodyFrame=false,editorFooter=null}) {
+export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=false,lint=true,minHeight='250px',lineNumbers=true,placeholder='',fill=false,allowComments=false,variableUi=null,scriptDiagnostics=false,scriptDiagnostic=null,jumpTo=null,outputTools=false,defaultWrap,syncExternalValueImmediately=false,onBeautifyBody,toolbarLeading=null,bodyFrame=false,editorFooter=null,ariaLabel,maxLength}) {
   const wordWrap=useWorkbenchPreferences(prefs=>prefs.wordWrap);
   const editorFontSize=useWorkbenchPreferences(prefs=>prefs.editorFontSize);
   const [localWrap,setLocalWrap]=useState(null);
@@ -119,7 +120,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const hoverTimer=useRef(null);
   const variables=variableUi?.variables||{};
   const definitions=variableUi?.definitions||[];
-  const variableSignature=variableUi?JSON.stringify([variables,definitions]):'';
+  const variableSignature=variableUi?JSON.stringify([variables,definitions,variableUi.allowDynamicSuggestions!==false]):'';
   const closeHover=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;setHover(null);};
   const delayClose=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=setTimeout(closeHover,180);};
   const keepHover=()=>{if(hoverTimer.current)clearTimeout(hoverTimer.current);hoverTimer.current=null;};
@@ -148,11 +149,13 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
   const extensions=useMemo(()=>{
     const ex=[EditorView.theme({'&':{fontSize:`${editorFontSize}px`},'.cm-content':{fontSize:'inherit'}})];
     if(wrap)ex.push(EditorView.lineWrapping);
+    if(ariaLabel){ex.push(EditorView.contentAttributes.of({'aria-label':ariaLabel}));if(!readOnly)ex.push(EditorState.languageData.of(()=>[{closeBrackets:{brackets:['(','[','{','"',"'"]}}]));}
+    if(Number.isSafeInteger(maxLength))ex.push(EditorState.transactionFilter.of(tr=>!tr.docChanged||tr.newDoc.length<=maxLength||tr.newDoc.length<tr.startState.doc.length?tr:[]));
     if(lang==='json'||lang==='jsonc')ex.push(json());
     if(variableUi&&!readOnly){
       ex.push(codeMirrorVariableDecoration(variables,definitions));
       if(!scriptDiagnostics){
-        const complete=bodyVariableCompletions(variables,definitions);
+        const complete=bodyVariableCompletions(variables,definitions,variableUi.allowDynamicSuggestions!==false);
         ex.push(EditorState.languageData.of(()=>[{autocomplete:complete}]));
         ex.push(EditorView.theme({'.cm-tooltip-autocomplete > ul':{maxHeight:'10em',overflowY:'auto'},
           '.cm-tooltip-autocomplete .cm-completionIcon-variable ~ .cm-completionLabel':{fontStyle:'italic',color:'var(--pp-variable-resolved, var(--green))'}}));
@@ -190,7 +193,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
       },{delay:350}));
       ex.push(lintGutter());
     }
-    if(['shell','python','go','csharp','curl'].includes(lang))ex.push(extraCodeLanguage());
+    if(['shell','python','go','csharp','curl','graphql'].includes(lang))ex.push(extraCodeLanguage(lang));
     if(allowComments&&!readOnly)ex.push(keymap.of([{key:'Mod-/',run:view=>toggleLineComment(view,lang)}]));
     if(lint && !readOnly && ['json','jsonc','xml'].includes(lang)) {
       ex.push(linter(view=>{
@@ -199,13 +202,13 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
       },{delay:350}));
     }
     return ex;
-  },[lang,lint,readOnly,allowComments,variableSignature,scriptDiagnostics,editorFontSize,wrap]);
+  },[lang,lint,readOnly,allowComments,variableSignature,scriptDiagnostics,editorFontSize,wrap,ariaLabel,maxLength]);
   const toolbar=<>
     {lang==='javascript'&&scriptDiagnostics&&!readOnly&&<ScriptFormatTools editorView={editorView} value={value} formatSource={formatSource} toolbarLeading={toolbarLeading}
       onComment={allowComments?()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}:undefined}/>}
     {bodyTools&&<div className="pp-body-toolbar pp-body-editor-tools pp-combined-editor-toolbar" role="group" aria-label="Request body editor tools">
       {toolbarLeading&&<div className="pp-editor-toolbar-leading">{toolbarLeading}<span className="pp-editor-encoding">UTF-8</span></div>}
-      <button type="button" title="Beautify request body" onClick={onBeautifyBody}><WandSparkles size={15} aria-hidden="true"/> Beautify</button>
+      <button type="button" title="Beautify request body" aria-label="Beautify" onClick={onBeautifyBody}><WandSparkles size={15} aria-hidden="true"/> Beautify</button>
       {allowComments&&<button type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={commentSelection}><MessageSquareText size={15} aria-hidden="true"/> Comment</button>}
     </div>}
   </>;
@@ -214,7 +217,7 @@ export function TextEditor({value='',onChange,lang='text',theme='dark',readOnly=
     {allowComments&&!readOnly&&!bodyTools&&!(lang==='javascript'&&scriptDiagnostics)&&<button className="pp-editor-comment" type="button" title="Toggle comment on selected lines (Ctrl/Cmd+/)" aria-label="Toggle comment selection" onMouseDown={e=>e.preventDefault()} onClick={()=>{if(editorView.current)toggleLineComment(editorView.current,lang)}}><MessageSquareText size={14}/> <span>Comment</span></button>}
     {readOnly&&outputTools&&<div className="pp-ux-editor-tools"><button type="button" aria-expanded={findOpen} title="Find in output (case sensitive)" onClick={()=>{setFindOpen(v=>!v);setFindStatus('');}}><Search size={14}/> Find</button><button type="button" aria-pressed={wrap} title="Toggle word wrap" onClick={()=>setLocalWrap(!wrap)}><WrapText size={14}/> Wrap</button></div>}
     {readOnly&&outputTools&&findOpen&&<form className="pp-ux-editor-search" onSubmit={e=>{e.preventDefault();findNext(false);}}><input autoFocus aria-label="Find text in output" placeholder="Find text…" value={query} onChange={e=>{setQuery(e.target.value);setFindStatus('');}} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setFindOpen(false);}}}/><button type="button" disabled={!query} onClick={()=>findNext(true)}>Previous</button><button disabled={!query} type="submit">Next</button><span role="status">{findStatus}</span></form>}
-    <CodeMirror value={value} theme={theme === 'dark' ? 'dark' : 'light'}
+    <CodeMirror value={value} theme={isDarkAppearance(theme) ? 'dark' : 'light'}
     extensions={extensions} onChange={onChange} readOnly={readOnly} onCreateEditor={captureEditor}
     basicSetup={basicSetup}
     minHeight={fill?'100%':minHeight} height={fill?'100%':undefined} placeholder={placeholder} className={fill?'pp-cm-editor pp-cm-fill':'pp-cm-editor'} />

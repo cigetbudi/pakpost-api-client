@@ -12,9 +12,10 @@ import './styles/layers/collection-workflows.css';
 import './styles/layers/workbench-details.css';
 import './styles/layers/context-sidebar.css';
 import './styles/layers/request-drafts.css';
-import { readAppearance } from './features/settings/services/appearance.js';
+import { applyAppearance, applyPastelOptions, readAppearance, readPastelOptions } from './features/settings/services/appearance.js';
 const DesktopApproval = React.lazy(() => import('./features/desktop/components/DesktopApproval.jsx').then(module => ({default: module.DesktopApproval})));
-document.documentElement.dataset.theme = readAppearance(window.localStorage);
+applyAppearance(document.documentElement, readAppearance(window.localStorage));
+applyPastelOptions(document.documentElement, readPastelOptions(window.localStorage));
 createRoot(document.getElementById('root')).render(<React.StrictMode><WorkbenchErrorBoundary>{window.location.pathname==='/desktop-connect'?<React.Suspense fallback={<main className="pp-desktop-approval-page" role="status">Loading desktop approval…</main>}><DesktopApproval/></React.Suspense>:<App/>}</WorkbenchErrorBoundary></React.StrictMode>);
 import './styles/layers/environment-branding.css';
 import './styles/layers/action-menus.css';
@@ -71,3 +72,5 @@ import './styles/features/http-and-ui-consistency.css';
 import './styles/features/explorer-keyboard.css';
 
 import './styles/features/ui-final-polish.css';
+
+import './styles/pastel-collection.css';

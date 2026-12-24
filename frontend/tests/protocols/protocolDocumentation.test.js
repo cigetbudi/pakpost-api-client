@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newDraft,validateLibrary,upsertTemplate,decodeLibrary,writeLibrary,readLibrary} from '../../src/features/protocols/library.js';
+import {editProtocolTree,asRestTree,mergeProtocolLibraries} from '../../src/features/protocols/collectionAdapter.js';
+import {exportProtocolVariables,assertLocalProtocolVariables} from '../../src/features/protocols/collectionVariables.js';
+import {writeCloudProtocol,protocolLibraryPath} from '../../src/features/protocols/cloudLibrary.js';
+import {requestRevisionChanges,restoreProtocolRequest} from '../../src/features/protocols/versionHistory.js';
+
+for(const protocol of ['graphql','websocket','grpc','sse'])test(`${protocol} documentation survives saves, folder moves, export, import and storage`,async()=>{
+ let seq=0;const uid=()=>`id-${++seq}`;
+ let doc=upsertTemplate({version:1,protocol,requests:[],collections:[]},{...newDraft(protocol),collection:'Demo',folder:'Users'},'r1');
+ const before=doc,collectionId=doc.collections[0].id;
+ const edit=(action,fields)=>doc=editProtocolTree(doc,{action,collectionId,...fields},uid);
+ edit('saveDocumentation',{documentation:'# Collection'});
+ edit('saveDocumentation',{folderPath:['Users'],documentation:'# Folder'});
+ edit('saveDocumentation',{requestId:'r1',documentation:'# Request'});
+ assert.equal(doc.version,6);assert.equal(doc.collections[0].documentation,'# Collection');
+ assert.equal(asRestTree(doc)[0].folderDocs['["Users"]'],'# Folder');assert.equal(doc.requests[0].documentation,'# Request');
+ edit('renameFolder',{folderPath:['Users'],name:'Accounts'});
+ assert.equal(doc.collections[0].folderDocumentation[0].path[0],'Accounts');
+ assert.equal(doc.collections[0].folderDocumentation[0].text,'# Folder');
+ doc=upsertTemplate(doc,{...doc.requests[0],name:'Renamed'},'r1');
+ assert.equal(doc.requests[0].documentation,'# Request');
+ const cloned=mergeProtocolLibraries(doc,decodeLibrary(protocol,JSON.stringify(exportProtocolVariables(doc))),uid);
+ assert.equal(cloned.version,6);assert.equal(cloned.collections[1].documentation,'# Collection');assert.equal(cloned.requests[1].documentation,'# Request');
+ const storage=new Map();const adapter={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)??null};
+ writeLibrary(adapter,protocol,'guest',doc.requests,doc.collections,doc.version);assert.deepEqual(readLibrary(adapter,protocol,'guest'),doc);
+ const ws='aa000000-0000-4000-8000-000000000001';
+ const saved=await writeCloudProtocol(async(path,method,body)=>{assert.equal(path,protocolLibraryPath(ws,protocol));assert.equal(method,'PUT');assert.equal(JSON.parse(body.document).version,6);return {revision:3,document:body.document};},'token',ws,protocol,2,doc);
+ assert.deepEqual(saved.doc,doc);
+ assert.ok(requestRevisionChanges(doc.requests[0],before.requests[0]).includes('Documentation'));
+ assert.equal(restoreProtocolRequest(doc,before,'r1').requests[0].documentation,'');
+ assert.throws(()=>edit('saveDocumentation',{requestId:'r1',documentation:'a'.repeat(16001)}),/Invalid documentation/);
+ assert.throws(()=>validateLibrary(protocol,{...doc,collections:doc.collections.map(c=>({...c,folderDocumentation:[{path:['Missing'],text:'bad'}]}))}),/Invalid folder documentation path/);
+ const secret=validateLibrary(protocol,{...doc,collections:doc.collections.map(c=>({...c,variables:[{key:'api_token',value:'dummy-secret',isSecret:true}]}))});
+ assert.throws(()=>assertLocalProtocolVariables(secret));assert.equal(exportProtocolVariables(secret,false).collections[0].variables[0].value,'');assert.equal(exportProtocolVariables(secret,true).version,6);
+});

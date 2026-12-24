@@ -1,0 +1,17 @@
+/* Credentials are native text/password controls while editing. Keep the eye
+   inside the field and reserve its width even for long tokens. */
+.pp-auth-form .pp-auth-credential {display:flex;flex-direction:column;gap:7px;min-width:0;color:var(--text2);font-size:11px;}
+.pp-adaptive-workbench .pp-request-auth .pp-auth-credential {font-size:12px;font-weight:600;line-height:1.5;}
+.pp-credential-shell {position:relative;min-width:0;width:100%;}
+:root[data-theme] .pp-request-auth .pp-credential-shell .pp-variable-field > :is(input.pp-variable-input,.pp-variable-highlight) {
+  font-family:var(--pp-ui-font,system-ui,sans-serif);font-weight:400;letter-spacing:normal;font-kerning:none;font-variant-ligatures:none;
+}
+:root[data-theme] .pp-request-auth .pp-credential-shell .pp-variable-field > input.pp-variable-input {padding-right:38px;}
+:root[data-theme] .pp-request-auth .pp-credential-shell .pp-variable-highlight {right:34px;padding-right:4px;}
+:root[data-theme] .pp-request-auth .pp-credential-shell > .pp-credential-eye {
+  position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:3;
+  width:30px;height:30px;padding:0;display:grid;place-items:center;
+  border:0;border-radius:5px;background:transparent;color:var(--text2);cursor:pointer;
+}
+:root[data-theme] .pp-request-auth .pp-credential-shell > .pp-credential-eye:hover {background:var(--hover);color:var(--text);}
+:root[data-theme] .pp-request-auth .pp-credential-shell > .pp-credential-eye:focus-visible {outline:2px solid var(--accent);outline-offset:0;}
