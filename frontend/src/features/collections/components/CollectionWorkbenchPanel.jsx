@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {isDarkAppearance} from '../../settings/services/appearance.js';
 import {createCollectionVariableActions} from '../controllers/collectionVariableActions.js';
 import {collectionVariableKey,readCollectionVariables,resetCollectionVariables,validateCollectionVariableRows,writeCollectionVariables} from '../services/collectionVariableSession.js';
 import CollectionVariablesEditor from './CollectionVariablesEditor.jsx';
@@ -35,7 +36,7 @@ export default function CollectionWorkbenchPanel({tab,active,context,onReport,on
   const current=sessionCollectionVariables.current.has(key)?readCollectionVariables(sessionCollectionVariables.current,key):null;
   return <section hidden={!active} className="pp-collection-workbench" aria-label={`Collection settings: ${target.name}`}>
     <CollectionVariablesEditor target={target} initial={collectionVariablesData} current={current}
-      active={active} theme={theme==='light'?'light':'dark'}
+      active={active} theme={isDarkAppearance(theme)?'dark':'light'}
       readOnly={target.scope==='workspace'&&(!canWorkspace(selfMember,'collection.write')||!!collectionVariablesError)}
       busy={collectionVariablesLoading||collectionVariablesBusy} loadError={collectionVariablesError}
       onReport={(dirty,busy)=>onReport(tab.id,dirty,busy)} onClose={()=>onClose(tab.id)}

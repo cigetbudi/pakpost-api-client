@@ -138,22 +138,6 @@ export function createCollectionActions(dependencies) {
       const {action,collectionId,requestId,folderPath}=item;
       const collection=localCollections.find(c=>c.id===collectionId);
       if(!collection)return;
-      if(action==='versionHistory'){
-        const tab=openTabsRef.current.find(t=>t.source?.scope==='workspace'&&t.source?.requestId===item.requestId);
-        if(tab){openRequestHistory(tab.id);return;}
-        const rows=workspaceRequestLists[workspaceCollectionKey(selectedWs,item.collectionId)]||savedRequests;
-        const request=rows.find(x=>x.id===item.requestId);
-        if(!request){setNotice('Open the Cloud request first, then select Versions.');return;}
-        const source={scope:'workspace',workspaceId:selectedWs,collectionId:item.collectionId,requestId:item.requestId,revision:request.revision};
-        if(request.isIndex){
-          Promise.resolve(loadSavedRequest({...request,collectionId:item.collectionId}))
-            .then(opened=>{if(opened)openRequestHistory(activeTabRef.current,source);});
-        }else{
-          loadSavedRequest({...request,collectionId:item.collectionId});
-          openRequestHistory(activeTabRef.current,source);
-        }
-        return;
-      }
       if(action==='variables'){openCollectionVariables({scope:'local',collectionId,name:collection.name});return;}
       if(action==='runCollection'){openCollectionRunner({scope:'local',collectionId,name:collection.name});return;}
       if(action==='exportFolder'){openExportChoice({kind:'collection',scope:'local',collectionId,folderPath,name:item.name});return;}
@@ -240,6 +224,7 @@ export function createCollectionActions(dependencies) {
     setSavedRequests, setWorkspaceCollectionDocs, setWorkspaceMenu,
     setWorkspaceRequestLists, setWorkspaceSorted, token,
     workspaceCollectionKey, workspaceDocKey,
+    openRequestHistory, loadSavedRequest, activeTabRef, openTabsRef, currentTokenRef, selectedWorkspaceRef,
   });
 
   const { synchronizeSavedExamples, renameSavedExample } = createCollectionExampleActions({

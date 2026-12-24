@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { Play, Terminal, Cookie, KeyRound, Eraser } from 'lucide-react';
 import { WorkbenchButton } from '../../components/ui/WorkbenchButton.jsx';
 const VaultManager=React.lazy(()=>import('../../features/requests/components/VaultManager.jsx'));
+const ProtocolWorkbench=React.lazy(()=>import('../../features/protocols/ProtocolWorkbench.jsx'));
 const AdvancedWorkbench=React.lazy(()=>import('../../features/advanced-workbench/AdvancedWorkbench.jsx'));
 const CookieManager=React.lazy(()=>import('../../features/requests/components/CookieManager.jsx').then(m=>({default:m.CookieManager})));
 const CollectionWorkbenchPanel=React.lazy(()=>import('../../features/collections/components/CollectionWorkbenchPanel.jsx'));
@@ -57,7 +58,7 @@ export function WorkbenchView({ model }) {
     setBody, setCurrentRequestName, setFormFields, setMethod, setOpenTabs, setParams,
     setPostScript, setPreScript, setReqTab, setResTab, setResponsePretty, setRows,
     setScriptDiagnostic, setScriptError, setScriptJump, setUrl, splitPercent, setSplitPercent, url,
-    variableUi, WorkspaceManager, canCreateWorkspace, newWs, wsTab, newCollection,
+    variableUi, environmentUi, WorkspaceManager, canCreateWorkspace, newWs, wsTab, newCollection,
     savedRequests, canManageMembers, showMemberAdd, inviteOpen, workspaceMemberStats, newMember, newMemberRoles,
     assignableRoles, inviteEmail, inviteRoles, invitationBusy, invitationRows, invitationError,
     memberSearch, memberRoleFilter, visibleWorkspaceMembers, canAssignRoles, expandedMemberAccess, editingMemberId,
@@ -68,6 +69,10 @@ export function WorkbenchView({ model }) {
     setEditingMemberId, setEditingMemberRoles, removeWorkspaceMember, selectedWorkspaceRef, currentTokenRef,
   } = model;
   const {collectionWorkbench,collectionPanelContext}=model;
+  const protocolPage=['graphql','websocket','grpc','sse'].includes(page);
+  const [protocolOpened,setProtocolOpened]=useState(false);
+  const [protocolContextRequest,setProtocolContextRequest]=useState(null);
+  useEffect(()=>{if(protocolPage)setProtocolOpened(true);},[protocolPage]);
   const collectionActive=page==='tester'&&!!collectionWorkbench.activeId;
   const tabMenuCollection=collectionWorkbench.tabs.find(t=>t.id===tabMenu?.id);
   const tabMenuOrder=collectionWorkbench.orderRef.current;
@@ -119,25 +124,9 @@ export function WorkbenchView({ model }) {
   // A newly opened Runner opens in the bottom dock. Switching to Console
   // hides (rather than unmounts) Runner so its run state and results survive.
   useEffect(() => { if (runnerTarget) { setRunnerMinimized(false); setConsoleOpen(false); } }, [runnerTarget, setConsoleOpen]);
-  return <div className="pp-app pp-adaptive-workbench">
-<AppHeader {...{        GOOGLE_CLIENT_ID, Link2, LogIn, LogOut, RetroSelect, STORAGE_LOCAL,
-        STORAGE_WORKSPACE, Search, Settings2, activeEnvId, activeWorkspace, currentEnvironments,
-        envScope, googleLinked, isDarkAppearance, logout, me, openContext,
-        selectedWs, setActiveEnvId, setAuthOpen, setCommandIndex, setCommandOpen, setCommandQuery,
-        setGoogleLinkError, setGoogleLinkOpen, setGoogleLinkPassword, storageScope, theme, token,
-        updateStorageScope, workspaces, setPage, setSettingsCategory,
-        onOpenSecurity:()=>{setSettingsCategory('security');setPage('settings');},}}/>
-
-    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':(page==='settings'||page==='advanced')?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
-<WorkbenchNavigation {...{        Code2, FileUp, History, Layers3, PanelLeftClose, PanelLeftOpen,
-        Settings2, Variable, endRightResize, explorerTab, openContext,
-        page, resizeRight, resizingRight, setPage, setRightWidth, setSidebarCollapsed,
-        sidebarCollapsed,}}/>
-
-      {page==='tester' && !sidebarCollapsed && <button type="button" className="pp-aw-drawer-backdrop" aria-label="Dismiss context panel" onClick={()=>setSidebarCollapsed(true)}/>}
-      {page==='tester' && !sidebarCollapsed && <WorkbenchExplorer
+  const renderExplorer=(contextTab,collapseSidebar)=><WorkbenchExplorer
   data={{
-    explorerTab, token, envScope, selectedWs, workspaces,
+    explorerTab:contextTab, token, envScope, selectedWs, workspaces,
     environmentContext, currentEnvironments, activeEnvId, activeWorkspace, selfMember,
     theme, openTabs, activeTabId, localEnvironments, localCollections,
     activeCollectionTarget:collectionActive?collectionWorkbench.tabs.find(t=>t.id===collectionWorkbench.activeId&&t.target.kind!=='example')?.target||null:null,
@@ -148,7 +137,7 @@ export function WorkbenchView({ model }) {
     workspaceSorted, expandedWorkspaceExamples,
   }}
   actions={{
-    setSidebarCollapsed, setSelectedWs, setExpandedCollections, navigate, setAuthMode, setAuthOpen,
+    setSidebarCollapsed:collapseSidebar, setSelectedWs, setExpandedCollections, navigate, setAuthMode, setAuthOpen,
     setActiveEnvId, persistEnvironment, createEnvironment, deleteEnvironment, duplicateEnvironment,
     openExportChoice, importEnvironmentFile, codePreviewRequest, buildCodeRequest, snapshot,
     importRequestsAndEnvironments, setNotice, loadRequest,
@@ -163,8 +152,26 @@ export function WorkbenchView({ model }) {
   deferred={{
     CodeSidebar, ImportExportSidebar,
   }}
-/>}
+/>;
+  return <div className="pp-app pp-adaptive-workbench">
+<AppHeader {...{        GOOGLE_CLIENT_ID, Link2, LogIn, LogOut, RetroSelect, STORAGE_LOCAL,
+        STORAGE_WORKSPACE, Search, Settings2, activeEnvId, activeWorkspace, currentEnvironments,
+        envScope, googleLinked, isDarkAppearance, logout, me, openContext:protocolPage?view=>setProtocolContextRequest({view,page}):openContext,
+        selectedWs, setActiveEnvId, setAuthOpen, setCommandIndex, setCommandOpen, setCommandQuery,
+        setGoogleLinkError, setGoogleLinkOpen, setGoogleLinkPassword, storageScope, theme, token,
+        updateStorageScope, workspaces, setPage, setSettingsCategory,
+        onOpenSecurity:()=>{setSettingsCategory('security');setPage('settings');},}}/>
+
+    <div className={`pp-main-frame ${page==='mock'?'pp-view-settings pp-view-mock':(page==='settings'||page==='advanced'||protocolPage)?'pp-view-settings':page==='workspace'?'pp-view-workspace':'pp-view-tester'} ${sidebarCollapsed?'pp-navigator-collapsed':''}`} style={{'--pp-context-panel-width':`${rightWidth}px`}}>
+<WorkbenchNavigation {...{        Code2, FileUp, History, Layers3, PanelLeftClose, PanelLeftOpen,
+        Settings2, Variable, endRightResize, explorerTab, openContext,
+        page, resizeRight, resizingRight, setPage, setRightWidth, setSidebarCollapsed,
+        sidebarCollapsed,}}/>
+
+      {page==='tester' && !sidebarCollapsed && <button type="button" className="pp-aw-drawer-backdrop" aria-label="Dismiss context panel" onClick={()=>setSidebarCollapsed(true)}/>}
+      {page==='tester' && !sidebarCollapsed && renderExplorer(explorerTab,setSidebarCollapsed)}
       <main className="pp-content">
+        {(protocolPage||protocolOpened)&&<Suspense fallback={protocolPage?<div className="pp-feature-loading" role="status"><Spinner label="Opening protocol workbench…"/></div>:null}><ProtocolWorkbench key={`${collectionWorkbench.scopeKey}:${activeEnvId}:${envScope}:${me?.id||'guest'}`} protocol={protocolPage?page:null} sidebarCollapsed={sidebarCollapsed} setSidebarCollapsed={setSidebarCollapsed} rightWidth={rightWidth} setRightWidth={setRightWidth} workspacePicker={{workspaceId:selectedWs,workspaces,onChange:setSelectedWs,onManage:()=>navigate('workspace')}} cloud={storageScope===STORAGE_WORKSPACE} workspaceId={selectedWs} api={api} token={token} canWriteCloud={canEditCloud} contextRequest={protocolContextRequest} renderEnvironments={collapse=>renderExplorer('environments',collapse)} CodeSidebar={CodeSidebar} theme={isDarkAppearance(theme)?'dark':'light'} environments={currentEnvironments} activeEnvId={activeEnvId} environmentUi={environmentUi} isCurrent={()=>collectionWorkbench.scopeRef.current===compareScope&&currentTokenRef.current===token} accountId={me?.id||'guest'} desktop={!!globalThis.window?.__TAURI_INTERNALS__}/></Suspense>}
         {page==='advanced'&&<Suspense fallback={<div className="pp-feature-loading" role="status"><Spinner label="Opening API Workbench…"/></div>}><AdvancedWorkbench key={`${collectionWorkbench.scopeKey}:${activeEnvId}:${envScope}`} environments={currentEnvironments} activeEnvId={activeEnvId} isCurrent={()=>collectionWorkbench.scopeRef.current===compareScope&&currentTokenRef.current===token} activeResponse={result} activeUrl={result?.requestSnapshot?.url||''} captures={captures} onCapture={(side,value)=>setCompareCaptures(old=>collectionWorkbench.scopeRef.current!==compareScope?old:{...(old.scope===compareScope?old:{scope:compareScope,left:null,right:null}),[side]:value})} desktop={!!globalThis.window?.__TAURI_INTERNALS__}/></Suspense>}
         {globalThis.window?.__TAURI_INTERNALS__&&<Suspense fallback={page==='mock'?<div className="pp-feature-loading" role="status"><Spinner label="Opening Mock Server…"/></div>:null}><LocalMockWorkbench collections={localCollections} visible={page==='mock'} api={api} token={token} workspaceId={selectedWs} workspaceName={activeWorkspace?.name} currentTokenRef={currentTokenRef} selectedWorkspaceRef={selectedWorkspaceRef} onNotice={setNotice}/></Suspense>}
         {page==='settings'&&<WorkbenchSettings category={settingsCategory} onCategoryChange={setSettingsCategory} theme={theme} onThemeChange={setTheme} token={token} me={me} split={split} onSplitChange={setSplit} interceptorMode={interceptorMode} onInterceptorChange={setInterceptorMode} extensionStatus={extensionStatus} onCheckExtension={refreshExtensionStatus} onBack={()=>setPage('tester')} onOpenEnvironments={()=>{setPage('tester');openContext('environments')}} onOpenImportExport={()=>{setPage('tester');openContext('exchange')}}/>}
@@ -238,7 +245,7 @@ export function WorkbenchView({ model }) {
   actions={{
     setPage, doAction, setNewWs, loadWorkspaces, setSelectedWs,
     setNotice, setWsTab, setNewCollection, setCollections, setSelectedCol,
-    loadSavedRequest, setSavedRequests, setShowMemberAdd, setInviteOpen, setNewMember,
+    loadSavedRequest, setSavedRequests, openProtocolWorkspace:(protocol,collectionId)=>{updateStorageScope(STORAGE_WORKSPACE);setProtocolContextRequest({view:'collections',page:protocol,collectionId,workspaceId:selectedWs});setPage(protocol);}, setShowMemberAdd, setInviteOpen, setNewMember,
     setNewMemberRoles, setMembers, inviteMember, setInviteEmail, setInviteRoles,
     actOnInvitation, setMemberSearch, setMemberRoleFilter, setExpandedMemberAccess, setEditingMemberId,
     setEditingMemberRoles, removeWorkspaceMember,

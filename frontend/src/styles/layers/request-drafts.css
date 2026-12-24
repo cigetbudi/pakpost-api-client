@@ -1,6 +1,6 @@
 /* — Drafts stay in their parent collection until explicitly saved. */
 .pp-tree-actions {position:absolute;right:3px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:3px;z-index:1}
-.pp-tree-actions>.pp-tree-action {position:static;transform:none;flex:0 0 25px}
+.pp-tree-actions>.pp-tree-action {position:static;transform:none;flex:0 0 auto}
 .pp-tree-item-container:has(>.pp-tree-actions)>.pp-tree-row {padding-right:65px}
 .pp-tree-item-container:hover>.pp-tree-actions>.pp-tree-action,
 .pp-tree-item-container:focus-within>.pp-tree-actions>.pp-tree-action {opacity:1}

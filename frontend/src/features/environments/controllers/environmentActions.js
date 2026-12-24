@@ -29,7 +29,7 @@ export function createEnvironmentActions(dependencies) {
     let count;
     try{count=await importPreparedEnvironments(environments,destination);}
     catch(error){throw Error(`${getMessage(error)}${destination===STORAGE_WORKSPACE?' Refresh Cloud before retrying to avoid duplicates.':''}${skipped?' '+skipped:''}`);}
-    setNotice(`Imported ${count} environment(s) from ${accepted} file(s) into ${destination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser'}.${skipped?' '+skipped:''}`);
+    setNotice(`Imported ${count} environment(s) from ${accepted} file(s) into ${destination===STORAGE_WORKSPACE?'Cloud Storage':'Local · Browser'}.${skipped?' '+skipped:''}`);
   }
   async function createEnvironment(name){
     if(envScope==='workspace'){

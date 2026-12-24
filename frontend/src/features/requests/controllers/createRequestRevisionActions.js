@@ -49,17 +49,17 @@ export function createRequestRevisionActions(dependencies) {
           api(`/api/workspaces/${source.workspaceId}/collections/${source.collectionId}/requests`,'GET',undefined,currentTokenRef.current)]);
         if(source.workspaceId!==selectedWorkspaceRef.current)return;
         const latest=requests.find(req=>req.id===source.requestId);
-        setVersionDialog(old=>old?.tabId===tabId?{...old,entries,latest,loading:false}:old);
+        setVersionDialog(old=>old?.tabId===tabId&&old.path===path?{...old,entries,latest,loading:false}:old);
         if(entries.length)await selectRequestHistoryRevision(tabId,path,entries[0].revision);
-      }catch(err){setVersionDialog(old=>old?.tabId===tabId?{...old,error:getMessage(err),loading:false}:old);}
+      }catch(err){setVersionDialog(old=>old?.tabId===tabId&&old.path===path?{...old,error:getMessage(err),loading:false}:old);}
     }
 
   async function selectRequestHistoryRevision(tabId,path,revision){
-      setVersionDialog(old=>old?.tabId===tabId?{...old,selectedRevision:revision,detail:null,loading:true,error:''}:old);
+      setVersionDialog(old=>old?.tabId===tabId&&old.path===path?{...old,selectedRevision:revision,detail:null,loading:true,error:''}:old);
       try{
         const detail=await api(`${path}/history/${revision}`,'GET',undefined,currentTokenRef.current);
-        setVersionDialog(old=>old?.tabId===tabId&&old.selectedRevision===revision?{...old,detail,loading:false}:old);
-      }catch(err){setVersionDialog(old=>old?.tabId===tabId?{...old,error:getMessage(err),loading:false}:old);}
+        setVersionDialog(old=>old?.tabId===tabId&&old.path===path&&old.selectedRevision===revision?{...old,detail,loading:false}:old);
+      }catch(err){setVersionDialog(old=>old?.tabId===tabId&&old.path===path?{...old,error:getMessage(err),loading:false}:old);}
     }
 
   async function restoreRequestRevision(revision,expectedRevision){

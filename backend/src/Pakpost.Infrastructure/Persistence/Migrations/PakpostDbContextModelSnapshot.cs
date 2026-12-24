@@ -22,6 +22,31 @@ namespace Pakpost.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Pakpost.Domain.Entities.ProtocolLibrary", b =>
+                {
+                    b.Property<Guid>("WorkspaceId").HasColumnType("uuid");
+                    b.Property<string>("Protocol").HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<int>("Revision").IsConcurrencyToken().HasColumnType("integer");
+                    b.Property<string>("Ciphertext").IsRequired().HasColumnType("text");
+                    b.Property<string>("MasterKeyId").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("WrappedKey").IsRequired().HasColumnType("text");
+                    b.HasKey("WorkspaceId", "Protocol");
+                    b.ToTable("protocol_libraries", "collection");
+                });
+
+            modelBuilder.Entity("Pakpost.Domain.Entities.ProtocolLibraryRevision", b =>
+                {
+                    b.Property<Guid>("WorkspaceId").HasColumnType("uuid");
+                    b.Property<string>("Protocol").HasMaxLength(16).HasColumnType("character varying(16)");
+                    b.Property<int>("Revision").HasColumnType("integer");
+                    b.Property<DateTimeOffset>("ArchivedAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Ciphertext").IsRequired().HasColumnType("text");
+                    b.Property<string>("MasterKeyId").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("WrappedKey").IsRequired().HasColumnType("text");
+                    b.HasKey("WorkspaceId", "Protocol", "Revision");
+                    b.ToTable("protocol_library_revisions", "collection");
+                });
+
             modelBuilder.Entity("Pakpost.Domain.Entities.Collection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -541,6 +566,18 @@ namespace Pakpost.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("workspace_members", "organization");
+                });
+
+            modelBuilder.Entity("Pakpost.Domain.Entities.ProtocolLibraryRevision", b =>
+                {
+                    b.HasOne("Pakpost.Domain.Entities.ProtocolLibrary", null).WithMany()
+                        .HasForeignKey("WorkspaceId", "Protocol").OnDelete(DeleteBehavior.Cascade).IsRequired().HasConstraintName("FK_protocol_library_revisions_protocol_libraries");
+                });
+
+            modelBuilder.Entity("Pakpost.Domain.Entities.ProtocolLibrary", b =>
+                {
+                    b.HasOne("Pakpost.Domain.Entities.Workspace", null).WithMany()
+                        .HasForeignKey("WorkspaceId").OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
             modelBuilder.Entity("Pakpost.Domain.Entities.Collection", b =>

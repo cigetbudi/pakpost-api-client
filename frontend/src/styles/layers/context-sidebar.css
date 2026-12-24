@@ -156,3 +156,7 @@
 .pp-system-health-foot strong{color:var(--text2)}
 .pp-system-health-help{font-size:11px;color:var(--muted);margin-top:19px;line-height:1.7}
 @media(max-width:640px){.pp-system-health-heading{flex-direction:column}.pp-system-health-foot{flex-direction:column;align-items:flex-start}}
+
+/* Keep every protocol module reachable on short windows. */
+.pp-main-frame .pp-module-rail{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.pp-main-frame .pp-module-rail>button{flex-shrink:0}
