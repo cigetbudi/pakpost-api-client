@@ -9,7 +9,7 @@ const main = readFileSync(new URL('../../src/main.jsx', import.meta.url), 'utf8'
 const app = readWorkbenchSource();
 const scripts = readFileSync(new URL('../../src/features/requests/components/ScriptEditor.jsx', import.meta.url), 'utf8');
 
-test('reference theme layer loads last and offers light/dark/AMOLED only', () => {
+test('reference theme layer preserves light/dark/AMOLED as base modes', () => {
   assert.deepEqual(APPEARANCE_THEMES.map(theme => theme.id), ['light', 'dark', 'oled']);
   assert.ok(main.indexOf("'./styles/layers/workbench-layout.css'") < main.indexOf("'./styles/layers/theme-and-surfaces.css'"));
   for (const id of ['light', 'dark', 'oled']) assert.ok(css.includes(`:root[data-theme='${id}']`));

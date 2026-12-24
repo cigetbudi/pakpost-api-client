@@ -2,7 +2,7 @@ import React,{useMemo} from 'react';
 import {handleExplorerDisclosure} from '../services/explorerKeyboard.js';
 import {flattenLocalRows,localVisibleExamples} from '../services/flatLocalTree.js';
 import {ExplorerRequestWindow} from './ExplorerRequestWindow.jsx';
-import {ChevronDown,ChevronRight,FolderClosed,Ellipsis} from 'lucide-react';
+import {ChevronDown,ChevronRight,FolderClosed,Settings2} from 'lucide-react';
 import {statusTone} from '../../requests/services/responseExamples.js';
 import {startFolderDrag,isFolderDrag,endFolderDrag} from '../services/folderDrag.js';
 import {canReorderLocalDrag} from '../services/localBulkSelection.js';
@@ -13,7 +13,7 @@ const FOLDER_DRAG_MIME='application/x-pakpost-local-folder';
 const isLocalDrag=transfer=>isFolderDrag(transfer,FOLDER_DRAG_MIME)||isRequestDrag(transfer,DRAG_MIME);
 
 const ROOT_PATH=[];
-export function LocalCollectionBranch({node,collectionId,path=ROOT_PATH,depth=0,search,onOpen,onOpenExample,onMenu,expanded,toggle,onMove,pendingTabs,onOpenPending,dropTarget,setDropTarget,choose,rowSelection,dragDetails,virtualize=false,activePendingTabId=null}){
+export function LocalCollectionBranch({node,collectionId,path=ROOT_PATH,depth=0,search,onOpen,onOpenExample,onMenu,expanded,toggle,onMove,pendingTabs,onOpenPending,dropTarget,setDropTarget,choose,rowSelection,dragDetails,virtualize=false,activePendingTabId=null,requestLabel=false}){
   const renderFolder=(folder,folderPath,depth,opened)=>{
     const key=`${collectionId}:${JSON.stringify(folderPath)}`;
     return (<div className={`pp-tree-item-container ${dropTarget===key?'pp-folder-drop-target':''}`} style={{'--pp-tree-depth':depth+1}}
@@ -27,9 +27,9 @@ export function LocalCollectionBranch({node,collectionId,path=ROOT_PATH,depth=0,
             onDragOver={e=>{if(isLocalDrag(e.dataTransfer)){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setDropTarget(key);}}}
             onDrop={e=>{e.preventDefault();e.stopPropagation();setDropTarget('');onMove(e,collectionId,folderPath);endFolderDrag();}}
             {...rowSelection({type:'folder',collectionId,folderPath})} aria-expanded={opened} onKeyDown={e=>handleExplorerDisclosure(e,opened,()=>toggle(key))} onClick={e=>{if(choose(e,{type:'folder',collectionId,folderPath}))toggle(key);}} onContextMenu={e=>onMenu(e,{type:'folder',collectionId,folderPath,name:folder.name})} title={folderPath.join(' / ')}>
-            {opened?<ChevronDown size={13}/>:<ChevronRight size={13}/>}<FolderClosed size={14}/><span>{folder.name}</span>
+            {opened?<ChevronDown size={13}/>:<ChevronRight size={13}/>}<FolderClosed className="pp-cloud-folder-icon" size={14}/><span>{folder.name}</span>
           </button>
-          <button type="button" className="pp-tree-action" aria-label={`Actions for folder ${folder.name}`} onClick={e=>onMenu(e,{type:'folder',collectionId,folderPath,name:folder.name})}><Ellipsis size={15}/></button>
+          <button type="button" className="pp-tree-action" title="Folder settings" aria-label={`Actions for folder ${folder.name}`} onClick={e=>onMenu(e,{type:'folder',collectionId,folderPath,name:folder.name})}><Settings2 size={14}/></button>
         </div>);
   };
   const renderDraft=(t,depth)=>(<button key={t.id} type="button" className="pp-tree-request pp-draft-request pp-explorer-tree-request" aria-current={t.id===activePendingTabId?'page':undefined} style={{'--pp-tree-depth':depth+1}} title="Unsaved draft — click to edit" onClick={()=>onOpenPending(t.id)}>
@@ -51,16 +51,16 @@ export function LocalCollectionBranch({node,collectionId,path=ROOT_PATH,depth=0,
             if(isRequestDrag(e.dataTransfer,DRAG_MIME)&&!canReorderLocalDrag(peekRequestDrag(DRAG_MIME),collectionId,path,r.id))return;
             onMove(e,collectionId,path,r.id,dragRowPlacement(e));}}>
           {!!examples.length&&<button type="button" className="pp-endpoint-example-toggle pp-local-example-toggle" aria-expanded={examplesOpen} aria-label={`${examplesOpen?'Collapse':'Expand'} ${examples.length} examples for ${r.requestName||r.name}`} title={`${examplesOpen?'Hide':'Show'} ${examples.length} response examples`} onClick={e=>{e.stopPropagation();e.currentTarget.parentElement?.querySelector('.pp-local-request')?.focus({preventScroll:true});toggle(exampleKey,!!search);}}>{examplesOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>}
-          <button type="button" className="pp-tree-request pp-local-request pp-explorer-tree-request" title={r.url} {...rowSelection({type:'request',collectionId,requestId:r.id})} aria-expanded={examples.length?examplesOpen:undefined} onKeyDown={e=>handleExplorerDisclosure(e,examples.length?examplesOpen:undefined,()=>toggle(exampleKey,!!search))} onClick={e=>{if(choose(e,{type:'request',collectionId,requestId:r.id}))onOpen(r,collectionId);}} onContextMenu={e=>onMenu(e,{type:'request',collectionId,requestId:r.id,name:r.requestName||r.name})}>
+          <button type="button" className="pp-tree-request pp-local-request pp-explorer-tree-request" title={r.url} aria-label={requestLabel?(r.requestName||r.name):undefined} {...rowSelection({type:'request',collectionId,requestId:r.id})} aria-expanded={examples.length?examplesOpen:undefined} onKeyDown={e=>handleExplorerDisclosure(e,examples.length?examplesOpen:undefined,()=>toggle(exampleKey,!!search))} onClick={e=>{if(choose(e,{type:'request',collectionId,requestId:r.id}))onOpen(r,collectionId);}} onContextMenu={e=>onMenu(e,{type:'request',collectionId,requestId:r.id,name:r.requestName||r.name})}>
             <span className="pp-tree-disclosure-slot" aria-hidden="true"/><span className={`pp-http-label ${(r.method||'GET').toLowerCase()}`}>{r.method||'GET'}</span><span className="pp-tree-name">{r.requestName||r.name}</span>
           </button>
-          <button type="button" className="pp-tree-action" aria-label={`Actions for request ${r.requestName||r.name}`} onClick={e=>onMenu(e,{type:'request',collectionId,requestId:r.id,name:r.requestName||r.name})}><Ellipsis size={15}/></button>
+          <button type="button" className="pp-tree-action" title="Request actions" aria-label={`Actions for request ${r.requestName||r.name}`} onClick={e=>onMenu(e,{type:'request',collectionId,requestId:r.id,name:r.requestName||r.name})}><Settings2 size={14}/></button>
         </div>);
   const renderExample=(r,example,depth)=>(<div className="pp-tree-item-container" key={`${r.id}:${example.id}`} style={{'--pp-tree-depth':depth+2}}>
           <button type="button" className="pp-tree-example pp-explorer-tree-example" {...rowSelection({type:'example',collectionId,requestId:r.id,exampleId:example.id})} onClick={e=>{if(choose(e,{type:'example',collectionId,requestId:r.id,exampleId:example.id}))onOpenExample(r,collectionId,example);}} onContextMenu={e=>onMenu(e,{type:'example',collectionId,requestId:r.id,exampleId:example.id,name:example.name})} title={example.description||example.name}>
-            <span className="pp-tree-disclosure-slot" aria-hidden="true"/><span className={`pp-example-status ${statusTone(example.statusCode)}`}>{example.statusCode}</span><span className="pp-tree-name">{example.name}</span>
+            <span className="pp-tree-disclosure-slot" aria-hidden="true"/><span className={`pp-example-status ${statusTone(example.statusCode)}`}>{r.protocolRecord&&example.statusCode===0?'MSG':example.statusCode}</span><span className="pp-tree-name">{example.name}</span>
           </button>
-          <button type="button" className="pp-tree-action" aria-label={`Actions for example ${example.name}`} onClick={e=>onMenu(e,{type:'example',collectionId,requestId:r.id,exampleId:example.id,name:example.name})}><Ellipsis size={15}/></button>
+          <button type="button" className="pp-tree-action" title="Example actions" aria-label={`Actions for example ${example.name}`} onClick={e=>onMenu(e,{type:'example',collectionId,requestId:r.id,exampleId:example.id,name:example.name})}><Settings2 size={14}/></button>
         </div>);
   const flatRows=useMemo(()=>virtualize?flattenLocalRows(node,collectionId,expanded,search,pendingTabs,path,depth):[],
     [virtualize,node,collectionId,expanded,search,pendingTabs,path,depth]);
@@ -80,7 +80,7 @@ export function LocalCollectionBranch({node,collectionId,path=ROOT_PATH,depth=0,
       return <React.Fragment key={key}>
         {renderFolder(folder,folderPath,depth,opened)}
         <div className={`pp-collection-motion ${opened?'is-open':''}`} aria-hidden={!opened} inert={!opened}>
-          <div className="pp-collection-motion-inner">{opened&&<LocalCollectionBranch node={folder} activePendingTabId={activePendingTabId} dragDetails={dragDetails} choose={choose} rowSelection={rowSelection} virtualize={false} collectionId={collectionId} path={folderPath} depth={depth+1} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={onMenu} expanded={expanded} toggle={toggle} onMove={onMove} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
+          <div className="pp-collection-motion-inner">{opened&&<LocalCollectionBranch node={folder} requestLabel={requestLabel} activePendingTabId={activePendingTabId} dragDetails={dragDetails} choose={choose} rowSelection={rowSelection} virtualize={false} collectionId={collectionId} path={folderPath} depth={depth+1} search={search} onOpen={onOpen} onOpenExample={onOpenExample} onMenu={onMenu} expanded={expanded} toggle={toggle} onMove={onMove} pendingTabs={pendingTabs} onOpenPending={onOpenPending} dropTarget={dropTarget} setDropTarget={setDropTarget}/>}</div>
         </div>
       </React.Fragment>;
     })}

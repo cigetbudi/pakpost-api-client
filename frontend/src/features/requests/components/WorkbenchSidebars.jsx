@@ -23,17 +23,18 @@ function saveJSON(data,filename){
   const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
 
-export function CodeSidebar({request,buildResolved,theme='dark'}){
-  const [language,setLanguage]=useState('curl');const [resolve,setResolve]=useState(false);const [secrets,setSecrets]=useState(false);const [copied,setCopied]=useState(false);
+export function CodeSidebar({request,buildResolved,theme='dark',generatorOptions=GENERATORS,generate=generateCode,allowResolve=true}){
+  const [selectedLanguage,setLanguage]=useState(generatorOptions[0][0]);const [resolve,setResolve]=useState(false);const [secrets,setSecrets]=useState(false);const [copied,setCopied]=useState(false);
+  const language=generatorOptions.some(([id])=>id===selectedLanguage)?selectedLanguage:generatorOptions[0][0];
   let code='',error='';
-  try{code=generateCode(resolve?buildResolved(secrets):request,language)}catch(e){error=e.message}
+  try{code=generate(allowResolve&&resolve?buildResolved(secrets):request,language)}catch(e){error=e.message}
   async function onCopy(){try{await navigator.clipboard.writeText(code);setCopied(true);setTimeout(()=>setCopied(false),1600)}catch{/* Browser requires HTTPS or permission. */}}
   return <div className="pp-side-tool">
     <p className="pp-side-hint">Generate code for the active request. Choose a language and copy the snippet.</p>
-    <div className="pp-side-field">Language<RetroSelect ariaLabel="Code generator language" value={language} onChange={setLanguage} options={GENERATORS.map(([value,label])=>({value,label}))}/></div>
-    <label className="pp-side-check"><input type="checkbox" checked={resolve} onChange={e=>setResolve(e.target.checked)}/> Resolve variables</label>
+    <div className="pp-side-field">Language<RetroSelect ariaLabel="Code generator language" value={language} onChange={setLanguage} options={generatorOptions.map(([value,label])=>({value,label}))}/></div>
+    {allowResolve?<><label className="pp-side-check"><input type="checkbox" checked={resolve} onChange={e=>setResolve(e.target.checked)}/> Resolve variables</label>
     <label className="pp-side-check"><input type="checkbox" disabled={!resolve} checked={secrets} onChange={e=>setSecrets(e.target.checked)}/> Include secret values</label>
-    {secrets&&<p className="pp-side-alert"><ShieldAlert size={14}/> This snippet may contain credentials. Review before sharing.</p>}
+    {secrets&&<p className="pp-side-alert"><ShieldAlert size={14}/> This snippet may contain credentials. Review before sharing.</p>}</>:<p className="pp-side-hint">Variable references are not resolved; literal header and bearer credentials are omitted. Review URL paths and payloads for sensitive values before copying.</p>}
     <div className="pp-side-code-toolbar"><span>{language.toUpperCase()} · preview</span><button disabled={!!error} onClick={onCopy}>{copied?<Check size={13}/>:<Copy size={13}/>} {copied?'Copied':'Copy'}</button></div>
     {error?<p className="pp-side-alert">{error}</p>:<div className="pp-side-code pp-highlighted-code" aria-label="Generated request code"><TextEditor value={code} readOnly lint={false} theme={theme} lang={language==='curl'?'shell':language==='fetch'||language==='axios'?'javascript':language} minHeight="0px" lineNumbers={false}/></div>}
   </div>;

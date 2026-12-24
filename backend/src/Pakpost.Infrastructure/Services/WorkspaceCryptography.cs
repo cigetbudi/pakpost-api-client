@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Pakpost.Infrastructure.Services;
 
-public sealed class WorkspaceCryptography : IDisposable
+public sealed partial class WorkspaceCryptography : IDisposable
 {
     public const string ContentPrefix = "w1:";
 
@@ -154,16 +154,16 @@ public sealed class WorkspaceCryptography : IDisposable
 
         var clear = new byte[payload.Length - 28];
 
-        using (var aes = new AesGcm(key, 16))
+        try
         {
-            aes.Decrypt(
-                payload.AsSpan(0, 12),
-                payload.AsSpan(28),
-                payload.AsSpan(12, 16),
-                clear,
-                context);
+            using var aes = new AesGcm(key, 16);
+            aes.Decrypt(payload.AsSpan(0, 12), payload.AsSpan(28), payload.AsSpan(12, 16), clear, context);
+            return clear;
         }
-
-        return clear;
+        catch
+        {
+            CryptographicOperations.ZeroMemory(clear);
+            throw;
+        }
     }
 }

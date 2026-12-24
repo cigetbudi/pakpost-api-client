@@ -8,11 +8,15 @@ import {rebaseCollectionValues,savedCollectionVariableMap,validateCollectionVari
 import '../../../styles/features/collection-variables.css';
 
 /** The dialog is loaded only after selecting Collection -> Variables. */
-export default function CollectionVariablesEditor({target,initial,current,onClose,onSave,onApplySession,onReset,onReload,busy=false,readOnly=false,loadError='',theme='dark',active=true,onReport=()=>{}}) {
-  const [rows,setRows]=useState([]);
+export default function CollectionVariablesEditor({target,initial,current,onClose,onSave,onApplySession,onReset,onReload,busy=false,readOnly=false,loadError='',theme='dark',active=true,onReport=()=>{},variablesOnly=false,confirmReload,explanation,footnote,reloadLabel='Reload',reloadFeedback='Latest saved defaults loaded.',draftCache}) {
+  // Optional RAM-only cache for workbenches that unmount when switching modules.
+  const draftKey=JSON.stringify([target?.scope,target?.workspaceId,target?.collectionId,initial?.variables||[],initial?.preScript||'',initial?.postScript||'',current]);
+  const [restored]=useState(()=>draftCache?.current?.key===draftKey?draftCache.current:null);
+  const restoredInitial=useRef(restored?initial:null);
+  const [rows,setRows]=useState(()=>restored?.rows||[]);
   const [tab,setTab]=useState('variables');
-  const [preScript,setPreScript]=useState(''),[postScript,setPostScript]=useState('');
-  const [session,setSession]=useState({});
+  const [preScript,setPreScript]=useState(()=>restored?.preScript||''),[postScript,setPostScript]=useState(()=>restored?.postScript||'');
+  const [session,setSession]=useState(()=>restored?.session||{});
   const [sessionExtraKey,setSessionExtraKey]=useState('');
   const [sessionExtraValue,setSessionExtraValue]=useState('');
   const [visible,setVisible]=useState({});
@@ -22,9 +26,11 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
   const saved=useMemo(()=>savedCollectionVariableMap(initial?.variables||[]),[initial]);
   const sessionBase=current===null?saved:current;
   const sessionBaseKey=JSON.stringify(sessionBase);
-  const previousSessionBase=useRef(null);
+  const previousSessionBase=useRef(restored?{contextKey:JSON.stringify([target?.scope,target?.workspaceId,target?.collectionId]),values:sessionBase}:null);
   const contextKey=JSON.stringify([target?.scope,target?.workspaceId,target?.collectionId]);
   useEffect(()=>{
+    if(restoredInitial.current&&restoredInitial.current===initial)return;
+    restoredInitial.current=null;
     setRows((initial?.variables||[]).map(v=>({...v})));
     setPreScript(initial?.preScript||'');setPostScript(initial?.postScript||'');
     setVisible({});setError('');setFeedback('');
@@ -35,6 +41,7 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
     previousSessionBase.current={contextKey,values:next};
     setSession(old=>previous?.contextKey===contextKey?rebaseCollectionValues(previous.values,next,old):next);
   },[contextKey,sessionBaseKey]);
+  useLayoutEffect(()=>{if(draftCache)draftCache.current={key:draftKey,rows,preScript,postScript,session};},[draftCache,draftKey,rows,preScript,postScript,session]);
   const sessionKeys=Object.keys(session).filter(k=>!rows.some(v=>v.key===k));
   const savedChanged=useMemo(()=>JSON.stringify(rows)!==JSON.stringify(initial?.variables||[]),[rows,initial]);
   const scriptsChanged=preScript!==(initial?.preScript||'')||postScript!==(initial?.postScript||'');
@@ -80,10 +87,10 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
   return <div className="pp-cv-dialog pp-cv-workbench-editor">
       <div className="dialog-top"><div><h2>{target?.name||'Collection'}</h2><p>Collection settings · {target?.scope==='workspace'?'Cloud Workspace':'Local'}</p></div><button className="icon-btn" aria-label="Close" onClick={close} disabled={blocked}><X size={17}/></button></div>
       <div className="pp-cv-tabs" role="tablist" aria-label="Collection settings">
-        {[["variables","Variables"],["pre","Pre-request"],["post","Post-response"]].map(([id,label])=><button type="button" role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
+        {(variablesOnly?[["variables","Variables"]]:[["variables","Variables"],["pre","Pre-request"],["post","Post-response"]]).map(([id,label])=><button type="button" role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
         {(savedChanged||scriptsChanged)&&<span className="pp-unsaved-dot" title="Unsaved collection settings"/>}
       </div>
-      {tab==='variables'&&<div className="pp-cv-explain">Saved values belong to this Collection. Session values inherit saved defaults unless overridden. Explicit session edits are private to your browser tab and are used by <code>pm.collectionVariables</code>. Running scripts never automatically saves to Cloud.</div>}
+      {tab==='variables'&&<div className="pp-cv-explain">{explanation||<>Saved values belong to this Collection. Session values inherit saved defaults unless overridden. Explicit session edits are private to your browser tab and are used by <code>pm.collectionVariables</code>. Running scripts never automatically saves to Cloud.</>}</div>}
       {loadError&&<div role="alert" className="form-error">Unable to load shared defaults: {loadError}. Session variables are still available.</div>}
       {busy&&!initial?<div className="pp-cv-info">Loading collection variables…</div>:<>
         {readOnly&&<div className="pp-cv-info">Your Workspace role can view shared defaults and edit session values, but cannot save changes to Cloud.</div>}
@@ -136,8 +143,8 @@ export default function CollectionVariablesEditor({target,initial,current,onClos
         {error&&<div role="alert" className="form-error">{error}</div>}
         {feedback&&<div role="status" className="pp-cv-feedback">{feedback}</div>}
         <div className="pp-cv-footer">
-          <div className="pp-cv-footnote">{target?.scope==='workspace'?'Shared defaults require Collection write permission.':'Local secret defaults are recoverable only for this browser session.'}</div>
-          <button type="button" disabled={blocked} onClick={()=>{if(!dirty||window.confirm('Discard edits and reload collection settings?'))action(onReload,'Latest saved defaults loaded.');}}><RefreshCw size={14}/> Reload</button>
+          <div className="pp-cv-footnote">{footnote||(target?.scope==='workspace'?'Shared defaults require Collection write permission.':'Local secret defaults are recoverable only for this browser session.')}</div>
+          <button type="button" disabled={blocked} onClick={async()=>{if(!dirty||(confirmReload?await confirmReload():window.confirm('Discard edits and reload collection settings?')))action(onReload,reloadFeedback);}}><RefreshCw size={14}/> {reloadLabel}</button>
           <button type="button" disabled={blocked} onClick={()=>action(async()=>{await onReset();setSession(savedCollectionVariableMap(initial?.variables||[]));},'Session reset to saved defaults.')}><RefreshCw size={14}/> Reset session</button>
           <button type="button" disabled={blocked||!sessionChanged} onClick={applySession}>Apply session</button>
           <button className="pp-cv-primary" type="button" disabled={readOnly||blocked||!initial||!(savedChanged||scriptsChanged)} onClick={saveValues}><Save size={14}/> Save settings</button>

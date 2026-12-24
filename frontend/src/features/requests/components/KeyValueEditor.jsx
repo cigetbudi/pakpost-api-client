@@ -39,12 +39,12 @@ function ContentTypeInput({value,onChange,variableUi={}}){
 }
 
 /** Shared Headers / Params editor. No new UI library, and no per-row timers. */
-export function KeyValueEditor({kind,rows:providedRows,onChange,variableUi={},generatedHeaders=[],headerAction=null,readOnly=false,statusLabel="Read-only · Last completed request"}){
+export function KeyValueEditor({kind,rows:providedRows,onChange,variableUi={},generatedHeaders=[],headerAction=null,readOnly=false,statusLabel="Read-only · Last completed request",readOnlyCaption="EFFECTIVE REQUEST HEADERS"}){
   const headers=kind==='headers';
   const rows=readOnly?[]:providedRows;
   function update(index,patch){onChange(previous=>previous.map((row,i)=>i===index?{...row,...patch}:row));}
   return <>
-    <div className="pp-form-caption"><span>{readOnly?'EFFECTIVE REQUEST HEADERS':headers?'REQUEST HEADERS':'QUERY PARAMETERS'}</span>{readOnly?<span>{statusLabel}</span>:headers&&headerAction?headerAction:<span>Unchecked rows are saved but not sent</span>}</div>
+    <div className="pp-form-caption"><span>{readOnly?readOnlyCaption:headers?'REQUEST HEADERS':'QUERY PARAMETERS'}</span>{readOnly?<span>{statusLabel}</span>:headers&&headerAction?headerAction:<span>Unchecked rows are saved but not sent</span>}</div>
     <div className="pp-kv-detail-heading"><span>ON</span><span>KEY</span><span>VALUE</span><span>{readOnly?'SOURCE':'DESCRIPTION (OPTIONAL)'}</span><span/></div>
     {headers&&generatedHeaders.map(header=><div key={header.source+':'+header.key} className="pp-kv-detail-row disabled" aria-label={`${readOnly?'Effective':'Generated'} ${header.key} header`} title={!readOnly&&header.source==='Authorization'?'Generated from Authorization. Edit in the Authorization tab.':header.description}>
       <label className="pp-kv-detail-checkbox"><input type="checkbox" aria-label={readOnly?"Effective header included":"Generated header enabled"} checked={!header.transportManaged} disabled readOnly/></label>

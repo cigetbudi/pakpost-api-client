@@ -864,7 +864,7 @@ export function useWorkbenchController() {
     setBasicPassword, setBasicUsername, setBearerToken, setBinaryFile, setBody, setCurrentRequestName, setFormFields,
     setMethod, setOpenTabs, setParams, setPostScript, setPreScript, setReqTab, setResTab,
     setResponsePretty, setRows, setScriptDiagnostic, setScriptError, setScriptJump, setUrl, splitPercent, setSplitPercent,
-    url, variableUi, WorkspaceManager, canCreateWorkspace, newWs, wsTab, newCollection,
+    url, variableUi, environmentUi, WorkspaceManager, canCreateWorkspace, newWs, wsTab, newCollection,
     savedRequests, canManageMembers,
     showMemberAdd, inviteOpen, workspaceMemberStats, newMember, newMemberRoles, assignableRoles, inviteEmail,
     inviteRoles, invitationBusy, invitationRows, invitationError, memberSearch, memberRoleFilter, visibleWorkspaceMembers,

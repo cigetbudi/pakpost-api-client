@@ -33,7 +33,7 @@ export function VariablePopover({item,anchor,source,onEditVariable,onOpenEnviron
   return createPortal(<div className="pp-var-popover" role="dialog" aria-label={`Variable ${item.key}`} style={{left,top,width}}
     onMouseDown={e=>e.stopPropagation()} onMouseEnter={onMouseEnter} onMouseLeave={e=>{if(!editing)onMouseLeave?.(e)}}>
     <div className="pp-var-popover-head"><span className="pp-var-popover-name">{'{{'+item.key+'}}'}</span><span className={`pp-var-status pp-var-status-${item.type}`}>{item.dynamic?'Dynamic':restricted?'Restricted':empty?'Empty value':known?'Resolved':runtime?'Runtime':'Unresolved'}</span><button type="button" className="pp-var-close" onClick={onClose} aria-label="Close variable details"><X size={14}/></button></div>
-    <div className="pp-var-popover-source">{item.dynamic?'Generated locally per request':runtime?'Pre-request script':source||'Active environment'}</div>
+    <div className="pp-var-popover-source">{item.dynamic?'Generated locally per request':runtime?'Pre-request script':item.scopeLabel||source||'Active environment'}</div>
     {item.dynamic?<p className="pp-var-message">{item.description}. Generated when building a request; repeated references share a value within that request.</p>:runtime?<>{item.runtimePreview?<>
       <div className="pp-var-value-row"><span className="pp-var-value" aria-label="Last runtime value">{item.runtimePreview.masked?'••••••••••••':item.runtimePreview.value===''?'(empty value)':item.runtimePreview.value}{item.runtimePreview.truncated?'…':''}</span></div>
       <p className="pp-var-message">Last execution · Request scope · Session only{item.runtimePreview.masked?' · Masked':''}</p>
@@ -76,8 +76,14 @@ export function VariableOverlay({value,variables={},definitions=[],source,onEdit
   </>;
 }
 
-export function VariableAwareInput({value='',onChange,variables={},definitions=[],source='',onEditVariable,onOpenEnvironments,onSend,onPaste,placeholder='',className='',ariaLabel='Variable-aware input',autoComplete='off',type='text',trackHistory=false}){
+export function VariableAwareInput({value='',onChange,variables={},definitions=[],source='',onEditVariable,onOpenEnvironments,onSend,onPaste,placeholder='',className='',ariaLabel='Variable-aware input',autoComplete='off',type='text',trackHistory=false,nativeText=false,disabled=false,maxLength,allowDynamicSuggestions=true}){
   const input=useRef(null),visual=useRef(null);
+  const native=nativeText||type==='password';
+  const [selecting,setSelecting]=useState(false);
+  const updateSelection=el=>setSelecting(document.activeElement===el&&el.selectionStart!==el.selectionEnd);
+  useLayoutEffect(()=>{
+    if(visual.current&&input.current)visual.current.scrollLeft=input.current.scrollLeft;
+  },[value,native,type]);
   const history=useRef(null),restoreSelection=useRef(null);
   if(trackHistory&&!history.current)history.current=createUrlEditHistory(value);
   useLayoutEffect(()=>{
@@ -110,7 +116,7 @@ export function VariableAwareInput({value='',onChange,variables={},definitions=[
     restoreSelection.current=next;setCursor(next.end);onChange(next.value);
   }
   const [cursor,setCursor]=useState(null),[open,setOpen]=useState(false),[selected,setSelected]=useState(0);
-  const suggestions=open?suggestVariables(value,cursor,variables):[];
+  const suggestions=open&&!disabled?suggestVariables(value,cursor,variables).filter(name=>allowDynamicSuggestions||!isDynamicVariable(name)):[];
   const list=useRef(null);
   const [position,setPosition]=useState(null);
   const showing=open&&suggestions.length>0;
@@ -146,7 +152,7 @@ export function VariableAwareInput({value='',onChange,variables={},definitions=[
     else if(end>el.scrollTop+el.clientHeight)el.scrollTop=end-el.clientHeight;
   },[showing,activeIndex,position]);
   function refresh(el){setCursor(el.selectionStart);setSelected(0);setOpen(Boolean(currentVariablePrefix(el.value,el.selectionStart)));}
-  function insert(name){const change=insertVariable(value,cursor,name);if(!change)return;
+  function insert(name){const change=insertVariable(value,cursor,name);if(!change||(maxLength!=null&&change.url.length>maxLength))return;
     const next=urlSnapshot(change.url,change.cursor);recordEdit(next,'autocomplete');
     if(trackHistory)restoreSelection.current=next;
     onChange(change.url);setOpen(false);
@@ -158,11 +164,11 @@ export function VariableAwareInput({value='',onChange,variables={},definitions=[
     if(open&&suggestions.length){if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();setSelected(i=>(i+(e.key==='ArrowDown'?1:-1)+suggestions.length)%suggestions.length);return;}
     if(['Tab','Enter'].includes(e.key)){e.preventDefault();insert(suggestions[activeIndex]||suggestions[0]);return;}}
     if(e.key==='Escape'){setOpen(false);return;}if(e.key==='Enter'&&onSend)onSend();}
-  return <div className={`pp-variable-field ${className}`}>
-    <input ref={input} className="pp-variable-input" aria-label={ariaLabel} aria-expanded={Boolean(open&&suggestions.length)} autoComplete={autoComplete} spellCheck={false} type={type} placeholder={placeholder} value={value}
-      onChange={changeInput} onClick={e=>{rememberSelection(e.currentTarget);refresh(e.currentTarget);}} onSelect={e=>{rememberSelection(e.currentTarget);if(document.activeElement===e.currentTarget&&e.currentTarget.selectionStart!==cursor)refresh(e.currentTarget);}}
-      onScroll={e=>{if(visual.current)visual.current.scrollLeft=e.currentTarget.scrollLeft;}} onPaste={e=>{rememberSelection(e.currentTarget);onPaste?.(e);}} onKeyDown={keyDown} onBlur={()=>setOpen(false)}/>
-    <VariableOverlay value={value} variables={variables} definitions={definitions} source={source} onEditVariable={onEditVariable} onOpenEnvironments={onOpenEnvironments} visualRef={visual} className="pp-value-highlight"/>
+  return <div className={`pp-variable-field ${native?'pp-variable-field-native ':''}${selecting&&!native?'pp-variable-field-selecting ':''}${className}`}>
+    <input ref={input} className="pp-variable-input" aria-label={ariaLabel} aria-expanded={Boolean(open&&suggestions.length)} autoComplete={autoComplete} spellCheck={false} type={type} placeholder={placeholder} value={value} disabled={disabled} maxLength={maxLength}
+      onChange={e=>{updateSelection(e.currentTarget);changeInput(e);}} onClick={e=>{updateSelection(e.currentTarget);rememberSelection(e.currentTarget);refresh(e.currentTarget);}} onSelect={e=>{updateSelection(e.currentTarget);rememberSelection(e.currentTarget);if(document.activeElement===e.currentTarget&&e.currentTarget.selectionStart!==cursor)refresh(e.currentTarget);}}
+      onScroll={e=>{if(visual.current)visual.current.scrollLeft=e.currentTarget.scrollLeft;}} onPaste={e=>{rememberSelection(e.currentTarget);onPaste?.(e);}} onKeyDown={keyDown} onKeyUp={e=>updateSelection(e.currentTarget)} onPointerUp={e=>updateSelection(e.currentTarget)} onBlur={()=>{setSelecting(false);setOpen(false);}}/>
+    {!native&&<VariableOverlay value={value} variables={variables} definitions={definitions} source={source} onEditVariable={onEditVariable} onOpenEnvironments={onOpenEnvironments} visualRef={visual} className="pp-value-highlight"/>}
     {showing&&position&&position.listHeight>0&&createPortal(<div className="pp-url-suggestions pp-variable-suggestions-portal" role="listbox" aria-label="Variable suggestions" style={{position:'fixed',inset:'auto',left:position.left,top:position.top,width:position.width,height:position.height,maxHeight:'none',maxWidth:'none',minWidth:0,margin:0,padding:0,zIndex:1100,overflow:'hidden',boxSizing:'border-box'}}>
       <div className="pp-url-suggestions-title" style={{height:30,minHeight:30,boxSizing:'border-box'}}>Available variables <span>Tab to insert</span></div>
       <div ref={list} style={{height:position.listHeight,overflowY:'auto',overflowX:'hidden',overscrollBehavior:'contain',position:'relative'}}>

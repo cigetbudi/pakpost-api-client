@@ -1,3 +1,4 @@
+import {WorkspacePicker,WorkspaceSettingsButton} from '../../../components/workbench/WorkspacePicker.jsx';
 import {useCollectionGroup} from './CollectionGroupControls.jsx';
 import {Skeleton,EmptyState} from '../../../components/ui/AsyncFeedback.jsx';
 import React, {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -87,7 +88,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
 <aside ref={explorerRef} className={`pp-explorer${denseCloudTree?' pp-dense-tree':''}`}>
         <div className="pp-explorer-title"><strong>{explorerTab === 'collections' ? 'Collections' : explorerTab === 'history' ? 'History' : explorerTab === 'code' ? 'Generate Code' : explorerTab === 'exchange' ? 'Import / Export' : 'Environments'}</strong><button title="Collapse sidebar" onClick={() => setSidebarCollapsed(true)}><PanelLeftClose size={16}/></button></div>
         {explorerTab === 'environments' ? <>
-          {token&&envScope===STORAGE_WORKSPACE&&<div className="pp-compact-workspace"><Layers3 size={15}/><span>Workspace</span><RetroSelect ariaLabel="Switch environment workspace" title="Switch workspace" value={selectedWs} onChange={setSelectedWs} options={workspaces.map(w=>({value:w.id,label:w.name}))}/><button type="button" title="Manage workspace" aria-label="Manage workspace" onClick={()=>navigate('workspace')}><Settings2 size={15}/></button></div>}
+          {token&&envScope===STORAGE_WORKSPACE&&<WorkspacePicker ariaLabel="Switch environment workspace" workspaceId={selectedWs} workspaces={workspaces} onChange={setSelectedWs} onManage={()=>navigate('workspace')}/>}
           {!token&&<button className="pp-link-row pp-login-hint" onClick={()=>{setAuthMode('login');setAuthOpen(true)}}><LockKeyhole size={14}/> Sign in to access Cloud environments <ChevronRight size={13}/></button>}
           <EnvironmentExplorer key={environmentContext||'cloud-pending'} items={currentEnvironments} selected={activeEnvId} onSelect={setActiveEnvId} onSave={persistEnvironment} onCreate={createEnvironment} onDelete={deleteEnvironment} onDuplicate={duplicateEnvironment} onExport={environment=>openExportChoice({kind:'environment',name:environment.name,environment})} onImportFile={importEnvironmentFile} authenticated={!!token} workspaceName={activeWorkspace?.name||''} readOnly={envScope===STORAGE_WORKSPACE&&!canWorkspace(selfMember,'environment.write')} onLogin={()=>{setAuthMode('login');setAuthOpen(true)}} scope={envScope===STORAGE_WORKSPACE?`Cloud · ${activeWorkspace?.name||'Choose workspace'}`:'Local · Browser'}/>
         </> : explorerTab === 'code' ? <CodeSidebar request={codePreviewRequest()} buildResolved={buildCodeRequest} theme={isDarkAppearance(theme)?'dark':'light'}/> : explorerTab === 'exchange' ?
@@ -97,7 +98,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
           {recent.length ? <div className="pp-side-scroll">{recent.map((r, i) => <button key={`${i}-${r.url}`} className="pp-history-item" onClick={() => setHistoryEntry(r)}><span className={`pp-http-label ${r.method.toLowerCase()}`}>{r.method}</span><span className="pp-history-main"><strong>{(() => { try { return new URL(r.url).pathname || '/'; } catch { return r.url; } })()}</strong><small>{r.url}</small></span><span className={r.status < 400 ? 'pp-history-ok' : 'pp-history-bad'}>{r.status}</span></button>)}</div> : <div className="pp-explorer-empty"><History size={23}/><strong>No history yet</strong><span>Requests you send during this session will appear here.</span></div>}
           {historyEntry&&recent.includes(historyEntry)&&<HistoryPayloadDialog entry={historyEntry} onClose={()=>setHistoryEntry(null)}/>}
         </> : <>
-          {token&&collectionsScope===STORAGE_WORKSPACE&&<div className="pp-compact-workspace"><Layers3 size={15}/><span>Workspace</span><RetroSelect ariaLabel="Switch workspace" title="Switch workspace" value={selectedWs} onChange={setSelectedWs} options={workspaces.map(w=>({value:w.id,label:w.name}))}/><button type="button" title="Manage workspace" aria-label="Manage workspace" onClick={()=>navigate('workspace')}><Settings2 size={15}/></button></div>}
+          {token&&collectionsScope===STORAGE_WORKSPACE&&<WorkspacePicker ariaLabel="Switch workspace" workspaceId={selectedWs} workspaces={workspaces} onChange={setSelectedWs} onManage={()=>navigate('workspace')}/>}
           <div className="pp-collections-toolbar">
             <div className="pp-explorer-search"><Search size={14}/><input placeholder="Search collections" aria-label="Search collections" value={explorerSearch} onChange={e => setExplorerSearch(e.target.value)}/></div>
             <div className="pp-collections-toolbar-row">
@@ -277,7 +278,7 @@ function WorkbenchExplorerContent({ data, actions, refs, deferred }) {
             </>}
           </div>
           <div className="pp-explorer-bottom">
-            {token&&collectionsScope===STORAGE_WORKSPACE ? <button onClick={() => navigate('workspace')}><Layers3 size={15}/> Workspace settings <ArrowRight size={14}/></button> : token ? <div className="pp-guest-notice"><span className="pp-guest-live"/><div><strong>Local storage</strong><small>Collections stay in this browser.</small></div></div> : <div className="pp-guest-notice"><span className="pp-guest-live"/><div><strong>You're in guest mode</strong><small>Sending requests doesn't require an account.</small></div></div>}
+            {token&&collectionsScope===STORAGE_WORKSPACE ? <WorkspaceSettingsButton onClick={()=>navigate('workspace')}/> : token ? <div className="pp-guest-notice"><span className="pp-guest-live"/><div><strong>Local storage</strong><small>Collections stay in this browser.</small></div></div> : <div className="pp-guest-notice"><span className="pp-guest-live"/><div><strong>You're in guest mode</strong><small>Sending requests doesn't require an account.</small></div></div>}
           </div>
         </>}
       </aside>

@@ -9,7 +9,7 @@ export function ImportDestinationPicker({authenticated=false,value,onChange,work
     <div className="pp-side-section-title">SAVE IMPORT TO</div>
     {authenticated?<>
       <div className="pp-import-scope-toggle" role="group" aria-label="Import destination">
-        <button type="button" aria-pressed={destination===STORAGE_WORKSPACE} disabled={disabled||!allowCloud} title={!allowCloud?"No permission to write Cloud collections/environments":"Save to workspace"} className={destination===STORAGE_WORKSPACE?'active':''} onClick={()=>onChange(STORAGE_WORKSPACE)}><Cloud size={15}/> Cloud · Neon</button>
+        <button type="button" aria-pressed={destination===STORAGE_WORKSPACE} disabled={disabled||!allowCloud} title={!allowCloud?"No permission to write Cloud collections/environments":"Save to workspace"} className={destination===STORAGE_WORKSPACE?'active':''} onClick={()=>onChange(STORAGE_WORKSPACE)}><Cloud size={15}/> Cloud Storage</button>
         <button type="button" aria-pressed={destination===STORAGE_LOCAL} disabled={disabled} className={destination===STORAGE_LOCAL?'active':''} onClick={()=>onChange(STORAGE_LOCAL)}><HardDrive size={15}/> Local</button>
       </div>
       <p className="pp-side-hint">{!allowCloud?"Cloud is read-only for your workspace role. Import to Local instead.":destination===STORAGE_WORKSPACE?workspaceName?`Saved to workspace: ${workspaceName}`:'Create or select a workspace before importing to Cloud.':'Saved only in this browser. Nothing is uploaded.'}</p>

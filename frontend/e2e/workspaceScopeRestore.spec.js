@@ -29,11 +29,11 @@ test('Cloud storage and selected workspace survive delayed cookie restoration an
   await page.goto('/');
   const storage=page.getByRole('combobox',{name:'Storage location for collections and environments'});
   await expect(page.getByRole('button',{name:'Account menu'})).toBeVisible();
-  await expect(storage).toContainText('Cloud · Neon');
+  await expect(storage).toContainText('Cloud Storage');
   await expect(page.locator('.pp-workspace-indicator')).toContainText('Workspace B');
   await page.reload();
   await expect(page.getByRole('button',{name:'Account menu'})).toBeVisible();
-  await expect(storage).toContainText('Cloud · Neon');
+  await expect(storage).toContainText('Cloud Storage');
   await expect(page.locator('.pp-workspace-indicator')).toContainText('Workspace B');
 
   // Explicit Local selection takes precedence over the authenticated Cloud default.

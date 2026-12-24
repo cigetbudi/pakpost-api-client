@@ -3,8 +3,9 @@
 .pp-tree-item-container>.pp-tree-row,.pp-tree-item-container>.pp-tree-request{flex:1;min-width:0;padding-right:31px;white-space:nowrap}
 .pp-tree-item-container>.pp-tree-row span,.pp-tree-item-container>.pp-tree-request>span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .pp-tree-item-container:focus-within,.pp-tree-item-container:hover{background:var(--hover)}
-.pp-tree-action{height:25px;width:25px;min-width:25px;display:grid;place-items:center;position:absolute;right:3px;top:50%;transform:translateY(-50%);opacity:0;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:4px;cursor:pointer;transition:opacity 90ms ease,background 100ms ease}
+.pp-tree-action{height:25px;width:25px;min-width:25px;padding:0;display:flex;align-items:center;justify-content:center;position:absolute;right:3px;top:50%;transform:translateY(-50%);opacity:0;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:4px;cursor:pointer;transition:opacity 90ms ease,background 100ms ease}
 .pp-tree-item-container:hover>.pp-tree-action,.pp-tree-item-container:focus-within>.pp-tree-action{opacity:1}
+.pp-tree-action>svg{flex:none}
 .pp-tree-action:hover{color:var(--text);background:var(--accent-soft)}
 .pp-drag-grip{flex:0 0 auto;opacity:0;color:var(--muted)}
 .pp-tree-item-container[draggable=true]:hover .pp-drag-grip{opacity:.65}

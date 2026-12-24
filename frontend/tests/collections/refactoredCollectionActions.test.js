@@ -44,3 +44,20 @@ test('workspace draft restores stored request metadata without mutating it',()=>
   assert.equal(draft.rows.length,2);
   assert.deepEqual(headers,[{key:'X-Test',value:'some-value'}]);
 });
+
+test('Cloud context history opens the clicked request even when an unrelated tab is active',async()=>{
+ const calls=[],activeTabRef={current:'untitled'},openTabsRef={current:[]},currentTokenRef={current:'auth'},selectedWorkspaceRef={current:'w1'};
+ const source={scope:'workspace',workspaceId:'w1',collectionId:'c2',requestId:'r2'};
+ const actions=createWorkspaceCollectionMenuActions({selectedWs:'w1',token:'auth',activeTabRef,openTabsRef,currentTokenRef,selectedWorkspaceRef,setWorkspaceMenu:()=>{},loadSavedRequest:async item=>{calls.push(item);activeTabRef.current='clicked';return true;},openRequestHistory:async(...args)=>calls.push(args)});
+ await actions.handleWorkspaceMenu('versionHistory',{collectionId:'c2',requestId:'r2'});
+ assert.deepEqual(calls,[{id:'r2',collectionId:'c2',isIndex:true},['clicked',source]]);
+ calls.length=0;openTabsRef.current=[{id:'existing',source}];await actions.handleWorkspaceMenu('versionHistory',{collectionId:'c2',requestId:'r2'});
+ assert.deepEqual(calls,[['existing',source]]);
+});
+test('Cloud context history does not open an unrelated tab after workspace switch or failed hydration',async()=>{
+ for(const opened of [true,false]){
+  const workspace={current:'w1'};let history=0;
+  const actions=createWorkspaceCollectionMenuActions({selectedWs:'w1',token:'auth',activeTabRef:{current:'untitled'},openTabsRef:{current:[]},currentTokenRef:{current:'auth'},selectedWorkspaceRef:workspace,setWorkspaceMenu:()=>{},loadSavedRequest:async()=>{if(opened)workspace.current='w2';return opened;},openRequestHistory:()=>history++});
+  await actions.handleWorkspaceMenu('versionHistory',{collectionId:'c2',requestId:'r2'});assert.equal(history,0);
+ }
+});

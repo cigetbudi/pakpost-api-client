@@ -1,6 +1,6 @@
 /** Toggle comments for selected CodeMirror lines; mirrors Ctrl/Cmd+/ in popular IDEs. */
 export function toggleLineComment(view,language='json'){
-  const marker=language==='xml'||language==='html'?null:language==='python'||language==='shell'?'#':'//';
+  const marker=language==='xml'||language==='html'?null:language==='python'||language==='shell'||language==='graphql'?'#':'//';
   if(!marker)return false;
   const {state}=view;
   const ranges=state.selection.ranges;

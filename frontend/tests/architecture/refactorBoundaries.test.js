@@ -39,6 +39,13 @@ test('dialog composition retains all four separate workflows', () => {
   assert.match(storage, /renameActionError/);
 });
 
+test('storage dialogs load on demand only for Save As, Import or collection actions', () => {
+  const composition = source('../../src/features/requests/components/RequestDialogs.jsx');
+  assert.doesNotMatch(composition, /^import[^\n]*from ['"]\.\/RequestStorageDialogs\.jsx['"]/m);
+  assert.match(composition, /lazy\(\(\)=>import\('\.\/RequestStorageDialogs\.jsx'\)/);
+  assert.match(composition, /\(props\.saveOpen\|\|props\.collectionImportOpen\|\|props\.actionDialog\)&&<Suspense[^\n]*<RequestStorageDialogs \{\.\.\.props\}/);
+});
+
 test('browser session and Google badge effects are isolated without exposing bearer tokens', () => {
   const controller = source('../../src/app/hooks/useWorkbenchController.jsx');
   const session = source('../../src/features/auth/hooks/useGoogleConnectionStatus.js');

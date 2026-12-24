@@ -1,6 +1,7 @@
+import {WorkbenchTabActions,SavedExampleTabIcon} from '../../../components/workbench/WorkbenchTabActions.jsx';
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import { useStore } from 'zustand';
-import { AlertTriangle, FileJson, FolderClosed, History, Layers3, Plus, Pin, X } from 'lucide-react';
+import { AlertTriangle, FolderClosed, History, Layers3, Plus, Pin, X } from 'lucide-react';
 import {exampleTabLabel} from '../services/exampleWorkbenchView.js';
 import { hasUnsavedMarker, freshRequest } from '../services/draftLifecycle';
 import { activeTabScrollDelta } from '../services/tabActions';
@@ -64,7 +65,7 @@ export function RequestTabs({ store, page, remoteAlerts, snapshot, draftsRef,
                 onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setDropTarget(null);}}
                 onDrop={e=>{e.preventDefault();e.stopPropagation();if(tabDragRef.current)dropTab(tabDragRef.current,id,position(e));tabDragRef.current=null;setDropTarget(null);}}
                 onDragEnd={()=>{tabDragRef.current=null;setDropTarget(null);}}>
-                {collection.target.kind==='example'?<FileJson size={14} style={{color:'var(--accent)',flexShrink:0}} aria-label="Saved example"/>:<FolderClosed size={14} className="pp-collection-tab-icon"/>}{collection.pinned&&<Pin size={12} aria-label="Pinned tab"/>}<span className="pp-tab-name" title={collection.target.kind==='example'?exampleTabLabel(collection.target):undefined}>{collection.target.kind==='example'?exampleTabLabel(collection.target):collection.target.name}</span>{collection.target.kind==='example'&&!!collection.target.result?.statusCode&&<span className={`pp-tab-status ${collection.target.result.statusCode>=400?'error':''}`}>{collection.target.result.statusCode}</span>}
+                {collection.target.kind==='example'?<SavedExampleTabIcon/>:<FolderClosed size={14} className="pp-collection-tab-icon"/>}{collection.pinned&&<Pin size={12} aria-label="Pinned tab"/>}<span className="pp-tab-name" title={collection.target.kind==='example'?exampleTabLabel(collection.target):undefined}>{collection.target.kind==='example'?exampleTabLabel(collection.target):collection.target.name}</span>{collection.target.kind==='example'&&!!collection.target.result?.statusCode&&<span className={`pp-tab-status ${collection.target.result.statusCode>=400?'error':''}`}>{collection.target.result.statusCode}</span>}
                 {collection.dirty&&<span className="pp-unsaved-dot" title="Unsaved collection settings" aria-label="Unsaved changes"/>}
                 <span className="pp-tab-x" title={collection.target.kind==='example'?'Close example tab':'Close collection tab'} onClick={e=>{e.stopPropagation();closeTab(id);}}><X size={13}/></span>
               </button>;
@@ -79,7 +80,7 @@ export function RequestTabs({ store, page, remoteAlerts, snapshot, draftsRef,
             {page === 'workspace' && <button className="pp-open-tab current pp-manage-tab" onClick={() => navigate('workspace')}><Layers3 size={14}/> Workspace</button>}
             <button className="pp-new-tab" title="New request tab" onClick={() => addTab(freshRequest('Untitled Request'))}><Plus size={17}/></button>
           </div>
-          <div className="pp-tabs-actions"><span><span className="pp-working-dot"/> {token&&collectionsScope===STORAGE_WORKSPACE?({'live':'Live','syncing':'Auto-sync ~5s','connecting':'Connecting…','reconnecting':'Reconnecting…','offline':'Offline'}[realtimeStatus]||'Offline'):token?'Local':'Guest'}</span><button className="pp-versions-action" aria-label="Request Version History" title="Request Version History" disabled={!!activeCollectionId||openTabs.find(t=>t.id===activeTabId)?.source?.scope!=='workspace'||openTabs.find(t=>t.id===activeTabId)?.source?.pending} onClick={()=>openRequestHistory(activeTabId)}><History size={15} aria-hidden="true"/><span>Versions</span></button></div>
+          <WorkbenchTabActions status={token&&collectionsScope===STORAGE_WORKSPACE?({'live':'Live','syncing':'Auto-sync ~5s','connecting':'Connecting…','reconnecting':'Reconnecting…','offline':'Offline'}[realtimeStatus]||'Offline'):token?'Local':'Guest'} onVersions={()=>openRequestHistory(activeTabId)} versionsDisabled={!!activeCollectionId||openTabs.find(t=>t.id===activeTabId)?.source?.scope!=='workspace'||openTabs.find(t=>t.id===activeTabId)?.source?.pending}/>
         </div>
   );
 }

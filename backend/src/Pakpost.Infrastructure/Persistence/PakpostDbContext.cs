@@ -23,6 +23,8 @@ public sealed partial class PakpostDbContext(
     public DbSet<WorkspaceInvitation> WorkspaceInvitations => Set<WorkspaceInvitation>();
     public DbSet<PlatformCreatorInvitation> PlatformCreatorInvitations => Set<PlatformCreatorInvitation>();
     public DbSet<Collection> Collections => Set<Collection>();
+    public DbSet<ProtocolLibrary> ProtocolLibraries => Set<ProtocolLibrary>();
+    public DbSet<ProtocolLibraryRevision> ProtocolLibraryRevisions => Set<ProtocolLibraryRevision>();
     public DbSet<CollectionFolder> CollectionFolders => Set<CollectionFolder>();
     public DbSet<SavedRequest> SavedRequests => Set<SavedRequest>();
     public DbSet<SavedRequestRevision> SavedRequestRevisions => Set<SavedRequestRevision>();

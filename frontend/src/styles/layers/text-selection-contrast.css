@@ -33,6 +33,19 @@
   color: transparent !important;
 }
 
+/* WebKit may not paint ::selection on transparent text. Show the real input
+   while a range is selected, then restore the variable overlay on deselect. */
+:root[data-theme] .pp-variable-field-selecting > input.pp-variable-input {
+  color: var(--text) !important;
+  -webkit-text-fill-color: var(--text) !important;
+}
+:root[data-theme] .pp-variable-field-selecting > .pp-variable-highlight {visibility:hidden;}
+:root[data-theme] .pp-variable-field-selecting > input.pp-variable-input::selection {
+  background-color: var(--pp-text-select-bg) !important;
+  color: var(--pp-text-select-fg) !important;
+  -webkit-text-fill-color: var(--pp-text-select-fg) !important;
+}
+
 /* CodeMirror draws its selection on a separate layer rather than relying on
    ::selection. Cover focused and unfocused editors, including read-only ones. */
 :root[data-theme] .cm-editor .cm-selectionLayer .cm-selectionBackground {

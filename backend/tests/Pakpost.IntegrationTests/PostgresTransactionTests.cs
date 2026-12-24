@@ -4,6 +4,7 @@ using Pakpost.Infrastructure.Services;
 using Pakpost.Api.Security;
 using Npgsql;
 using Pakpost.Domain.Entities;
+using Pakpost.Application.Internal.Protocols.Services;
 using Pakpost.Infrastructure.Persistence;
 using Pakpost.Infrastructure.Persistence.Repositories;
 
@@ -11,6 +12,74 @@ namespace Pakpost.IntegrationTests;
 
 public sealed class PostgresTransactionTests
 {
+    [Fact]
+    public async Task ProtocolLibraryIsEncryptedScopedAndRejectsStaleRevision()
+    {
+        var options = await CreateMigratedOptionsAsync();
+        var user = new User($"protocol-{Guid.NewGuid():N}@example.test", "Protocol test", "test-hash");
+        var workspace = new Workspace("Protocol test", user.Id);
+        var document = ProtocolLibraryRules.Empty("graphql");
+        await using (var db = NewContext(options))
+        {
+            db.Users.Add(user); db.Workspaces.Add(workspace); await db.SaveChangesAsync();
+            var repo = new ProtocolLibraryRepository(db);
+            Assert.Equal(1, (await repo.ReplaceAsync(workspace.Id, "graphql", 0, document, default)).Revision);
+        }
+        await using (var db = NewContext(options))
+        {
+            var repo = new ProtocolLibraryRepository(db);
+            var row = await db.ProtocolLibraries.AsNoTracking().SingleAsync(x => x.WorkspaceId == workspace.Id && x.Protocol == "graphql");
+            Assert.StartsWith("p1:", row.Ciphertext); Assert.DoesNotContain(document, row.Ciphertext);
+            Assert.StartsWith("p1:", row.WrappedKey);
+            var legacyKey = await db.WorkspaceEncryptionKeys.AsNoTracking().SingleAsync(x => x.WorkspaceId == workspace.Id);
+            Assert.NotEqual(legacyKey.WrappedKey, row.WrappedKey);
+            Assert.Equal(document, (await repo.ReadAsync(workspace.Id, "graphql", default))!.Document);
+            Assert.Null(await repo.ReadAsync(workspace.Id, "sse", default));
+            await Assert.ThrowsAsync<Pakpost.Application.Common.Exceptions.AppException>(() => repo.ReplaceAsync(workspace.Id, "graphql", 0, document, default));
+            var exampleDocument = """
+                {"version":2,"protocol":"graphql","requests":[{"id":"r1","name":"Query","collection":"Demo","folder":"","url":"https://example.test/graphql","headers":"{}","query":"query { ping }","variables":"{}","operation":"","mode":"http","token":"","responseExamples":[{"id":"e1","name":"Reviewed","label":"HTTP 200","body":"protocol-example-marker-pong","statusCode":200}]}],"collections":[{"id":"c1","name":"Demo","parentCollectionId":null,"sortOrder":1,"folders":[]}]}
+                """;
+            ProtocolLibraryRules.Validate("graphql", exampleDocument);
+            Assert.Equal(2, (await repo.ReplaceAsync(workspace.Id, "graphql", 1, exampleDocument, default)).Revision);
+            var updated = await db.ProtocolLibraries.AsNoTracking().SingleAsync(x => x.WorkspaceId == workspace.Id && x.Protocol == "graphql");
+            Assert.NotEqual(row.WrappedKey, updated.WrappedKey);
+            Assert.NotEqual(row.Ciphertext, updated.Ciphertext);
+            Assert.DoesNotContain("protocol-example-marker-pong", updated.Ciphertext);
+            Assert.Equal(exampleDocument, (await repo.ReadAsync(workspace.Id, "graphql", default))!.Document);
+            var revisions = await repo.ListRevisionsAsync(workspace.Id, "graphql", default);
+            Assert.Equal(new[] { 2, 1 }, revisions.Select(x => x.Revision));
+            Assert.True(revisions[0].Current); Assert.False(revisions[1].Current);
+            var archived = await db.ProtocolLibraryRevisions.AsNoTracking().SingleAsync(x => x.WorkspaceId == workspace.Id && x.Protocol == "graphql");
+            Assert.Equal(row.Ciphertext, archived.Ciphertext); Assert.Equal(row.WrappedKey, archived.WrappedKey);
+            Assert.Equal(document, (await repo.ReadRevisionAsync(workspace.Id, "graphql", 1, default))!.Document);
+            Assert.Null(await repo.ReadRevisionAsync(workspace.Id, "sse", 1, default));
+            Assert.Equal(3, (await repo.ReplaceAsync(workspace.Id, "graphql", 2, document, default)).Revision);
+            Assert.Equal(exampleDocument, (await repo.ReadRevisionAsync(workspace.Id, "graphql", 2, default))!.Document);
+            Assert.Equal(1, (await repo.ReplaceAsync(workspace.Id, "sse", 0, ProtocolLibraryRules.Empty("sse"), default)).Revision);
+            for (var revision = 3; revision <= 22; revision++)
+                Assert.Equal(revision + 1, (await repo.ReplaceAsync(workspace.Id, "graphql", revision, document, default)).Revision);
+            Assert.Equal(21, (await repo.ListRevisionsAsync(workspace.Id, "graphql", default)).Count);
+            Assert.Null(await repo.ReadRevisionAsync(workspace.Id, "graphql", 1, default));
+            Assert.Equal(1, (await repo.ListRevisionsAsync(workspace.Id, "sse", default)).Count);
+            const string protectedDocument = """
+                {"version":5,"protocol":"sse","requests":[],"collections":[{"id":"c1","name":"Demo","parentCollectionId":null,"sortOrder":1,"folders":[],"variables":[{"key":"api_token","value":"integration-secret-marker","isSecret":true}]}]}
+                """;
+            var secretDocument = ProtocolLibrarySecretAccess.PrepareWrite("sse", protectedDocument, await repo.ReadAsync(workspace.Id, "sse", default), true);
+            Assert.Equal(2, (await repo.ReplaceAsync(workspace.Id, "sse", 1, secretDocument, default)).Revision);
+            var secretRow = await db.ProtocolLibraries.AsNoTracking().SingleAsync(x => x.WorkspaceId == workspace.Id && x.Protocol == "sse");
+            Assert.DoesNotContain("integration-secret-marker", secretRow.Ciphertext);
+            var secretSaved = (await repo.ReadAsync(workspace.Id, "sse", default))!;
+            Assert.Contains("integration-secret-marker", secretSaved.Document);
+            var masked = ProtocolLibrarySecretAccess.ForReader(secretSaved, false);
+            Assert.DoesNotContain("integration-secret-marker", masked.Document);
+            var preserved = ProtocolLibrarySecretAccess.PrepareWrite("sse", masked.Document.Replace("Demo", "Renamed"), secretSaved, false);
+            Assert.Equal(3, (await repo.ReplaceAsync(workspace.Id, "sse", 2, preserved, default)).Revision);
+            var secretArchive = await db.ProtocolLibraryRevisions.AsNoTracking().SingleAsync(x => x.WorkspaceId == workspace.Id && x.Protocol == "sse" && x.Revision == 2);
+            Assert.DoesNotContain("integration-secret-marker", secretArchive.Ciphertext);
+            Assert.Contains("integration-secret-marker", (await repo.ReadRevisionAsync(workspace.Id, "sse", 2, default))!.Document);
+        }
+    }
+
     [Fact]
     public async Task DisposingUncommittedTransactionRollsBackAllEntities()
     {

@@ -9,7 +9,7 @@ export function createWorkspaceCollectionMenuActions({
   setActionDialog, setActionName, setCollections, setExpandedCollections,
   setSavedRequests, setWorkspaceCollectionDocs, setWorkspaceMenu,
   setWorkspaceRequestLists, setWorkspaceSorted, token,
-  workspaceCollectionKey, workspaceDocKey,
+  workspaceCollectionKey, workspaceDocKey, openRequestHistory, loadSavedRequest, activeTabRef, openTabsRef, currentTokenRef, selectedWorkspaceRef,
 }) {
   function showWorkspaceMenu(e,item){
       e.preventDefault();e.stopPropagation();
@@ -26,6 +26,18 @@ export function createWorkspaceCollectionMenuActions({
 
   async function handleWorkspaceMenu(action,item){
       setWorkspaceMenu(null);
+      if(action==='versionHistory'){
+        if(!item.requestId||!item.collectionId||!selectedWs)return;
+        const source={scope:'workspace',workspaceId:selectedWs,collectionId:item.collectionId,requestId:item.requestId};
+        const matches=t=>t?.source?.scope==='workspace'&&t.source.workspaceId===source.workspaceId&&t.source.collectionId===source.collectionId&&t.source.requestId===source.requestId&&!t.source.pending;
+        const existing=openTabsRef.current.find(matches);
+        if(existing){await openRequestHistory(existing.id,source);return;}
+        // Hydrate the clicked request, not the active tab or another collection's index.
+        const opened=await loadSavedRequest({id:item.requestId,collectionId:item.collectionId,isIndex:true});
+        if(!opened||currentTokenRef.current!==token||selectedWorkspaceRef.current!==selectedWs)return;
+        await openRequestHistory(activeTabRef.current,source);
+        return;
+      }
       if(action==='renameExample'||action==='deleteExample'){
         const name=action==='deleteExample'&&item.exampleIds?.length>1?`${item.exampleIds.length} selected response examples`:item.name||'';
         setActionName(name);setActionDialog({scope:'workspace',action,...item,name});return;

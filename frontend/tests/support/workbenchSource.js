@@ -24,6 +24,7 @@ export const WORKBENCH_MODULES = Object.freeze([
   'components/layout/WorkbenchNavigation.jsx',
   'components/layout/CommandPalette.jsx',
   'features/requests/components/RequestWorkbench.jsx',
+  'features/requests/components/RequestAuthorization.jsx',
   'features/requests/components/RequestDialogs.jsx',
   'features/requests/components/UnsavedChangesDialog.jsx',
   'features/requests/components/SaveResponseExampleDialog.jsx',

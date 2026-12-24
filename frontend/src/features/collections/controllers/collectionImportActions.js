@@ -110,7 +110,7 @@ export function createCollectionImportActions(dependencies) {
       activeTabRef.current=last.id;setActiveTabId(last.id);restoreDraft(draftsRef.current[last.id]);setPage('tester');
     }
     if(environments.length)await importPreparedEnvironments(environments,destination);
-    const place=destination===STORAGE_WORKSPACE?'Cloud · Neon':'Local · Browser';
+    const place=destination===STORAGE_WORKSPACE?'Cloud Storage':'Local · Browser';
     if(kind==='pakpost')return `Restored ${requests.length} tab(s)${environments.length?` and imported ${environments.length} environment(s) into ${place}`:''}.`;
     return `Imported ${[count?`${count} request(s)`:null,environments.length?`${environments.length} environment(s)`:null].filter(Boolean).join(' and ')||'0 items'} into ${place}.${credentialsCleared?' Literal request credentials cleared in saved collections.':''}`;
   }

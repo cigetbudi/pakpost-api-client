@@ -1,11 +1,13 @@
+import {PaneFocusButton} from '../../../components/workbench/PaneFocusButton.jsx';
+import {lazy} from 'react';
 import {useResponsePreview} from '../hooks/useResponsePreview.js';
 import {keepPreview} from '../services/previewTabs.js';
 import {saveExampleBlockedReason} from '../services/responseExampleSavePolicy.js';
 import {authorizationHeaderPreview} from '../services/authorizationHeaderPreview.js';
 import {RequestHeadersView} from './RequestHeadersView.jsx';
 import {Spinner} from '../../../components/ui/AsyncFeedback.jsx';
-import {Maximize2, Minimize2} from 'lucide-react';
 import { splitPercentForKey } from '../../../app/hooks/layoutSizing.js';
+const RequestAuthorization=lazy(()=>import('./RequestAuthorization.jsx'));
 // Presentation-only composition: state, API calls and mutation stay in App until their controllers are extracted.
 // Each dependency is explicit so this component can be tested independently.
 export function RequestWorkbench(props) {
@@ -58,33 +60,15 @@ export function RequestWorkbench(props) {
           </div>
           <div className={`pp-panes pp-${split} pp-response-${responseMode}`} ref={panesRef} style={{ '--pp-split': `${splitPercent}%` }}>
             <section className="pp-request-pane">
-              <div className="pp-pane-heading"><span className="pp-pane-title"><Code2 size={15}/> Request</span><span className="pp-pane-meta">{method} · {authHeaderCount} headers</span><button type="button" className="pp-response-focus" title={responseMode==='collapsed'?'Restore request and response':'Focus request'} aria-label={responseMode==='collapsed'?'Restore request and response':'Focus request'} onClick={()=>setResponseMode(responseMode==='collapsed'?'expanded':'collapsed')}>{responseMode==='collapsed'?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button></div>
+              <div className="pp-pane-heading"><span className="pp-pane-title"><Code2 size={15}/> Request</span><span className="pp-pane-meta">{method} · {authHeaderCount} headers</span><PaneFocusButton pane="request" mode={responseMode} onModeChange={setResponseMode}/></div>
               <div className="pp-panel-tabs">
                 {[[ 'params','Params' ],[ 'headers','Headers' ],[ 'body','Body' ],[ 'auth','Authorization' ],[ 'pre-script','Pre-request' ],[ 'post-script','Post-response' ]].map(([id, name]) => <button key={id} className={scriptTab === id ? 'active' : ''} aria-pressed={scriptTab === id} onClick={() => setReqTab(id)}>{name}{((id==='pre-script'&&preScript?.trim())||(id==='post-script'&&postScript?.trim()))&&<span className="pp-ux-script-dot" aria-label="Script configured"/>}{id === 'headers' && authHeaderCount > 0 && <span className="pp-tiny-count">{authHeaderCount}</span>}</button>)}
               </div>
-              <div className="pp-panel-body pp-request-body">
+              <div className="pp-panel-body pp-request-body" data-pp-empty-params={reqTab === 'params' && (params || []).length <= 1 && (params || []).every(row=>!row.key && !row.value && !row.description) ? 'true' : undefined}>
                 {reqTab === 'params' && <KeyValueEditor kind="params" rows={params} onChange={setParams} variableUi={variableUi}/>}
                 {reqTab === 'headers' && <RequestHeadersView key={activeTabId} Editor={KeyValueEditor} rows={rows} onChange={setRows} variableUi={variableUi} effective={result?.effectiveHeaders} loading={loading} method={method} format={format} body={body} binaryFile={binaryFile} url={url} formFields={formFields} interceptorMode={interceptorMode} auth={{authType,bearerToken,basicUsername,basicPassword,apiKeyName,apiKeyValue,apiKeyIn}}/>}
                 {reqTab === 'body' && <Suspense fallback={<div className="pp-feature-loading" role="status">Opening Body…</div>}><RequestBody format={format} selectFormat={selectFormat} beautifyBody={beautifyBody} body={body} setBody={setBody} theme={theme} variableUi={variableUi} formFields={formFields} setFormFields={setFormFields} binaryFile={binaryFile} setBinaryFile={setBinaryFile} setNotice={setNotice} TextEditor={TextEditor} /></Suspense>}
-                {reqTab === 'auth' && <>
-                  <div className="pp-form-caption"><span>REQUEST AUTHORIZATION</span><span>Applied when sending the request</span></div>
-                  <div className="pp-auth-form pp-request-auth">
-                    <div className={'pp-auth-type-row'+(authType==='none'?' is-no-auth':'')}>
-                      <div className="pp-auth-select"><span>Auth type</span><RetroSelect ariaLabel="Auth type" value={authType} onChange={setAuthType} options={AUTH_OPTIONS}/></div>
-                    </div>
-                    {authType==='bearer'&&<label className="pp-auth-wide">Token<VariableAwareInput placeholder="{{AuthToken}} or paste bearer token" ariaLabel="Bearer token" value={bearerToken} onChange={value=>setBearerToken(value)} {...variableUi}/></label>}
-                    {authType==='basic'&&<>
-                      <label>Username<VariableAwareInput placeholder="{{username}} or username" ariaLabel="Basic auth username" value={basicUsername} onChange={value=>setBasicUsername(value)} {...variableUi}/></label>
-                      <label>Password<VariableAwareInput placeholder="{{password}} or password" ariaLabel="Basic auth password" value={basicPassword} onChange={value=>setBasicPassword(value)} {...variableUi}/></label>
-                    </>}
-                    {authType==='apiKey'&&<>
-                      <label>Key<VariableAwareInput placeholder="X-API-Key" ariaLabel="API key name" value={apiKeyName} onChange={value=>setApiKeyName(value)} {...variableUi}/></label>
-                      <div className="pp-auth-select"><span>Add to</span><RetroSelect ariaLabel="API Key location" value={apiKeyIn} onChange={setApiKeyIn} options={[{value:'header',label:'Header'},{value:'query',label:'Query Param'}]}/></div>
-                      <label className="pp-auth-wide">Value<VariableAwareInput placeholder="{{apiKey}}" ariaLabel="API key value" value={apiKeyValue} onChange={value=>setApiKeyValue(value)} {...variableUi}/></label>
-                    </>}
-                    {authType==='none'?<p>No automatic authorization. Custom Authorization headers remain available in Headers.</p>:<p>Literal credentials can be used to Send. Collection saves keep the auth type and variable references, but clear literal secrets in the saved copy. The current editor remains unchanged. Avoid screen sharing sensitive tokens.</p>}
-                  </div>
-                </>}
+                {reqTab === 'auth' && <Suspense fallback={<div className="pp-feature-loading" role="status">Opening Authorization…</div>}><RequestAuthorization key={activeTabId} {...{AUTH_OPTIONS,RetroSelect,VariableAwareInput,authType,bearerToken,basicUsername,basicPassword,apiKeyName,apiKeyValue,apiKeyIn,setAuthType,setBearerToken,setBasicUsername,setBasicPassword,setApiKeyName,setApiKeyValue,setApiKeyIn,variableUi}}/></Suspense>}
                 {['pre-script','post-script'].includes(scriptTab) && <Suspense fallback={<div className="pp-feature-loading" role="status">Opening Scripts…</div>}><ScriptEditor key={activeTabId} phase={scriptTab === 'post-script' ? 'post' : 'pre'} onPhaseChange={phase=>setReqTab(phase === 'post' ? 'post-script' : 'pre-script')} preScript={preScript} setPreScript={setPreScript} postScript={postScript} setPostScript={setPostScript} scriptDiagnostic={scriptDiagnostic} setScriptDiagnostic={setScriptDiagnostic} scriptError={scriptError} setScriptError={setScriptError} scriptJump={scriptJump} setScriptJump={setScriptJump} scriptLog={scriptLog} scriptTests={scriptTests} theme={theme} TextEditor={TextEditor} /></Suspense>}
               </div>
               <div className="pp-pane-footer"><ShieldCheck size={14}/><span>{isReadOnlyCloudTab(openTabs.find(t=>t.id===activeTabId),canEditCloud,selectedWs)?"Sandbox: edits and post-scripts do not change Cloud. Real API calls still execute.":"Public API tester · No sign-in needed"}</span><span className="pp-footer-tail">Proxy protected</span></div>

@@ -1,0 +1,314 @@
+/* PakPost flat pastel v3. Presentation only; existing workbench geometry is unchanged. */
+:root[data-pp-pastel="sakura"] {
+  --bg:#fff0f5;--surface:#fff9fb;--editor:#fffdfd;--text:#452536;--muted:#6e495a;
+  --accent:#a72c62;--action:#a72c62;
+  --pp-pastel-fill:#ed79a5;--pp-pastel-second:#a9c9f5;--pp-pastel-third:#f9d57b;
+  --pp-pastel-art:url('/pastel-backdrops/sakura-story.svg');--pp-pastel-float:url('/pastel-backdrops/sakura-float.svg');--pp-pastel-request:url('/pastel-backdrops/sakura-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/sakura-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/sakura-header.svg');
+}
+:root[data-pp-pastel="mint-mochi"] {
+  --bg:#e7f8f0;--surface:#f5fdf9;--editor:#fbfffc;--text:#22483e;--muted:#45655a;
+  --accent:#14765c;--action:#14765c;
+  --pp-pastel-fill:#78d8b6;--pp-pastel-second:#c4a9f3;--pp-pastel-third:#ffb2c7;
+  --pp-pastel-art:url('/pastel-backdrops/mint-mochi-story.svg');--pp-pastel-float:url('/pastel-backdrops/mint-mochi-float.svg');--pp-pastel-request:url('/pastel-backdrops/mint-mochi-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/mint-mochi-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/mint-mochi-header.svg');
+}
+:root[data-pp-pastel="peach-soda"] {
+  --bg:#fff0e4;--surface:#fff8f2;--editor:#fffdf9;--text:#51332b;--muted:#715144;
+  --accent:#a43d2b;--action:#a43d2b;
+  --pp-pastel-fill:#fa927e;--pp-pastel-second:#9dccf7;--pp-pastel-third:#ffdb83;
+  --pp-pastel-art:url('/pastel-backdrops/peach-soda-story.svg');--pp-pastel-float:url('/pastel-backdrops/peach-soda-float.svg');--pp-pastel-request:url('/pastel-backdrops/peach-soda-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/peach-soda-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/peach-soda-header.svg');
+}
+:root[data-pp-pastel="dreamy"] {
+  --bg:#13142a;--surface:#20213b;--editor:#17192e;--text:#f1edff;--muted:#c3c0db;
+  --accent:#d1b4ff;--action:#63428c;
+  --pp-pastel-fill:#b39af4;--pp-pastel-second:#f2a7d4;--pp-pastel-third:#ffe08b;
+  --pp-pastel-art:url('/pastel-backdrops/dreamy-story.svg');--pp-pastel-float:url('/pastel-backdrops/dreamy-float.svg');--pp-pastel-request:url('/pastel-backdrops/dreamy-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/dreamy-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/dreamy-header.svg');
+}
+:root[data-pp-pastel="ocean-candy"] {
+  --bg:#e5f8fa;--surface:#f4fcfd;--editor:#fcffff;--text:#21444f;--muted:#44636d;
+  --accent:#116a7a;--action:#116a7a;
+  --pp-pastel-fill:#6dd4e0;--pp-pastel-second:#b8b5f7;--pp-pastel-third:#ffe38c;
+  --pp-pastel-art:url('/pastel-backdrops/ocean-candy-story.svg');--pp-pastel-float:url('/pastel-backdrops/ocean-candy-float.svg');--pp-pastel-request:url('/pastel-backdrops/ocean-candy-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/ocean-candy-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/ocean-candy-header.svg');
+}
+:root[data-pp-pastel="rose-twilight"] {
+  --bg:#211624;--surface:#302238;--editor:#241929;--text:#f9e9f2;--muted:#d9c1d0;
+  --accent:#ffb1d1;--action:#83445f;
+  --pp-pastel-fill:#ee91b6;--pp-pastel-second:#f6bb90;--pp-pastel-third:#bca5ef;
+  --pp-pastel-art:url('/pastel-backdrops/rose-twilight-story.svg');--pp-pastel-float:url('/pastel-backdrops/rose-twilight-float.svg');--pp-pastel-request:url('/pastel-backdrops/rose-twilight-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/rose-twilight-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/rose-twilight-header.svg');
+}
+:root[data-pp-pastel="midnight-mochi"] {
+  --bg:#101e26;--surface:#192c35;--editor:#13232e;--text:#e7f5f3;--muted:#b5cfd1;
+  --accent:#9cebd2;--action:#246e61;
+  --pp-pastel-fill:#83e4c7;--pp-pastel-second:#c3a4f4;--pp-pastel-third:#f7d98c;
+  --pp-pastel-art:url('/pastel-backdrops/midnight-mochi-story.svg');--pp-pastel-float:url('/pastel-backdrops/midnight-mochi-float.svg');--pp-pastel-request:url('/pastel-backdrops/midnight-mochi-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/midnight-mochi-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/midnight-mochi-header.svg');
+}
+:root[data-pp-pastel="sakura-night"] {
+  --bg:#1c1421;--surface:#2b2030;--editor:#211827;--text:#f9e9f3;--muted:#d4bed1;
+  --accent:#ffb5d2;--action:#83445f;
+  --pp-pastel-fill:#f092ba;--pp-pastel-second:#a9c8fa;--pp-pastel-third:#f8d68b;
+  --pp-pastel-art:url('/pastel-backdrops/sakura-night-story.svg');--pp-pastel-float:url('/pastel-backdrops/sakura-night-float.svg');--pp-pastel-request:url('/pastel-backdrops/sakura-night-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/sakura-night-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/sakura-night-header.svg');
+}
+:root[data-pp-pastel="blueberry-milk"] {
+  --bg:#13182d;--surface:#202943;--editor:#171e34;--text:#eef1ff;--muted:#bdc7e2;
+  --accent:#bdcbff;--action:#435fa6;
+  --pp-pastel-fill:#9daef8;--pp-pastel-second:#f0a5d8;--pp-pastel-third:#ffdb94;
+  --pp-pastel-art:url('/pastel-backdrops/blueberry-milk-story.svg');--pp-pastel-float:url('/pastel-backdrops/blueberry-milk-float.svg');--pp-pastel-request:url('/pastel-backdrops/blueberry-milk-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/blueberry-milk-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/blueberry-milk-header.svg');
+}
+:root[data-pp-pastel="matcha-latte"] {
+  --bg:#171e16;--surface:#242f23;--editor:#1b251b;--text:#f0f4e3;--muted:#c4d2b8;
+  --accent:#c9e6a6;--action:#526d32;
+  --pp-pastel-fill:#b3db83;--pp-pastel-second:#f3d784;--pp-pastel-third:#f3b1be;
+  --pp-pastel-art:url('/pastel-backdrops/matcha-latte-story.svg');--pp-pastel-float:url('/pastel-backdrops/matcha-latte-float.svg');--pp-pastel-request:url('/pastel-backdrops/matcha-latte-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/matcha-latte-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/matcha-latte-header.svg');
+}
+:root[data-pp-pastel="peach-eclipse"] {
+  --bg:#201619;--surface:#302228;--editor:#251b21;--text:#fceee6;--muted:#dac3c2;
+  --accent:#ffc3ac;--action:#944f39;
+  --pp-pastel-fill:#f6a38a;--pp-pastel-second:#a9c9f4;--pp-pastel-third:#f6d98b;
+  --pp-pastel-art:url('/pastel-backdrops/peach-eclipse-story.svg');--pp-pastel-float:url('/pastel-backdrops/peach-eclipse-float.svg');--pp-pastel-request:url('/pastel-backdrops/peach-eclipse-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/peach-eclipse-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/peach-eclipse-header.svg');
+}
+:root[data-pp-pastel="sleepy-ocean"] {
+  --bg:#0c202b;--surface:#142f3d;--editor:#102633;--text:#e3f4f8;--muted:#b5ceda;
+  --accent:#a3e8ee;--action:#286779;
+  --pp-pastel-fill:#78dce7;--pp-pastel-second:#a6a8f3;--pp-pastel-third:#ffe28f;
+  --pp-pastel-art:url('/pastel-backdrops/sleepy-ocean-story.svg');--pp-pastel-float:url('/pastel-backdrops/sleepy-ocean-float.svg');--pp-pastel-request:url('/pastel-backdrops/sleepy-ocean-request.svg');--pp-pastel-quiet:url('/pastel-backdrops/sleepy-ocean-sidebar.svg');--pp-pastel-header:url('/pastel-backdrops/sleepy-ocean-header.svg');
+}
+/* Both data attributes are intentional: old mode-specific selectors stay active. */
+:root[data-theme][data-pp-pastel] {
+  --top:color-mix(in srgb,var(--bg) 84%,var(--pp-pastel-fill));
+  --surface2:color-mix(in srgb,var(--surface) 88%,var(--pp-pastel-second));
+  --hover:color-mix(in srgb,var(--surface) 72%,var(--pp-pastel-fill));
+  --selected:color-mix(in srgb,var(--surface) 74%,var(--pp-pastel-second));
+  --border:color-mix(in srgb,var(--surface) 70%,var(--muted));
+  --border-soft:color-mix(in srgb,var(--surface) 84%,var(--muted));
+  --text2:color-mix(in srgb,var(--text) 78%,var(--muted));
+  --accent-soft:color-mix(in srgb,var(--accent) 16%,transparent);
+  --action-hover:color-mix(in srgb,var(--action) 88%,#000);
+  --pp-canvas:var(--bg);--pp-panel:var(--surface);--pp-sidebar:var(--top);
+  --pp-request-header:color-mix(in srgb,var(--surface) 72%,var(--pp-pastel-fill));
+  --pp-response-header:color-mix(in srgb,var(--surface) 72%,var(--pp-pastel-second));
+  --pp-pink:var(--action);--pp-pink-hover:var(--action-hover);--pp-pink-text:#fff;
+  --pp-blue-control:var(--selected);--pp-editor-line:var(--border-soft);
+  --pp-text-select-bg:#285dcc;--pp-text-select-fg:#fff;
+  --pp-overlay-select-bg:color-mix(in srgb,var(--editor) 56%,var(--accent));
+  --pp-editor-select-bg:var(--pp-overlay-select-bg);
+  --pp-editor-select-inactive:color-mix(in srgb,var(--editor) 72%,var(--accent));
+  --pp-pastel-ink:#202432;
+  --pp-pastel-duration:6s;
+}
+/* Preserve distinct semantic success, warning, error and variable colors. */
+:root[data-theme='light'][data-pp-pastel] {--green:#166b49;--yellow:#85560b;--red:#a62b48;--pp-http-put:#305a9c;--pp-http-patch:#75469b;--pp-variable-runtime:#245fba;--pp-green-bg:#dcefe5;--pp-green-text:#145c3d;--pp-yellow:#f8e3af;--pp-yellow-text:#704807;}
+:root[data-theme='dark'][data-pp-pastel] {--green:#a0dfb8;--yellow:#f3d38c;--red:#ffa9b4;--pp-http-put:#b0c9ff;--pp-http-patch:#d6b9f3;--pp-variable-runtime:#a5c8ff;--pp-green-bg:#304a3f;--pp-green-text:#b4ebcc;--pp-yellow:#51402d;--pp-yellow-text:#f4d29b;}
+
+/* Keep dark surfaces dark even on hover/selection. Saturated accents belong on
+   controls, not large text-bearing surfaces. */
+:root[data-theme='dark'][data-pp-pastel] {
+  --hover:color-mix(in srgb,var(--surface) 83%,var(--pp-pastel-fill));
+  --selected:color-mix(in srgb,var(--surface) 82%,var(--pp-pastel-second));
+  --pp-request-header:color-mix(in srgb,var(--surface) 82%,var(--pp-pastel-fill));
+  --pp-response-header:color-mix(in srgb,var(--surface) 82%,var(--pp-pastel-second));
+}
+/* Flat, distinct control roles; existing destructive / disabled styling is untouched. */
+:root[data-theme][data-pp-pastel] .pp-send:not(:disabled) {background:var(--pp-pastel-fill);color:var(--pp-pastel-ink);border-color:transparent;box-shadow:none;}
+:root[data-theme][data-pp-pastel] .pp-send:hover:not(:disabled) {background:var(--pp-pastel-second);color:var(--pp-pastel-ink);box-shadow:none;filter:none;}
+:root[data-theme][data-pp-pastel] :is(.pp-save-action,.pp-save-as-action):not(:disabled) {background:var(--pp-pastel-second);color:var(--pp-pastel-ink);border-color:transparent;}
+:root[data-theme][data-pp-pastel] .pp-save-as-action:not(:disabled) {background:var(--pp-pastel-third);}
+:root[data-theme][data-pp-pastel] :is(.pp-save-action,.pp-save-as-action):hover:not(:disabled) {background:var(--pp-pastel-fill);color:var(--pp-pastel-ink);}
+:root[data-theme][data-pp-pastel] .pp-body-toolbar button:not(:disabled):not([role='combobox']):not(.pp-select-trigger) {background:var(--pp-pastel-second);color:var(--pp-pastel-ink);border-color:transparent;}
+:root[data-theme][data-pp-pastel] .pp-body-toolbar button:not(:disabled):not([role='combobox']):not(.pp-select-trigger):last-child {background:var(--pp-pastel-third);}
+:root[data-theme][data-pp-pastel] .pp-body-toolbar button:not(:disabled):not([role='combobox']):not(.pp-select-trigger):hover {background:var(--pp-pastel-fill);color:var(--pp-pastel-ink);}
+:root[data-theme][data-pp-pastel] :is(.pp-module-rail,.pp-context-rail) button.selected {background:var(--pp-pastel-fill);color:var(--pp-pastel-ink);}
+:root[data-theme][data-pp-pastel] :is(.pp-module-rail,.pp-context-rail) button:hover:not(:disabled) {background:var(--pp-pastel-second);color:var(--pp-pastel-ink);}
+:root[data-theme][data-pp-pastel] .pp-panel-tabs>button.active:not(.pp-copy-response) {background:var(--selected);color:var(--text);border-bottom-color:var(--pp-pastel-fill);}
+:root[data-theme][data-pp-pastel] .pp-panel-tabs>button:hover:not(:disabled) {background:var(--hover);color:var(--text);}
+:root[data-theme][data-pp-pastel] .pp-main-frame .pp-open-tab.current {background:var(--selected);color:var(--text);border-bottom-color:var(--pp-pastel-fill);}
+:root[data-theme][data-pp-pastel] .pp-explorer :is(.pp-tree-row,.pp-tree-request,.pp-explorer-tree-row,.pp-explorer-tree-request):hover {background:var(--hover);}
+:root[data-theme][data-pp-pastel] .pp-explorer svg.pp-cloud-folder-icon {color:var(--accent);fill:color-mix(in srgb,var(--pp-pastel-third) 65%,transparent);}
+:root[data-theme][data-pp-pastel] .pp-explorer .pp-local-folder svg:nth-child(2) {color:var(--accent);fill:color-mix(in srgb,var(--pp-pastel-third) 65%,transparent);}
+:root[data-theme][data-pp-pastel] .pp-explorer .pp-collections-toolbar-row button:not(:disabled):hover,
+:root[data-theme][data-pp-pastel] .pp-select-popover [role='option']:hover {background:var(--hover);color:var(--text);}
+:root[data-theme][data-pp-pastel] .pp-side-actions>button:first-child:not(:disabled) {background:var(--pp-pastel-second);color:var(--pp-pastel-ink);border-color:transparent;}
+:root[data-theme][data-pp-pastel] .pp-side-actions>button:first-child:hover:not(:disabled) {background:var(--pp-pastel-fill);}
+:root[data-theme][data-pp-pastel] .pp-theme-choice {color:var(--text2);}
+:root[data-theme][data-pp-pastel] .pp-theme-option.active .pp-theme-choice {background:var(--accent);color:var(--bg);}
+:root[data-theme][data-pp-pastel] .pp-response-empty-symbol {background:var(--pp-pastel-second);color:var(--pp-pastel-ink);}
+:root[data-theme][data-pp-pastel] .pp-cm-editor .cm-editor {color:var(--text);background:var(--editor);}
+:root[data-theme][data-pp-pastel] .pp-cm-editor .cm-gutters {background:var(--editor);color:var(--muted);}
+:root[data-theme][data-pp-pastel] .pp-cm-editor .cm-activeLine {background:var(--accent-soft);}
+:root[data-theme][data-pp-pastel] :is(.pp-desktop-approval-page,.pp-desktop-approval-card) {background-image:none;}
+/* V3: distinct, padded artwork per surface. No repeated or mirrored scenes.
+   Public SVG assets avoid Vite's small-asset inlining into the entry CSS. */
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-top {
+  background-image:var(--pp-pastel-header);background-repeat:no-repeat;
+  background-size:auto 76%;background-position:25% center;
+}
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-main-frame :is(.pp-proto-explorer,.pp-proto-context-slot>.pp-explorer),
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-main-frame.pp-view-tester .pp-explorer {
+  background-image:var(--pp-pastel-quiet);background-repeat:no-repeat;
+  background-size:min(62%,180px) auto;background-position:right 14px bottom 48px;
+}
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-request-body[data-pp-empty-params='true'],
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-request-body .cm-editor:has(.cm-placeholder) .cm-scroller {
+  background-image:var(--pp-pastel-request);background-repeat:no-repeat;
+  background-size:min(22%,175px) auto;background-position:right 12px bottom 8px;
+}
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty {position:relative;isolation:isolate;overflow:hidden;}
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::before,
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::after {
+  content:'';position:absolute;z-index:-1;pointer-events:none;bottom:8px;
+  background-repeat:no-repeat;background-size:contain;background-position:bottom center;
+}
+/* The ground stays anchored. Only the separate floating accent moves. */
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::before {
+  left:12px;width:min(32%,340px);height:min(66%,170px);background-image:var(--pp-pastel-art);
+}
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::after {
+  right:16px;width:min(22%,180px);height:min(54%,128px);bottom:16px;background-image:var(--pp-pastel-float);
+}
+/* Tiny isolated rail ornament, never a cropped illustration. */
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] :is(.pp-module-rail,.pp-context-rail) > .pp-rail-spacer {position:relative;overflow:hidden;}
+:root[data-theme][data-pp-pastel][data-pp-decor='on'] :is(.pp-module-rail,.pp-context-rail) > .pp-rail-spacer::after {
+  content:'';pointer-events:none;position:absolute;left:calc(50% - 5px);top:43%;width:10px;height:10px;
+  background:var(--pp-pastel-third);clip-path:polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%);
+}
+:root[data-pp-ambient='normal'] {--pp-pastel-duration:4s!important;}
+:root[data-pp-ambient='fast'] {--pp-pastel-duration:2.5s!important;}
+@keyframes pp-pastel-rail-spark {from{transform:translateY(-8px) rotate(-12deg);opacity:.5}to{transform:translateY(10px) rotate(15deg);opacity:1}}
+@keyframes pp-pastel-float {from{transform:translate(0,0) rotate(-3deg)}to{transform:translate(-9px,-15px) rotate(4deg)}}
+@media(prefers-reduced-motion:no-preference) {
+  :root[data-pp-pastel][data-pp-decor='on']:not([data-pp-ambient='off']):not([data-pp-motion='off']) :is(.pp-module-rail,.pp-context-rail) > .pp-rail-spacer::after {animation:pp-pastel-rail-spark var(--pp-pastel-duration) ease-in-out infinite alternate;}
+  :root[data-pp-pastel][data-pp-decor='on']:not([data-pp-ambient='off']):not([data-pp-motion='off']) .pp-response-empty::after {animation:pp-pastel-float var(--pp-pastel-duration) ease-in-out infinite alternate;}
+  :root[data-pp-pastel][data-pp-decor='on'][data-pp-hidden]:not([data-pp-ambient='off']):not([data-pp-motion='off']) :is(.pp-module-rail,.pp-context-rail) > .pp-rail-spacer::after,
+  :root[data-pp-pastel][data-pp-decor='on'][data-pp-hidden]:not([data-pp-ambient='off']):not([data-pp-motion='off']) .pp-response-empty::after {animation-play-state:paused;}
+}
+@media(max-height:680px),(max-width:1000px) {
+  :root[data-theme][data-pp-pastel][data-pp-decor='on'] :is(.pp-top,.pp-request-body[data-pp-empty-params='true'],.pp-request-body .cm-editor:has(.cm-placeholder) .cm-scroller) {background-image:none;}
+  :root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::before {width:22%;height:40%;}
+  :root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::after {width:16%;height:32%;}
+}
+@media(max-width:680px),(max-height:480px) {
+  :root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::before,
+  :root[data-theme][data-pp-pastel][data-pp-decor='on'] .pp-response-empty::after {display:none;}
+}
+
+/* Appearance cards use the existing settings screen, not a new navigation layout. */
+.pp-pastel-appearance .pp-theme-collection {margin:0 0 18px;}
+.pp-pastel-appearance .pp-theme-collection .pp-appearance-section-label {margin:0 0 9px;text-transform:uppercase;}
+.pp-settings-details .pp-pastel-appearance .pp-appearance-options {grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;}
+.pp-pastel-appearance .pp-theme-option {position:relative;display:flex;flex-direction:column;align-items:stretch!important;gap:7px;padding:8px;}
+.pp-pastel-thumbnail {width:100%;height:auto;display:block;border-radius:5px;}
+.pp-pastel-appearance .pp-theme-option-copy {padding-right:24px;}
+.pp-pastel-appearance .pp-theme-choice {position:absolute;right:8px;bottom:9px;}
+.pp-pastel-appearance .pp-theme-option:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+.pp-pastel-options {display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);}
+.pp-pastel-options h3,.pp-pastel-options p {margin:0;}.pp-pastel-options p,.pp-pastel-options small {color:var(--muted);font-size:11px;line-height:1.5;}
+.pp-pastel-options .pp-ux-check {margin:0;}.pp-pastel-speed {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.pp-pastel-speed select {padding:6px 8px;border:1px solid var(--border);background:var(--editor);color:var(--text);border-radius:5px;}
+.pp-pastel-options .pp-ux-secondary {align-self:flex-start;}
+
+/* V4 — shared action palette, including lazy Tools and body-portaled dialogs.
+   Keep branded sign-in, HTTP methods, destructive controls and disabled states
+   out of the ordinary action rules. Never change sizing or backdrop assets. */
+:root[data-theme][data-pp-pastel] {
+  --pp-pastel-control:color-mix(in srgb,var(--surface) 74%,var(--pp-pastel-second));
+  --pp-pastel-control-border:color-mix(in srgb,var(--border) 45%,var(--pp-pastel-second));
+  --pp-pastel-control-hover:color-mix(in srgb,var(--surface) 74%,var(--pp-pastel-fill));
+  --pp-pastel-focus:var(--accent);
+}
+:root[data-theme='dark'][data-pp-pastel] {
+  --pp-pastel-control:color-mix(in srgb,var(--surface) 82%,var(--pp-pastel-second));
+  --pp-pastel-control-hover:color-mix(in srgb,var(--surface) 82%,var(--pp-pastel-fill));
+}
+/* Ordinary button hover across all pages and portals. The low-specificity
+   filter leaves feature-specific HTTP, danger and selection rules intact. */
+:root[data-theme][data-pp-pastel] :where(button,[role='button']):hover:not(:disabled):not(:where([aria-disabled='true'],.danger,.is-danger,.destructive,.pp-destructive-confirm,.pp-env-action-delete,.pp-cookie-danger,.pp-conflict-destructive,.pp-security-revoke-confirm,.pp-signout-confirm,.pp-runner-stop,.pp-mock-stop,.pp-local-delete,[class*='google-signin'],.pp-google-signin *,[aria-label*='delete' i],[aria-label*='remove' i],[aria-label*='revoke' i],[aria-label*='discard' i],[title*='delete' i],[title*='remove' i],.pp-method,.pp-method-wrap *,.pp-awx-field[data-method] *,[role='option'])) {
+  background-color:var(--pp-pastel-control-hover);
+  border-color:var(--pp-pastel-control-border);
+}
+/* Secondary action groups, not tree rows, editor internals or navigation tabs. */
+:root[data-theme][data-pp-pastel] :where(.pp-awx-row,.pp-awx-card,.pp-awx-form,.pp-settings-heading,.pp-settings-privacy,.pp-desktop-profile-actions,.pp-desktop-form-footer,.pp-desktop-update-actions,.pp-env-toolbar-row,.pp-collections-toolbar-row,.pp-env-action-footer,.pp-env-editor-actions,.pp-env-editor-modal footer,.pp-action-dialog-buttons,.pp-collection-import-actions,.pp-side-actions,.pp-export-buttons,.pp-runner-actions,.pp-cookie-form-actions,.pp-cookie-domain-add,.pp-console-head,.pp-roles-add-actions,.pp-roles-member-buttons,.pp-cv-footer,.pp-revision-footer,.pp-doc-actions,.pp-compare-footer,.pp-ux-editor-tools,.pp-analysis-actions,.pp-mock-header-actions)>button:not(:disabled):not(:where([aria-disabled='true'],.danger,.is-danger,.destructive,.pp-destructive-confirm,.pp-env-action-delete,.pp-cookie-danger,.pp-conflict-destructive,.pp-security-revoke-confirm,.pp-signout-confirm,.pp-runner-stop,.pp-mock-stop,.pp-select-trigger,.pp-awx-node-title,[aria-label*='delete' i],[aria-label*='remove' i],[aria-label*='revoke' i],[title*='delete' i],[title*='remove' i])) {
+  background-color:var(--pp-pastel-control);
+  border-color:var(--pp-pastel-control-border);
+  color:var(--text);
+}
+:root[data-theme][data-pp-pastel] :where(.pp-awx-row,.pp-awx-card,.pp-awx-form,.pp-settings-heading,.pp-settings-privacy,.pp-desktop-profile-actions,.pp-desktop-form-footer,.pp-desktop-update-actions,.pp-env-toolbar-row,.pp-collections-toolbar-row,.pp-env-action-footer,.pp-env-editor-actions,.pp-env-editor-modal footer,.pp-action-dialog-buttons,.pp-collection-import-actions,.pp-side-actions,.pp-export-buttons,.pp-runner-actions,.pp-cookie-form-actions,.pp-cookie-domain-add,.pp-console-head,.pp-roles-add-actions,.pp-roles-member-buttons,.pp-cv-footer,.pp-revision-footer,.pp-doc-actions,.pp-compare-footer,.pp-ux-editor-tools,.pp-analysis-actions,.pp-mock-header-actions)>button:hover:not(:disabled):not(:where([aria-disabled='true'],.danger,.is-danger,.destructive,.pp-destructive-confirm,.pp-env-action-delete,.pp-cookie-danger,.pp-conflict-destructive,.pp-security-revoke-confirm,.pp-signout-confirm,.pp-runner-stop,.pp-mock-stop,.pp-select-trigger,.pp-awx-node-title,[aria-label*='delete' i],[aria-label*='remove' i],[aria-label*='revoke' i],[title*='delete' i],[title*='remove' i])) {
+  background-color:var(--pp-pastel-control-hover);
+  border-color:var(--accent);
+}
+/* Explicit primary roles override older white-text and hardcoded blue styles.
+   !important is restricted to these color declarations because legacy modal
+   submits use important and lazy feature sheets can load after the base CSS. */
+:root[data-theme][data-pp-pastel] :is(button.primary,button.is-primary,a.pp-desktop-button.is-primary,.pp-aw-button-primary,.pp-modal-submit,.pp-env-action-submit,.pp-env-primary,.pp-small-primary,.pp-runner-start,.pp-mock-start,.pp-cookie-primary,.pp-cv-primary,.pp-manager-add button,.pp-var-edit-actions button[type='submit'],.pp-compare-footer button,.pp-signin):not(:disabled):not(:where([aria-disabled='true'],.danger,.is-danger,.destructive,.pp-destructive-confirm,.pp-env-action-delete,.pp-cookie-danger,.pp-conflict-destructive,.pp-security-revoke-confirm,.pp-signout-confirm,[aria-label*='delete' i],[aria-label*='remove' i],[aria-label*='revoke' i],[title*='delete' i],[title*='remove' i])) {
+  --text:var(--pp-pastel-ink);--text2:var(--pp-pastel-ink);--muted:#30333f;--accent:var(--pp-pastel-ink);
+  background:var(--pp-pastel-fill)!important;
+  color:var(--pp-pastel-ink)!important;
+  border-color:var(--pp-pastel-fill)!important;
+  filter:none;
+}
+:root[data-theme][data-pp-pastel] :is(button.primary,button.is-primary,a.pp-desktop-button.is-primary,.pp-aw-button-primary,.pp-modal-submit,.pp-env-action-submit,.pp-env-primary,.pp-small-primary,.pp-runner-start,.pp-mock-start,.pp-cookie-primary,.pp-cv-primary,.pp-manager-add button,.pp-var-edit-actions button[type='submit'],.pp-compare-footer button,.pp-signin):hover:not(:disabled):not(:where([aria-disabled='true'],.danger,.is-danger,.destructive,.pp-destructive-confirm,.pp-env-action-delete,.pp-cookie-danger,.pp-conflict-destructive,.pp-security-revoke-confirm,.pp-signout-confirm,[aria-label*='delete' i],[aria-label*='remove' i],[aria-label*='revoke' i],[title*='delete' i],[title*='remove' i])) {
+  background:var(--pp-pastel-second)!important;
+  color:var(--pp-pastel-ink)!important;
+  border-color:var(--pp-pastel-second)!important;
+}
+/* Named secondary actions have their own solid palette, not another primary. */
+:root[data-theme][data-pp-pastel] :is(.pp-export-buttons>button,.pp-copy-response,.pp-runner-select-actions>button):not(:disabled):not([aria-disabled='true']) {
+  background-color:var(--pp-pastel-control);
+  color:var(--accent);
+  border-color:var(--pp-pastel-control-border);
+}
+:root[data-theme][data-pp-pastel] :is(.pp-copy-response,.pp-runner-select-actions>button):hover:not(:disabled):not([aria-disabled='true']) {
+  background-color:var(--pp-pastel-third);
+  color:var(--pp-pastel-ink);
+  border-color:var(--pp-pastel-third);
+}
+/* Compact secondary actions can use a full pastel fill; long labels/cards stay tinted. */
+:root[data-theme][data-pp-pastel] :is(.pp-env-import-action,.pp-settings-export-link,.pp-extension-check,.pp-console-jump):not(:disabled):not([aria-disabled='true']) {
+  --text:var(--pp-pastel-ink);--text2:var(--pp-pastel-ink);--muted:#30333f;--accent:var(--pp-pastel-ink);
+  background-color:var(--pp-pastel-second);
+  color:var(--pp-pastel-ink);
+  border-color:var(--pp-pastel-second);
+}
+:root[data-theme][data-pp-pastel] :is(.pp-env-import-action,.pp-settings-export-link,.pp-extension-check,.pp-console-jump):hover:not(:disabled):not([aria-disabled='true']) {
+  background-color:var(--pp-pastel-third);
+  border-color:var(--pp-pastel-third);
+}
+/* Keep text and icons within multi-line export cards readable on dark themes. */
+:root[data-theme][data-pp-pastel] .pp-export-buttons>button:hover:not(:disabled) {background-color:var(--pp-pastel-control-hover);color:var(--text);border-color:var(--accent);}
+/* Selection is shared by Tools, settings, workspace management and docks. */
+:root[data-theme][data-pp-pastel] :is(.pp-awx-nav,.pp-settings-categories,.pp-manager-tabs,.pp-storage-tabs,.pp-ux-density-options,.pp-settings-layouts,.pp-extension-options,.pp-history-payload-tabs,.pp-bottom-tools,.pp-cookie-domain-list)>button:is(.active,.selected,.chosen,[aria-pressed='true']):not(:disabled):not([aria-disabled='true']) {
+  /* Local ink for nested labels and icons on solid pastel fills. */
+  --text:var(--pp-pastel-ink);--text2:var(--pp-pastel-ink);--muted:#30333f;--accent:var(--pp-pastel-ink);
+
+  background-color:var(--pp-pastel-second);
+  color:var(--pp-pastel-ink);
+  border-color:var(--pp-pastel-second);
+}
+:root[data-theme][data-pp-pastel] .pp-awx .pp-awx-nav button.active::after {background:var(--pp-pastel-fill);}
+:root[data-theme][data-pp-pastel] :is(.pp-awx .pp-awx-field .pp-select-trigger,.pp-select-trigger):hover:not(:disabled):not([aria-disabled='true']):not(:where(.pp-method-wrap *,.pp-awx-field[data-method] *)) {
+  background-color:var(--pp-pastel-control-hover);
+  border-color:var(--accent);
+}
+:root[data-theme][data-pp-pastel] :is(input[type='checkbox'],input[type='radio'],input[type='range']) {accent-color:var(--accent);}
+:root[data-theme][data-pp-pastel] :where(button,[role='button'],.pp-select-trigger):focus-visible {outline-color:var(--pp-pastel-focus);}
+/* No additional animation, images or dependencies. Classic themes never
+   match these selectors; V3 artwork and geometry remain untouched. */
+
+/* V5 — pair filled controls with readable foregrounds in every state.
+   Keep ink local; do not recolor the workbench, code, or warning colors. */
+:root[data-theme][data-pp-pastel] :is(.pp-awx-nav,.pp-settings-categories,.pp-manager-tabs,.pp-storage-tabs,.pp-ux-density-options,.pp-settings-layouts,.pp-extension-options,.pp-history-payload-tabs,.pp-bottom-tools,.pp-cookie-domain-list)>button:is(.active,.selected,.chosen,[aria-pressed='true']):not(:disabled):not([aria-disabled='true']):hover {
+  background-color:var(--pp-pastel-fill);
+  color:var(--pp-pastel-ink);
+  border-color:var(--pp-pastel-fill);
+}
+:root[data-theme][data-pp-pastel] :is(.pp-extension-options>button.active,.pp-settings-layouts>button.chosen):not(:disabled):not([aria-disabled='true']) :is(strong,small,svg) {
+  color:var(--pp-pastel-ink);
+}
+:root[data-theme][data-pp-pastel] .pp-extension-options>button.active:not(:disabled):not([aria-disabled='true']) .pp-extension-option-radio {
+  border-color:var(--pp-pastel-ink);
+}
+:root[data-theme][data-pp-pastel] .pp-extension-options>button.active:not(:disabled):not([aria-disabled='true']) .pp-extension-option-radio::after {
+  background-color:var(--pp-pastel-ink);
+}
+/* Focus ring contrasts with the surrounding workspace, not the button fill. */
+:root[data-theme][data-pp-pastel] :is(.pp-extension-options,.pp-settings-layouts,.pp-settings-categories,.pp-awx-nav,.pp-storage-tabs,.pp-manager-tabs,.pp-ux-density-options,.pp-history-payload-tabs,.pp-bottom-tools,.pp-cookie-domain-list)>button:focus-visible {
+  outline:2px solid var(--pp-pastel-focus);
+  outline-offset:2px;
+}

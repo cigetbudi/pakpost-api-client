@@ -3,6 +3,9 @@
 .pp-variable-field > input.pp-variable-input {width:100%;min-width:0;position:relative;z-index:1;color:transparent!important;caret-color:var(--text);font-family:'JetBrains Mono',ui-monospace,monospace}
 .pp-variable-field > input.pp-variable-input::placeholder {color:var(--muted)!important;opacity:.72}
 .pp-variable-field > input.pp-variable-input::selection {background:var(--accent-soft);color:transparent}
+/* Native credential text and selection must not inherit overlay transparency. */
+:root[data-theme] .pp-variable-field.pp-variable-field-native > input.pp-variable-input {color:var(--text)!important;}
+:root[data-theme] .pp-variable-field.pp-variable-field-native > input.pp-variable-input::selection {background:var(--pp-text-select-bg,var(--accent))!important;color:var(--pp-text-select-fg,var(--text))!important;}
 .pp-variable-highlight {position:absolute;inset:0;z-index:2;display:flex;align-items:center;min-width:0;box-sizing:border-box;padding:9px 12px;border:1.5px solid transparent;white-space:pre;overflow:hidden;pointer-events:none;font:12px/1.5 'JetBrains Mono',ui-monospace,monospace;color:var(--text)}
 .pp-variable-highlight > .pp-var-text {flex:none;pointer-events:none}
 .pp-variable-highlight > .pp-var-token {flex:none;pointer-events:auto;display:inline;margin:0;padding:0;border:0;border-radius:2px;background:transparent;color:var(--green);font:inherit;font-weight:800;line-height:inherit;white-space:pre;cursor:help}
