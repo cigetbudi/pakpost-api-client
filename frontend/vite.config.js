@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import {sandboxLibraryPlugin} from './scripts/sandbox-library-bundles.mjs';
 import {fontWoff2Plugin} from './scripts/font-woff2.mjs';
+import {versionManifestPlugin} from './scripts/version-manifest.mjs';
 
 const apiOrigin = 'http://127.0.0.1:5080';
 
@@ -19,7 +20,7 @@ const brunoLanguageEntries = [
 ].map(name => `@usebruno/lang/v2/src/${name}.js`);
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), sandboxLibraryPlugin()],
+  plugins: [react(), tailwindcss(), sandboxLibraryPlugin(), versionManifestPlugin()],
   css: {postcss:{plugins:[fontWoff2Plugin()]}},
   resolve: {
     alias: [{ find: /^ohm-js$/, replacement: brunoOhmEntry }],

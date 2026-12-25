@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Version>0.1.6</Version>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Pakpost.Application/Pakpost.Application.csproj" />
     <ProjectReference Include="../Pakpost.Infrastructure/Pakpost.Infrastructure.csproj" />
