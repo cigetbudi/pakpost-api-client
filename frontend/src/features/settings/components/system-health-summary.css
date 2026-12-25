@@ -1,0 +1,53 @@
+/* Scoped to System Health; inherit the active theme instead of hardcoded colors. */
+.pp-system-health .pp-system-health-summary {
+  padding: 20px 24px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 13%, transparent);
+}
+.pp-system-health .pp-system-health-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pp-system-health .pp-system-health-profile > svg {
+  flex-shrink: 0;
+  opacity: .75;
+}
+.pp-system-health .pp-system-health-profile > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pp-system-health .pp-system-health-profile small {
+  font-size: .82em;
+  opacity: .72;
+  overflow-wrap: anywhere;
+}
+.pp-system-health .pp-system-health-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 0;
+}
+.pp-system-health .pp-system-health-versions > div {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.pp-system-health .pp-system-health-versions dt {
+  font-size: .82em;
+  opacity: .72;
+}
+.pp-system-health .pp-system-health-versions dd {
+  margin: 5px 0 0;
+  font-size: 1.3em;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px) {
+  .pp-system-health .pp-system-health-summary { padding: 16px; }
+}

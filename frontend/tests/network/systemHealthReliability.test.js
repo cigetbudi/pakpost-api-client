@@ -6,12 +6,14 @@ const file = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 
 test('system health panel uses minimal public health checks and authenticated private details', () => {
   const panel = file('../../src/features/settings/components/SystemHealthPanel.jsx');
-  assert.match(panel, /['"]\/health\/live['"]/);
-  assert.match(panel, /['"]\/health\/ready['"]/);
-  assert.match(panel, /['"]\/api\/system\/health['"]/);
-  assert.doesNotMatch(panel, /Authorization: `Bearer/);
+  const diagnostics = file('../../src/features/settings/services/systemDiagnostics.js');
+  assert.match(diagnostics, /['"]\/health\/live['"]/);
+  assert.match(diagnostics, /['"]\/health\/ready['"]/);
+  assert.match(diagnostics, /['"]\/api\/system\/health['"]/);
+  assert.match(diagnostics, /invoke\('remote_diagnostic'/);
+  assert.doesNotMatch(panel + diagnostics, /Authorization: `Bearer/);
   assert.match(panel, /setInterval\(refresh, 30000\)/);
-  assert.doesNotMatch(panel, /localStorage|sessionStorage/);
+  assert.doesNotMatch(panel + diagnostics, /localStorage|sessionStorage/);
 });
 
 test('health endpoints expose no secrets and detailed endpoint requires auth', () => {

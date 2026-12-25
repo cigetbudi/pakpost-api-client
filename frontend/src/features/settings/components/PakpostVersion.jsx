@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import packageInfo from '../../../../package.json';
 import {isTauriDesktop} from '../../collections/services/desktopLocalRepository.js';
 
-export function PakpostVersion(){
+export function usePakpostVersion(){
   const desktop=isTauriDesktop();
   const [version,setVersion]=useState(desktop?'':packageInfo.version);
   useEffect(()=>{
@@ -11,5 +11,10 @@ export function PakpostVersion(){
     import('@tauri-apps/api/app').then(({getVersion})=>getVersion()).then(value=>{if(current)setVersion(value);}).catch(()=>{if(current)setVersion(null);});
     return()=>{current=false;};
   },[desktop]);
-  return <p><strong>Version {version===null?'unavailable':version||'…'}</strong> · {desktop?'Desktop':'Web'}</p>;
+  return { desktop, version };
+}
+
+export function PakpostVersion(){
+  const { desktop, version } = usePakpostVersion();
+  return <p><strong>Version {version===null?'Unavailable':version||'…'}</strong> · {desktop?'Desktop':'Web'}</p>;
 }

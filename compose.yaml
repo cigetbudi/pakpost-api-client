@@ -4,7 +4,7 @@ name: ${COMPOSE_PROJECT_NAME:-pakpost}
 # Root .env is used for Compose interpolation; it is never mounted wholesale.
 services:
   backend:
-    image: pakpost/backend:local
+    image: pakpost/backend:${PAKPOST_BACKEND_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
@@ -63,7 +63,7 @@ services:
       - app
 
   frontend:
-    image: pakpost/frontend:local
+    image: pakpost/frontend:${PAKPOST_WEB_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: docker/frontend.Dockerfile

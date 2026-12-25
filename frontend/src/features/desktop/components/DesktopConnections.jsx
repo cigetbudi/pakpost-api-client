@@ -3,6 +3,8 @@ import {Monitor,Cloud,Server,Check,LogIn,Trash2,Plus,Link2,ShieldCheck,KeyRound,
 import {DEFAULT_PROFILES,getDesktopProfiles,putDesktopProfiles,validateCustomServer} from '../services/connectionProfiles.js';
 import {setDesktopContext} from '../../../services/httpClient.js';
 import {isTauriDesktop} from '../../collections/services/desktopLocalRepository.js';
+import {serverCompatibility} from '../../settings/services/systemDiagnostics.js';
+import {COMPATIBILITY_LABELS} from '../../settings/services/systemCompatibility.js';
 const invoke = async (name,args) => (await import('@tauri-apps/api/core')).invoke(name,args);
 
 /** Only the *selected* remote server receives native API requests. All auth secrets
@@ -62,6 +64,11 @@ export function DesktopConnections(){
       }
       if(!await persist({...store,activeId:profile.id}))throw Error('Unable to save selected profile');
       if(generation.current!==current)return;
+      const compatibility = await serverCompatibility();
+      if(generation.current!==current)return;
+      if(['client-outdated','server-outdated'].includes(compatibility.state))
+        throw Error(COMPATIBILITY_LABELS[compatibility.state] + '. Update before connecting.');
+      // Unknown metadata is allowed for backward compatibility with legacy servers.
       // The system browser is opened by Rust; credentials stay out of the WebView.
       const theme=document.documentElement.dataset.theme;
       const info=await invoke('begin_remote_sign_in',{profileId:profile.id,theme:['light','dark','oled'].includes(theme)?theme:'dark'});

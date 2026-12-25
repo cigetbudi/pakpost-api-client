@@ -101,7 +101,8 @@ async function serve(req, res) {
     }
   }
 
-  const cache = target.endsWith('index.html') ? 'no-cache, no-store, must-revalidate' :
+  const cache = pathname === '/version.json' ? 'no-store' :
+    target.endsWith('index.html') ? 'no-cache, no-store, must-revalidate' :
     pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
   res.writeHead(200, {
     'Content-Type': contentTypes.get(path.extname(target).toLowerCase()) || 'application/octet-stream',
