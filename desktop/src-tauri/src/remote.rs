@@ -361,6 +361,28 @@ fn api_url(origin: &str, path: &str) -> Result<reqwest::Url, String> {
     if let Some((_, query)) = path.split_once('?') { url.set_query(Some(query)); }
     Ok(url)
 }
+
+// Public diagnostics are GET-only, bounded, credential-free and restricted to
+// four fixed paths on the selected HTTPS profile. No arbitrary URL is accepted.
+fn diagnostic_path(path: &str) -> bool {
+    matches!(path, "/health/live" | "/health/ready" | "/api/system/version" | "/version.json")
+}
+
+#[tauri::command]
+pub async fn remote_diagnostic(app: AppHandle, path: String) -> Result<RemoteResponse, String> {
+    if !diagnostic_path(&path) { return Err("Invalid diagnostic path".into()); }
+    let selected = active_server(&app)?;
+    let mut url = reqwest::Url::parse(&selected.1).map_err(|_| "Invalid origin")?;
+    url.set_path(&path);
+    let response = client()?.get(url).header("Accept", "application/json")
+        .header("Cache-Control", "no-cache").send().await.map_err(|_| "Remote diagnostic failed")?;
+    let status = response.status().as_u16();
+    let bytes = bounded_body(response, 16384).await?;
+    let data = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    if active_server(&app)? != selected { return Err("Remote connection changed".into()); }
+    Ok(RemoteResponse { status, data, request_id: None, retry_after: None })
+}
+
 #[tauri::command]
 pub async fn remote_api(app: AppHandle, state: State<'_, RemoteState>, context: RemoteContext, path: String, method: String, body: Option<Value>) -> Result<RemoteResponse, String> {
     let session = snapshot(&app, &state)?;
@@ -442,6 +464,10 @@ mod tests {
         assert!(hub_url(&c,"https://a.example/hubs/workspace?id=abc&_=123","GET").is_ok());
         assert!(hub_url(&c,"https://a.example/hubs/workspace/negotiate?negotiateVersion=1","POST").is_ok());
         for url in ["https://b.example/hubs/workspace", "https://a.example/api/auth/me", "https://a.example/hubs/workspace?access_token=test", "https://user@a.example/hubs/workspace"] { assert!(hub_url(&c,url,"GET").is_err()); }
+    }
+    #[test] fn diagnostics_only_allow_fixed_public_paths() {
+        for path in ["/health/live", "/health/ready", "/api/system/version", "/version.json"] { assert!(diagnostic_path(path)); }
+        for path in ["/api/auth/me", "/health/live?x=1", "//evil.example/version.json", "/health/../version.json"] { assert!(!diagnostic_path(path)); }
     }
     #[test] fn api_paths_cannot_escape_or_access_pairing() {
         for path in ["/api/../hubs/workspace", "/api/%2e%2e/hubs/workspace", "/api/desktop-auth/poll", "/api/Desktop-Auth/poll", "//b.example/api/auth/me"] { assert!(api_url("https://a.example",path).is_err()); }

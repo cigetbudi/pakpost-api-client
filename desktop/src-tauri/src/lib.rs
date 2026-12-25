@@ -33,6 +33,7 @@ pub fn run() {
             remote::socket::send_hub_socket,
             remote::socket::close_hub_socket,
             remote::remote_api,
+            remote::remote_diagnostic,
             remote::disconnect_remote,
             database::load_local_collections,
             database::save_local_collections,
