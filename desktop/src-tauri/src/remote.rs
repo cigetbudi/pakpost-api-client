@@ -82,9 +82,16 @@ fn valid_proof(value: &str) -> bool {
     value.len() == 43 && value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+    // Client clones share a connection pool. Authentication remains per request;
+    // the remote client does not store tokens or cookies and never follows redirects.
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() { return Ok(client.clone()); }
+    let candidate = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(15))
-        .build().map_err(|_| "Remote client unavailable".into())
+        .pool_idle_timeout(Duration::from_secs(30)).pool_max_idle_per_host(4)
+        .build().map_err(|_| "Remote client unavailable".to_string())?;
+    // A concurrent first caller may win; always return the shared instance.
+    Ok(CLIENT.get_or_init(|| candidate).clone())
 }
 fn active_server(app: &AppHandle) -> Result<(String, String), String> {
     let store = profiles::load_connection_profiles(app.clone())?;

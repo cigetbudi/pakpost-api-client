@@ -1,5 +1,6 @@
 import {folderPathForId} from '../../collections/services/cloudFolderTree.js';
 import {selectFolderExport} from '../../collections/services/folderExport.js';
+import {collectionPostmanEvents} from '../../collections/services/collectionScripts.js';
 import {prepareEnvironmentFiles,summarizeEnvironmentFileFailures} from '../services/environmentFileBatch.js';
 // Feature controller. Actions execute with the current Workbench context supplied
 // by App; no global state, persistence middleware or extra network requests.
@@ -89,7 +90,6 @@ export function createEnvironmentActions(dependencies) {
         }
         const output=exportCollectionByFormat(drafts,{name,format:exportFormat,includeSecrets:exportIncludeSecrets,localCollection,documentation});
         if(scope==='workspace'&&exportFormat==='postman'){
-          const {collectionPostmanEvents}=await import('../../collections/services/collectionScripts.js');
           const cloudVars=await readSavedCollectionVariables({scope:'workspace',workspaceId:selectedWs,collectionId},{reload:true});
           output.event=collectionPostmanEvents(cloudVars);
           output.variable=(cloudVars.variables||[]).map(v=>({key:v.key,value:v.isRedacted||v.isSecret&&!exportIncludeSecrets?'':v.value,type:v.isSecret?'secret':'string'}));

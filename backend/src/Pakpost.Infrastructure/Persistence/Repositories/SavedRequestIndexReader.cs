@@ -31,17 +31,17 @@ internal static class SavedRequestIndexReader
         }
 
         var workspaceId = await db.WorkspaceForCollectionAsync(collectionId, ct);
-        var result = new SavedRequestIndex[items.Count];
 
         for (var i = 0; i < items.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
             var item = items[i];
             var (url, headers) = await db.DecryptRequestIndexAsync(
                 workspaceId, item.Id, item.Url, item.HeadersJson, ct);
-            result[i] = item with { Url = url, HeadersJson = headers };
+            items[i] = item with { Url = url, HeadersJson = headers };
         }
 
-        return result;
+        return items;
     }
 
     public static async Task<SavedRequestIndexPage> PageIndexAsync(
@@ -86,12 +86,12 @@ internal static class SavedRequestIndexReader
         if (hasMore) rows.RemoveAt(rows.Count - 1);
         if (rows.Count == 0) return new SavedRequestIndexPage(rows, null, false);
         var workspaceId = await db.WorkspaceForCollectionAsync(collectionId, ct);
-        var result = new SavedRequestIndex[rows.Count];
         for (var i = 0; i < rows.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
             var (url, headers) = await db.DecryptRequestIndexAsync(
                 workspaceId, rows[i].Id, rows[i].Url, rows[i].HeadersJson, ct);
-            result[i] = rows[i] with { Url = url, HeadersJson = headers };
+            rows[i] = rows[i] with { Url = url, HeadersJson = headers };
         }
         string? next = null;
         if (hasMore)
@@ -102,7 +102,7 @@ internal static class SavedRequestIndexReader
                     .TrimEnd('=').Replace('+', '-').Replace('/', '_')
                 : rows[^1].Id.ToString("N");
         }
-        return new SavedRequestIndexPage(result, next, hasMore);
+        return new SavedRequestIndexPage(rows, next, hasMore);
     }
 
 }

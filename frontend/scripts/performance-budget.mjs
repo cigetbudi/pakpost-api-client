@@ -27,7 +27,7 @@ export function checkPerformanceBudget(metrics, limits = DEFAULT_BUDGET_KIB) {
     if (!Number.isFinite(bytes) || bytes < 0) {
       issues.push(`${label}: missing/invalid metric (${key})`);
     } else if (bytes > maxKiB * 1024) {
-      issues.push(`${label}: ${(bytes / 1024).toFixed(1)} KiB > ${maxKiB} KiB budget`);
+      issues.push(`${label}: ${bytes} bytes > ${maxKiB * 1024} bytes (${maxKiB} KiB budget; excess ${bytes - maxKiB * 1024} bytes)`);
     }
   }
   const entry = new Set(metrics.initialAssets || []);
