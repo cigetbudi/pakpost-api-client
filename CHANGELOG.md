@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.7 — Workbench, Performance & Privacy
+
+### Added
+
+- Expanded multi-protocol workbenches and REST interoperability.
+- Independent Web, Backend and Desktop product version reporting, API compatibility checks and system health visibility.
+- Dedicated read-only History Workbench with options to inspect or reconstruct requests.
+
+### Improved
+
+- Collection hierarchy and explorer rendering, database health probes and desktop connection pooling.
+- Application startup, lazy loading, response retention and scripting runtime efficiency.
+
+### Security and privacy
+
+- Restrict new persistent desktop history metadata to explicitly Local requests; Cloud history stays session-scoped.
+- Sanitize recognized literal credentials and execution output from draft recovery while preserving authored content and variable references.
+- Strengthen native history IPC validation and expand proxy address-policy regression coverage.
+
+### Known limitations
+
+- Legacy history storage is retained on disk but no longer loaded by the new history implementation. Downgrading may expose it again.
+- Sanitized recovery may require re-entering credentials; it is not a general secret scanner or encrypted vault.
+- Outstanding dependency advisories and native platform verification requirements are documented in `docs/security/combined-source-security-batch.md`.
+- Optional sandbox splitting remains opt-in pending native verification.
+
 ## 0.1.6 — Advanced API Workbench, Security & Performance
 
 ### Added

@@ -7,7 +7,7 @@
 
 <h1 align="center">PakPost API Workbench</h1>
 <p align="center">A self-hostable REST API client for individual developers and collaborative teams.</p>
-<p align="center"><img src="https://img.shields.io/badge/version-0.1.0-2b4ad6" alt="Version 0.1.0"> <img src="https://img.shields.io/badge/.NET-10-512bd4" alt=".NET 10"> <img src="https://img.shields.io/badge/React-19-087ea4" alt="React 19"> <img src="https://img.shields.io/badge/Tauri-2-24c8db" alt="Tauri 2"></p>
+<p align="center"><img src="https://img.shields.io/badge/version-0.1.7-2b4ad6" alt="Version 0.1.7"> <img src="https://img.shields.io/badge/.NET-10-512bd4" alt=".NET 10"> <img src="https://img.shields.io/badge/React-19-087ea4" alt="React 19"> <img src="https://img.shields.io/badge/Tauri-2-24c8db" alt="Tauri 2"></p>
 
 PakPost combines a browser workbench and a native desktop app. Keep requests local, or connect to a shared workspace on a PakPost server you control. Version 0.1.0 is the initial feature-frozen REST release.
 
