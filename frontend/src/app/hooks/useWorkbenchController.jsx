@@ -1,3 +1,4 @@
+import {historyTabTarget,historyDraft,findHistoryEntry} from '../../features/requests/services/historyWorkbenchView.js';
 import {createNetworkSession} from '../../features/requests/services/networkSession.js';
 import {createCollectionSettingsCache} from '../../features/collections/services/collectionSettingsCache.js';
 import { loadDesktopEnvironments, saveDesktopEnvironments } from '../../features/environments/services/desktopEnvironmentRepository.js';
@@ -62,7 +63,6 @@ import { CollectionDialogs } from '../../features/collections/components/Collect
 import { RequestDialogs } from '../../features/requests/components/RequestDialogs.jsx';
 import { getWorkspaceCollections, getWorkspaceRequests, createWorkspaceRequest, updateWorkspaceRequest } from '../../features/collections/services/workspaceRequestRepository.js';
 import { reconcileRequestTabs, synchronizeWorkspaceChanges } from '../../features/realtime/services/workspaceSync.js';
-import { executeWorkbenchRequest } from '../../features/requests/services/executeWorkbenchRequest.js';
 import { buildRequestCommand, buildRedactedCodeRequest, buildRequestPreview } from '../../features/requests/services/requestCommand.js';
 import { useWorkspaceRealtimeLifecycle } from '../../features/realtime/hooks/useWorkspaceRealtimeLifecycle.js';
 import { pollDesktopWorkspace } from '../../features/realtime/services/desktopWorkspacePolling.js';
@@ -127,8 +127,12 @@ import {appendConsoleEvent, subscribeConsoleEvents, clearConsoleEvents} from '..
 import {collectionVariableKey, readCollectionVariables, writeCollectionVariables, resetCollectionVariables, savedCollectionVariableMap, validateCollectionVariableRows, resolvedScriptVariables} from '../../features/collections/services/collectionVariableSession.js';
 import { TextEditor, WorkbenchSettings, CodeSidebar, ImportExportSidebar, PakpostConsole, CollectionRunner, WorkspaceManager, CollectionVariablesEditor, RequestRevisionPanel, RequestBody, ScriptEditor } from '../components/DeferredFeatures.jsx';
 
-const CACHED = readWorkbenchCache();
-const RECOVERED = CACHED?.drafts?.[CACHED.activeTabId] || {};
+// Send-only code is loaded once by the module loader, not on guest startup.
+async function executeWorkbenchRequest(options) {
+  const {executeWorkbenchRequest: execute} = await import('../../features/requests/services/executeWorkbenchRequest.js');
+  if(options.signal?.aborted||options.isCurrent?.()===false)throw Error('Request cancelled');
+  return execute(options);
+}
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const EMPTY_HEADER = { key: '', value: '', description: '', enabled: true };
 const storedToken = () => ''; // Auth comes only from a server session, asynchronously.
@@ -139,6 +143,13 @@ const getMessage = (e) => e?.message || 'Something went wrong';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
 
 export function useWorkbenchController() {
+  // Recovery is a mount-only input. Do not retain the original draft/response
+  // graph at module scope after the user closes or replaces a recovered tab.
+  const initialCacheRef=useRef(undefined);
+  if(initialCacheRef.current===undefined)initialCacheRef.current=readWorkbenchCache();
+  const CACHED=initialCacheRef.current;
+  const RECOVERED=CACHED?.drafts?.[CACHED.activeTabId]||{};
+  useEffect(()=>{initialCacheRef.current=null;},[]);
   // Scoped to this Workbench instance: no global request data and no persist middleware.
   const [requestWorkbenchStore] = useState(() => createRequestWorkbenchStore({
     reqTab: RECOVERED.reqTab || 'params',
@@ -436,6 +447,18 @@ export function useWorkbenchController() {
     savedCollectionVariablesCache, selfMember, sessionCollectionVariables, setCollectionVariablesBusy, setCollectionVariablesData, setCollectionVariablesError,
     setCollectionVariablesLoading, setCollectionVariablesTarget, setLocalCollections, token, validateCollectionVariableRows, writeCollectionVariables,
   });
+  function openHistoryEntry(entry){
+    if(!visibleHistory.includes(entry)||collectionWorkbench.scopeRef.current!==collectionWorkbench.scopeKey)return;
+    cloudOpenEpoch.current++;
+    collectionWorkbench.open(historyTabTarget(entry));setPage('tester');
+  }
+  function openHistoryDraft(historyId){
+    if(storageScope!==STORAGE_LOCAL||envScope!==STORAGE_LOCAL||collectionWorkbench.scopeRef.current!==collectionWorkbench.scopeKey)return;
+    const draft=historyDraft(findHistoryEntry(visibleHistory,historyId));
+    if(!draft){setNotice('A complete Local request snapshot is required.');return;}
+    // The shared HistoryDraftDialog has already confirmed; revalidate the live entry above.
+    addTab(draft,null);setNotice('History copied to a new Local draft. Review before sending.');
+  }
   function openCollectionVariables(target){
     if(target.scope==='workspace'&&target.workspaceId!==selectedWs)return;
     cloudOpenEpoch.current++;
@@ -837,7 +860,7 @@ export function useWorkbenchController() {
     rightWidth, WorkbenchNavigation, Code2, FileUp, History, Layers3, PanelLeftClose,
     PanelLeftOpen, Variable, endRightResize, explorerTab, resizeRight, resizingRight,
     setPage, setRightWidth, setSidebarCollapsed, WorkbenchExplorer, environmentContext, selfMember, openTabs,
-    activeTabId, localEnvironments, localCollections, recent:visibleHistory, collectionsScope,
+    activeTabId, localEnvironments, localCollections, recent:visibleHistory, collectionsScope, openHistoryEntry, openHistoryDraft,
     explorerSearch, collectionSort, busyAction, canEditCloud, creatingLocalCollection, localCollectionName, collections,
     visibleLocalCollections, localExpandAllSignal, revealLocalDraft, visibleCollections, expandedCollections, selectedCol, workspaceRequestLists,
     WORKSPACE_DRAG, workspaceSorted, expandedWorkspaceExamples, setSelectedWs, setExpandedCollections, navigate, setAuthMode, persistEnvironment,

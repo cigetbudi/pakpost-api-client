@@ -1,6 +1,21 @@
 // Limits on the host/guest boundary, independent of QuickJS memory and CPU limits.
 export const SANDBOX_LIMITS = Object.freeze({ code: 256 * 1024, input: 12 * 1024 * 1024, output: 8 * 1024 * 1024, records: 500, line: 8192 });
-const bytes = value => new TextEncoder().encode(value).byteLength;
+// Count UTF-8 bytes without allocating a second multi-MiB encoded input.
+// Lone UTF-16 surrogates count as the three-byte replacement character,
+// exactly like TextEncoder; the ASCII fast path allocates no byte buffer.
+export function scriptUtf8Bytes(value){
+  if(!/[^\x00-\x7f]/.test(value))return value.length;
+  let size=0;
+  for(let i=0;i<value.length;i++){
+    const code=value.charCodeAt(i);
+    if(code<0x80)size++;
+    else if(code<0x800)size+=2;
+    else if(code>=0xd800&&code<=0xdbff&&value.charCodeAt(i+1)>=0xdc00&&value.charCodeAt(i+1)<=0xdfff){size+=4;i++;}
+    else size+=3;
+  }
+  return size;
+}
+const bytes=scriptUtf8Bytes;
 export function boundedScriptJson(value, limit, label) {
   const json = JSON.stringify(value);
   if (typeof json !== 'string' || json.length > limit || bytes(json) > limit) throw new Error(`${label} exceeds sandbox size limit.`);

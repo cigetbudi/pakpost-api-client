@@ -1,6 +1,7 @@
 import {exampleSnapshotQueryRows} from './exampleSnapshotUrl.js';
 /** Read-only presentation derived only from the captured request/response. */
 export function exampleTabLabel(target={}) {
+  if(target.kind==='history')return target.name||'Request history';
   return `${target.requestName||'Request'} - ${target.name||'Example'}`;
 }
 export function exampleRequestRows(snapshot) {

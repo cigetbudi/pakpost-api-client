@@ -55,7 +55,9 @@ export function suggestExampleName(result){
 
 export function sanitizeResponseExamples(list){
   if(!Array.isArray(list))return [];
-  return list.slice(0,MAX_EXAMPLES).map(example=>({
+  return list.slice(0,MAX_EXAMPLES).map(example=>{
+    const requestSnapshot=sanitizeRequestExampleSnapshot(example?.requestSnapshot);
+    return {
     id:String(example?.id||uid()),
     name:String(example?.name||'Example').trim().slice(0,140)||'Example',
     description:String(example?.description||'').slice(0,1000),
@@ -68,8 +70,9 @@ export function sanitizeResponseExamples(list){
     isBinary:!!example?.isBinary,
     truncated:!!example?.truncated||String(example?.body||'').length>MAX_BODY,
     createdAt:String(example?.createdAt||new Date().toISOString()),
-    ...(sanitizeRequestExampleSnapshot(example?.requestSnapshot)?{requestSnapshot:sanitizeRequestExampleSnapshot(example.requestSnapshot)}:{}),
-  }));
+    ...(requestSnapshot?{requestSnapshot}:{}),
+    };
+  });
 }
 
 export function createResponseExample(result,{name,description=''}={}){
@@ -103,6 +106,7 @@ export function statusTone(statusCode){
 
 export function exampleToResult(example){
   if(!example)return null;
+  const requestSnapshot=sanitizeRequestExampleSnapshot(example.requestSnapshot);
   return {
     statusCode:Number(example.statusCode||0)||0,
     reasonPhrase:String(example.reasonPhrase||''),
@@ -111,7 +115,7 @@ export function exampleToResult(example){
     elapsedMs:Number(example.elapsedMs||0)||0,
     isBinary:!!example.isBinary,
     truncated:!!example.truncated,
-    ...(sanitizeRequestExampleSnapshot(example.requestSnapshot)?{requestSnapshot:sanitizeRequestExampleSnapshot(example.requestSnapshot)}:{}),
+    ...(requestSnapshot?{requestSnapshot}:{}),
   };
 }
 
