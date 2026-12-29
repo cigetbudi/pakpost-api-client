@@ -1,3 +1,5 @@
+import {findHistoryEntry,historyDraft} from '../../features/requests/services/historyWorkbenchView.js';
+import {HistoryDraftDialog} from '../../features/requests/components/HistoryDraftDialog.jsx';
 import {useWorkbenchPreferences} from '../../features/settings/services/useWorkbenchPreferences.js';
 import {applyExplorerRendering,readExplorerRendering} from '../../features/settings/services/explorerRendering.js';
 import {Spinner} from '../../components/ui/AsyncFeedback.jsx';
@@ -68,7 +70,21 @@ export function WorkbenchView({ model }) {
     setInviteEmail, setInviteRoles, actOnInvitation, setMemberSearch, setMemberRoleFilter, setExpandedMemberAccess,
     setEditingMemberId, setEditingMemberRoles, removeWorkspaceMember, selectedWorkspaceRef, currentTokenRef,
   } = model;
-  const {collectionWorkbench,collectionPanelContext}=model;
+  const {collectionWorkbench,collectionPanelContext,openHistoryEntry,openHistoryDraft}=model;
+  const [historyDraftPrompt,setHistoryDraftPrompt]=useState(null);
+  const canOpenHistoryDraft=storageScope===STORAGE_LOCAL&&envScope===STORAGE_LOCAL;
+  const pendingHistoryEntry=historyDraftPrompt?.scope===collectionWorkbench.scopeKey&&canOpenHistoryDraft
+    ?findHistoryEntry(recent,historyDraftPrompt.id):null;
+  const historyDraftReady=!!historyDraft(pendingHistoryEntry);
+  useEffect(()=>{if(historyDraftPrompt&&!historyDraftReady)setHistoryDraftPrompt(null);},[historyDraftPrompt,historyDraftReady]);
+  function requestHistoryDraft(id){
+    if(!canOpenHistoryDraft||collectionWorkbench.scopeRef.current!==collectionWorkbench.scopeKey||!historyDraft(findHistoryEntry(recent,id)))return;
+    setHistoryDraftPrompt({id,scope:collectionWorkbench.scopeKey});
+  }
+  function confirmHistoryDraft(){
+    if(!historyDraftReady||collectionWorkbench.scopeRef.current!==collectionWorkbench.scopeKey)return;
+    setHistoryDraftPrompt(null);openHistoryDraft(historyDraftPrompt.id);
+  }
   const protocolPage=['graphql','websocket','grpc','sse'].includes(page);
   const [protocolOpened,setProtocolOpened]=useState(false);
   const [protocolContextRequest,setProtocolContextRequest]=useState(null);
@@ -129,8 +145,9 @@ export function WorkbenchView({ model }) {
     explorerTab:contextTab, token, envScope, selectedWs, workspaces,
     environmentContext, currentEnvironments, activeEnvId, activeWorkspace, selfMember,
     theme, openTabs, activeTabId, localEnvironments, localCollections,
-    activeCollectionTarget:collectionActive?collectionWorkbench.tabs.find(t=>t.id===collectionWorkbench.activeId&&t.target.kind!=='example')?.target||null:null,
-    recent, collectionsScope, explorerSearch,
+    activeCollectionTarget:collectionActive?collectionWorkbench.tabs.find(t=>t.id===collectionWorkbench.activeId&&t.target.kind!=='example'&&t.target.kind!=='history')?.target||null:null,
+    activeHistoryId:collectionActive?collectionWorkbench.tabs.find(t=>t.id===collectionWorkbench.activeId&&t.target.kind==='history')?.target.historyId||null:null,
+    recent, collectionsScope, explorerSearch, canOpenHistoryDraft,
     collectionSort, busyAction, canEditCloud, creatingLocalCollection, localCollectionName,
     storageScope, collections, visibleLocalCollections, localExpandAllSignal, revealLocalDraft,
     visibleCollections, expandedCollections, selectedCol, workspaceRequestLists, WORKSPACE_DRAG,
@@ -144,7 +161,7 @@ export function WorkbenchView({ model }) {
     setExplorerSearch, setCollectionSort, expandOrCollapseAllCollections, openCollectionImport, setCreatingLocalCollection,
     createExplorerCollection, setLocalCollectionName, openLocalRequest, openLocalExample, handleLocalMenu,
     moveLocalRequest, moveLocalFolder, moveLocalCollection, moveWorkspaceCollection, selectTab, moveWorkspaceFolder, reorderWorkspaceRequest, moveWorkspaceRequest, moveWorkspaceRequests, showWorkspaceMenu, handleWorkspaceMenu, refreshCloudCollection, toggleWorkspaceCollectionById,
-    createCollectionDraft, setExpandedWorkspaceExamples, loadSavedRequest, openWorkspaceExample,
+    createCollectionDraft, setExpandedWorkspaceExamples, loadSavedRequest, openWorkspaceExample, openHistoryEntry, requestHistoryDraft,
   }}
   refs={{
     draftsRef,
@@ -210,10 +227,14 @@ export function WorkbenchView({ model }) {
           <AlertTriangle size={17}/><span><strong>{remoteAlerts[activeTabId].kind==='deleted'?'Cloud request deleted or moved':'A newer Cloud version is available'}</strong><small>Your current draft was not overwritten. Review before saving.</small></span>
           <button type="button" onClick={()=>showConflictDialog(activeTabId)}>Review / Resync</button>
         </div>}
-        {collectionWorkbench.tabs.map(tab=><Suspense key={tab.id} fallback={collectionActive&&collectionWorkbench.activeId===tab.id?<div className="pp-feature-loading"><Spinner label={tab.target.kind==='example'?'Opening example…':'Opening collection settings…'}/></div>:null}>
-          {tab.target.kind==='example'?(collectionActive&&collectionWorkbench.activeId===tab.id?<ExampleWorkbenchPanel target={tab.target} theme={theme} isDark={isDarkAppearance(theme)} TextEditor={TextEditor} ResponsePane={ResponsePane} RetroSelect={RetroSelect} split={effectiveSplit} wideLayout={wideLayout} setSplit={setSplit} splitPercent={splitPercent} setSplitPercent={setSplitPercent} responseMode={responseMode} setResponseMode={setResponseMode} panesRef={panesRef} draggingRef={draggingRef} onSplitterMove={onSplitterMove} onSplitterEnd={onSplitterEnd} onNotice={setNotice}/>:null):<CollectionWorkbenchPanel tab={tab} active={collectionActive&&collectionWorkbench.activeId===tab.id}
+        {collectionWorkbench.tabs.map(tab=>{
+          const history=tab.target.kind==='history';
+          const historyEntry=history?findHistoryEntry(recent,tab.target.historyId):null;
+          return <Suspense key={tab.id} fallback={collectionActive&&collectionWorkbench.activeId===tab.id?<div className="pp-feature-loading"><Spinner label={history?'Opening history…':tab.target.kind==='example'?'Opening example…':'Opening collection settings…'}/></div>:null}>
+          {(history||tab.target.kind==='example')?(collectionActive&&collectionWorkbench.activeId===tab.id?<ExampleWorkbenchPanel target={tab.target} key={history?`${tab.id}:${!!historyEntry?.payload}`:tab.id} historyEntry={historyEntry} onOpenHistoryDraft={history&&canOpenHistoryDraft&&historyDraft(historyEntry)?()=>requestHistoryDraft(tab.target.historyId):undefined} theme={theme} isDark={isDarkAppearance(theme)} TextEditor={TextEditor} ResponsePane={ResponsePane} RetroSelect={RetroSelect} split={effectiveSplit} wideLayout={wideLayout} setSplit={setSplit} splitPercent={splitPercent} setSplitPercent={setSplitPercent} responseMode={responseMode} setResponseMode={setResponseMode} panesRef={panesRef} draggingRef={draggingRef} onSplitterMove={onSplitterMove} onSplitterEnd={onSplitterEnd} onNotice={setNotice}/>:null):<CollectionWorkbenchPanel tab={tab} active={collectionActive&&collectionWorkbench.activeId===tab.id}
             context={collectionPanelContext} onReport={collectionWorkbench.report} onClose={closeTab}/>}
-        </Suspense>)}
+        </Suspense>;})}
+        {historyDraftReady&&<HistoryDraftDialog entry={pendingHistoryEntry} onClose={()=>setHistoryDraftPrompt(null)} onConfirm={confirmHistoryDraft}/>}
         {page === 'tester' ? !collectionActive&&<RequestWorkbench key={`${me?.id||'guest'}:${selectedWs||'local'}:${activeTabId}`} responseMode={responseMode} setResponseMode={setResponseMode} {...{        AUTH_OPTIONS, ChevronRight, Code2, Columns2, History, KeyValueEditor,
         LayoutPanelTop, Link2, METHODS, Pencil, RequestBody, ResponsePane,
         RetroSelect, Save, ScriptEditor, Send, ShieldCheck, Suspense,

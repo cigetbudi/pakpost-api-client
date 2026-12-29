@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL('../../src/'+path,import.meta.url),'utf8');
+test('history draft uses shared themed button and modal, not native browser confirm',()=>{
+  const panel=read('features/requests/components/ExampleWorkbenchPanel.jsx');
+  const dialog=read('features/requests/components/HistoryDraftDialog.jsx');
+  const controller=read('app/hooks/useWorkbenchController.jsx');
+  assert.match(panel,/<WorkbenchButton icon=\{CopyPlus\} className="pp-history-open-draft"/);
+  assert.match(dialog,/<Dialog title="Open as new request"/);
+  assert.match(dialog,/pp-modal-submit/);assert.match(dialog,/autoFocus onClick=\{onClose\}/);
+  const action=controller.slice(controller.indexOf('function openHistoryDraft('),controller.indexOf('function openCollectionVariables('));
+  assert.doesNotMatch(action,/window\.confirm|window\.prompt/);
+  assert.match(action,/storageScope!==STORAGE_LOCAL\|\|envScope!==STORAGE_LOCAL/);
+  assert.match(action,/historyDraft\(findHistoryEntry\(visibleHistory,historyId\)\)/);
+});
+test('context menu and workbench button share confirmation; live entry is revalidated',()=>{
+  const view=read('app/components/WorkbenchView.jsx');
+  const list=read('features/requests/components/HistoryExplorerList.jsx');
+  const explorer=read('features/collections/components/WorkbenchExplorer.jsx');
+  assert.match(explorer,/<HistoryExplorerList[^\n]+onOpenDraft=\{requestHistoryDraft\}/);
+  assert.match(list,/onContextMenu=\{e=>show\(e,r\)\}/);
+  assert.match(list,/<MenuActionItem action="versionHistory"[^\n]+>Open<\/MenuActionItem>/);
+  assert.match(list,/disabled=\{!draftAllowed\}/);
+  assert.match(list,/findHistoryEntry\(recent,menu.id\)/);
+  assert.match(view,/onOpenHistoryDraft=\{history&&canOpenHistoryDraft&&historyDraft\(historyEntry\)\?\(\)=>requestHistoryDraft/);
+  assert.match(view,/historyDraftPrompt\?\.scope===collectionWorkbench.scopeKey/);
+  assert.match(view,/onConfirm=\{confirmHistoryDraft\}/);
+  assert.match(view,/if\(!historyDraftReady\|\|collectionWorkbench.scopeRef.current!==collectionWorkbench.scopeKey\)return/);
+});
