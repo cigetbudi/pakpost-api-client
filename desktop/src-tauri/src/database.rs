@@ -265,7 +265,7 @@ pub fn save_local_environments(app: tauri::AppHandle, snapshot: Value) -> Result
 pub fn load_local_history(app: tauri::AppHandle) -> Result<Option<Value>, String> {
     let conn = open_db(&app)?;
     let mut stmt = conn
-        .prepare("SELECT json FROM local_state WHERE key = 'history' LIMIT 1")
+        .prepare("SELECT json FROM local_state WHERE key = 'history-local-v2' LIMIT 1")
         .map_err(|e| e.to_string())?;
     match stmt.query_row([], |row| row.get::<_, String>(0)) {
         Ok(json) => serde_json::from_str(&json)
@@ -278,8 +278,11 @@ pub fn load_local_history(app: tauri::AppHandle) -> Result<Option<Value>, String
 
 #[tauri::command]
 pub fn save_local_history(app: tauri::AppHandle, snapshot: Value) -> Result<(), String> {
-    if snapshot.get("version").and_then(Value::as_u64) != Some(1) {
+    if snapshot.get("version").and_then(Value::as_u64) != Some(2) {
         return Err("Unsupported history schema".into());
+    }
+    if snapshot.as_object().is_none_or(|obj| obj.len() != 2 || !obj.contains_key("entries")) {
+        return Err("Invalid history snapshot fields".into());
     }
     let entries = snapshot
         .get("entries")
@@ -293,8 +296,13 @@ pub fn save_local_history(app: tauri::AppHandle, snapshot: Value) -> Result<(), 
         if obj
             .keys()
             .any(|key| !matches!(key.as_str(), "method" | "url" | "status" | "elapsed"))
+            || obj.len() != 4
+            || obj.get("method").and_then(Value::as_str).is_none_or(|v| !matches!(v, "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"))
+            || obj.get("url").and_then(Value::as_str).is_none_or(|v| v.len() > 16384)
+            || obj.get("status").and_then(Value::as_u64).is_none_or(|v| v > 599)
+            || obj.get("elapsed").and_then(Value::as_f64).is_none_or(|v| !v.is_finite() || v < 0.0)
         {
-            return Err("History can only store non-sensitive metadata".into());
+            return Err("History can only store bounded HTTP metadata".into());
         }
     }
     let json = serde_json::to_string(&snapshot).map_err(|e| e.to_string())?;
@@ -302,7 +310,7 @@ pub fn save_local_history(app: tauri::AppHandle, snapshot: Value) -> Result<(), 
         return Err("History snapshot too large".into());
     }
     let conn = open_db(&app)?;
-    conn.execute("INSERT INTO local_state(key,json,updated_at) VALUES('history',?1,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET json=excluded.json,updated_at=CURRENT_TIMESTAMP", params![json]).map_err(|e|e.to_string())?;
+    conn.execute("INSERT INTO local_state(key,json,updated_at) VALUES('history-local-v2',?1,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET json=excluded.json,updated_at=CURRENT_TIMESTAMP", params![json]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
