@@ -248,8 +248,8 @@ export function useWorkbenchController() {
   },[localEnvironments,desktopEnvReady]);
   useEffect(()=>{
     if(!isTauriDesktop()||!desktopHistoryReady)return;
-    // Queue metadata only, not closures retaining previous response payloads.
-    const metadata=sanitizeLocalHistory(recent);
+    // Persist only explicitly Local history. Loaded metadata is marked by the repository.
+    const metadata=sanitizeLocalHistory(recent.filter(entry=>entry.localDraftAllowed===true||entry.localMetadata===true));
     desktopHistorySaveQueue.current=desktopHistorySaveQueue.current.catch(()=>{}).then(()=>saveDesktopHistory(metadata));
     desktopHistorySaveQueue.current.catch(err=>console.error('Desktop history write failed:',err));
   },[recent,desktopHistoryReady]);
@@ -818,7 +818,7 @@ export function useWorkbenchController() {
   useEffect(()=>()=>{networkSession.jar.clear();networkSession.vault.clear();},[networkSession]);
   const requestActions = createRequestExecutionActions({
     beginRuntimePreview,publishRuntimePreview,
-    localCollections,workspaceDraft,networkSession,
+    localCollections,workspaceDraft,networkSession,storageScope,
     historyScope,historyIsCurrent:()=>collectionWorkbench.scopeRef.current===collectionWorkbench.scopeKey,historyEpoch,
     activeEnvironment, activeSessionEnvironmentKey, activeTabRef, api, appendConsoleEvent, applyScriptVariables,
     binaryFile, body, buildOutgoing, canEditCloud, canWriteEnvironment, collectionVariableKey,

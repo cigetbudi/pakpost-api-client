@@ -21,10 +21,10 @@ export async function loadDesktopHistory() {
   if (!isTauriDesktop()) return [];
   const result=await invoke('load_local_history');
   if (result == null) return [];
-  if(result.version!==1 || !Array.isArray(result.entries)) throw Error('Invalid desktop history');
-  return sanitizeLocalHistory(result.entries);
+  if(result.version!==2 || !Array.isArray(result.entries)) throw Error('Invalid Local history schema');
+  return sanitizeLocalHistory(result.entries).map(entry=>({...entry,localMetadata:true}));
 }
 export async function saveDesktopHistory(items) {
   if(!isTauriDesktop())return;
-  await invoke('save_local_history',{snapshot:{version:1,entries:sanitizeLocalHistory(items)}});
+  await invoke('save_local_history',{snapshot:{version:2,entries:sanitizeLocalHistory(items)}});
 }

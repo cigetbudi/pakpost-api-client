@@ -37,6 +37,13 @@ public sealed class ProxyAddressPolicyTests
     [InlineData("64:ff9b::a00:1")]
     [InlineData("2002:a00:1::")]
     [InlineData("2001:db8::1")]
+    [InlineData("100.127.255.255")]
+    [InlineData("172.31.255.255")]
+    [InlineData("::ffff:10.0.0.1")]
+    [InlineData("::ffff:192.168.1.1")]
+    [InlineData("2001::1")]
+    [InlineData("3fff:0fff::1")]
+    [InlineData("198.18.0.1")]
     public void RejectsNonPublicAddress(string address) => Assert.False(IsPublic(address));
 
     [Theory]

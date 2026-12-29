@@ -1,26 +1,12 @@
 import {sanitizeResponseExamples} from '../../requests/services/responseExamples.js';
+import {sanitizeRecoveryDraft} from './recoveryPrivacy.js';
 /** Local-only recovery. Cloud request contents must never be persisted to browser storage. */
 const SESSION_KEY='pakpost_workbench_v4_live';
 const LOCAL_KEY='pakpost_workbench_v4_recovery';
 const MAX_BYTES=2*1024*1024;
-const SENSITIVE_KEY=/(authorization|cookie|secret|signature|password|access.?token|api.?key|bearer|client.?secret|refresh.?token|^token$)/i;
 const isCloudTab=tab=>tab?.source?.scope==='workspace';
-const STRIP_FORM_FILE=(rows)=>(rows||[]).map(r=>({...r,fileBase64:undefined}));
-function normalizeDraft(d){
-  if(!d||typeof d!=='object')return {};
-  return {...d,binaryFile:{name:d.binaryFile?.name||'',base64:''},formFields:STRIP_FORM_FILE(d.formFields),
-    responseExamples:sanitizeResponseExamples(d.responseExamples),
-    // Don't keep large or sensitive response bodies in durable local recovery.
-    result:d.result&&!d.result.error?{...d.result,body:String(d.result.body||'').slice(0,150000)}:d.result,
-    scriptLog:Array.isArray(d.scriptLog)?d.scriptLog.slice(-50):[],scriptTests:Array.isArray(d.scriptTests)?d.scriptTests.slice(-50):[]};
-}
 function safeDraft(d){
-  let sanitizedUrl=d.url||'';
-  try { const url=new URL(sanitizedUrl);for(const key of url.searchParams.keys()) if(SENSITIVE_KEY.test(key))url.searchParams.set(key,'');sanitizedUrl=url.toString(); }catch{/* URL templates are permitted. */}
-  return {...d,url:sanitizedUrl,rows:(d.rows||[]).map(r=>({...r,value:SENSITIVE_KEY.test(r.key||'')?'':r.value})),
-    params:(d.params||[]).map(r=>({...r,value:SENSITIVE_KEY.test(r.key||'')?'':r.value})),bearerToken:'',basicPassword:'',apiKeyValue:'',
-    responseExamples:sanitizeResponseExamples(d.responseExamples),
-    result:null,scriptLog:[],scriptTests:[],scriptError:'',scriptDiagnostic:null};
+  return sanitizeRecoveryDraft(d,sanitizeResponseExamples);
 }
 export function readWorkbenchCache(){
   if(typeof sessionStorage==='undefined')return null;
@@ -37,10 +23,13 @@ export function readWorkbenchCache(){
         Object.keys(data.drafts||{}).some(id=>!validIds.has(id)) ||
         (Array.isArray(data.recent)&&data.recent.length>0);
       if(legacyCloudData)store.removeItem(key);
-      if(!localTabs.length||restored)continue;
+      if(!localTabs.length)continue;
       const activeTabId=validIds.has(data.activeTabId)?data.activeTabId:localTabs[0].id;
-      const drafts=Object.fromEntries(localTabs.map(tab=>[tab.id,data.drafts?.[tab.id]||{}]));
-      restored={...data,openTabs:localTabs,activeTabId,drafts,recent:[]};
+      const drafts=Object.fromEntries(localTabs.map(tab=>[tab.id,safeDraft(data.drafts?.[tab.id]||{})]));
+      const safe={...data,openTabs:localTabs,activeTabId,drafts,recent:[]};
+      // Rewrite both legacy caches, including the one not selected for recovery.
+      if(!legacyCloudData){const serialized=JSON.stringify(safe);if(serialized.length<MAX_BYTES)store.setItem(key,serialized);else store.removeItem(key);}
+      if(!restored)restored=safe;
     }catch{/* Storage disabled or malformed; start clean. */}
   }
   return restored;
@@ -55,14 +44,13 @@ export function writeWorkbenchCache({openTabs,activeTabId,drafts,active,recent,s
       .map(t=>({id:t.id,name:t.name,method:t.method,status:t.status,source:t.source||null,pendingCopy:!!t.pendingCopy,savedFingerprint:t.savedFingerprint??null}));
     const safeActive=tabList.some(tab=>tab.id===activeTabId)?activeTabId:tabList[0].id;
     const all={...drafts,[activeTabId]:active};
-    const clean=Object.fromEntries(tabList.map(t=>[t.id,normalizeDraft(all[t.id]) ]));
+    const clean=Object.fromEntries(tabList.map(t=>[t.id,safeDraft(all[t.id]) ]));
     // V6 persists Cloud environment selections in account+workspace keys, not the legacy global ID.
     const base={version:1,openTabs:tabList,activeTabId:safeActive,drafts:clean,split,explorerTab,sidebarCollapsed,activeEnvId:envScope==='local'?activeEnvId:'',envScope,recent:[]};
     const live=JSON.stringify(base);
-    if(live.length<MAX_BYTES)sessionStorage.setItem(SESSION_KEY,live);
-    const fallback={...base,drafts:Object.fromEntries(Object.entries(clean).map(([k,d])=>[k,safeDraft(d)])),recent:[]};
-    const serialized=JSON.stringify(fallback);
-    if(serialized.length<MAX_BYTES)localStorage.setItem(LOCAL_KEY,serialized);
+    for(const [store,key] of [[sessionStorage,SESSION_KEY],[localStorage,LOCAL_KEY]]){
+      try{if(live.length<MAX_BYTES)store.setItem(key,live);else store.removeItem(key);}catch{try{store.removeItem(key);}catch{}}
+    }
   }catch{/* Don't break request execution if browser storage is full or unavailable. */}
 }
 export function clearWorkbenchCache(){

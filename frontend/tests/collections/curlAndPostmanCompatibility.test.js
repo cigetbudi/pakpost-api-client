@@ -46,7 +46,9 @@ test('local session recovery is redacted while refresh snapshot can restore acti
   const state={openTabs:[{id:'t1',name:'Test',method:'POST'}],activeTabId:'t1',drafts:{},active:draft,recent:[],split:'vertical',explorerTab:'code',sidebarCollapsed:false,activeEnvId:'',envScope:'local'};
   writeWorkbenchCache(state);
   assert.equal(readWorkbenchCache().drafts.t1.body,'{"x":1}');
-  assert.equal(readWorkbenchCache().drafts.t1.bearerToken,'secret');
+  assert.equal(readWorkbenchCache().drafts.t1.bearerToken,'');
+  assert.equal(readWorkbenchCache().drafts.t1.rows[0].value,'');
+  assert.equal(draft.bearerToken,'secret');
   sessionStorage.removeItem('pakpost_workbench_v4_live');
   const recovered=readWorkbenchCache();assert.equal(recovered.drafts.t1.bearerToken,'');assert.equal(recovered.drafts.t1.rows[0].value,'');
 });
