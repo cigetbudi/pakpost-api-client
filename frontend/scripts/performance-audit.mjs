@@ -8,11 +8,14 @@ export function collectBundleMetrics(distDir) {
   const entry=join(distDir,'index.html');
   if(!existsSync(entry))throw new Error(`Missing ${entry}. Run bun run build first.`);
   const html=readFileSync(entry,'utf8');
-  const files=[];let fontBytes=0,fontFiles=0;
+  const files=[],libraryAssets=[];let fontBytes=0,fontFiles=0;
   const walk=(dir)=>{for(const item of readdirSync(dir,{withFileTypes:true})){
     const name=join(dir,item.name);
     if(item.isDirectory())walk(name);
     else if(item.isFile()&&/\.woff2?$/i.test(item.name)){fontBytes+=statSync(name).size;fontFiles++;}
+    else if(item.isFile()&&/^sandbox-lib-[A-Za-z0-9_-]+\.json$/.test(item.name)){
+      const data=readFileSync(name);libraryAssets.push({bytes:data.length,gzipBytes:gzipSync(data,{level:9}).length});
+    }
     else if(item.isFile()&&['.js','.css'].includes(extname(item.name))){
       const size=statSync(name).size;
       files.push({name:relative(distDir,name).replaceAll('\\','/'),bytes:size,gzipBytes:gzipSync(readFileSync(name),{level:9}).length});
@@ -59,6 +62,9 @@ export function collectBundleMetrics(distDir) {
     allCssGzipBytes:sum(css,'gzipBytes'),
     sandboxWorkerBytes:sum(workers,'bytes'),
     sandboxWorkerGzipBytes:sum(workers,'gzipBytes'),
+    sandboxLibraryAssetBytes:sum(libraryAssets,'bytes'),
+    sandboxLibraryAssetGzipBytes:sum(libraryAssets,'gzipBytes'),
+    sandboxLibraryAssetFiles:libraryAssets.length,
     responsePreviewWorkerBytes:sum(previewWorkers,'bytes'),
     responsePreviewWorkerGzipBytes:sum(previewWorkers,'gzipBytes'),
     fontBytes,fontFiles,
@@ -94,6 +100,7 @@ export function reportBundleMetrics(metrics,baseline=null){
     `  Console chunk:    ${KiB(metrics.consoleChunkGzipBytes)} (loads on demand)`,
     `  Editor chunk:     ${KiB(metrics.editorChunkGzipBytes||0)} (loads on Body / Scripts / Response)`,
     `  Sandbox worker:   ${KiB(metrics.sandboxWorkerBytes||0)} raw / ${KiB(metrics.sandboxWorkerGzipBytes||0)} gzip (on script execution)`,
+    `  Sandbox libraries: ${KiB(metrics.sandboxLibraryAssetBytes||0)} raw / ${KiB(metrics.sandboxLibraryAssetGzipBytes||0)} gzip (${metrics.sandboxLibraryAssetFiles||0} external assets)`,
     `  Preview worker:   ${KiB(metrics.responsePreviewWorkerBytes||0)} raw / ${KiB(metrics.responsePreviewWorkerGzipBytes||0)} gzip (large response only)`,
     `  Bundled fonts:    ${KiB(metrics.fontBytes||0)} (${metrics.fontFiles||0} files; not all downloaded at startup)`,
     `  Tools chunk:      ${KiB(metrics.toolsChunkGzipBytes||0)} (loads on Code / Import-Export)`,

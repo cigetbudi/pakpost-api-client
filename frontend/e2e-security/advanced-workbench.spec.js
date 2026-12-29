@@ -20,11 +20,19 @@ test('actual regex worker terminates runaway expressions and ordinary regex work
   const result=await page.evaluate(async()=>{const {regexJob}=await import('/src/features/advanced-workbench/toolbox.js');const matches=JSON.parse(await regexJob('one 123 two 456','\\d+','g'));let timeout=false;try{await regexJob('a'.repeat(60000)+'!','^(a+)+$','');}catch(e){timeout=/time limit/.test(e.message);}return {matches,timeout};});
   expect(result.matches.map(x=>x.match)).toEqual(['123','456']);expect(result.timeout).toBe(true);
 });
-test('Tools rail opens the module and all eight panels without executing requests',async({page})=>{
+test('Tools rail opens the module and all five panels without executing requests',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'API Workbench',exact:true}).click();
   const tools=page.getByRole('navigation',{name:'Workbench tools'});
-  await expect(tools.getByRole('button')).toHaveCount(8);
-  for(const label of ['Tests','Workflow','Toolbox','Security','WebSocket','SSE','GraphQL','Compare']){const button=tools.getByRole('button',{name:label,exact:true});await button.click();await expect(button).toHaveAttribute('aria-pressed','true');}
+  await expect(tools.getByRole('button')).toHaveCount(5);
+  for(const label of ['Tests','Workflow','Toolbox','Security','Compare']){const button=tools.getByRole('button',{name:label,exact:true});await button.click();await expect(button).toHaveAttribute('aria-pressed','true');}
+  const modules=page.getByRole('navigation',{name:'Main modules'});
+  for(const label of ['WebSocket','SSE','GraphQL','gRPC']){
+    await expect(tools.getByRole('button',{name:label,exact:true})).toHaveCount(0);
+    await modules.getByRole('button',{name:label,exact:true}).click();
+    await expect(page.getByRole('heading',{name:`${label} Workbench`,exact:true})).toBeVisible();
+    await modules.getByRole('button',{name:'API Workbench',exact:true}).click();
+    await expect(tools.getByRole('button')).toHaveCount(5);
+  }
   await page.getByRole('button',{name:'REST',exact:true}).click();await expect(page.getByRole('region',{name:'Advanced API Workbench'})).toHaveCount(0);
 });
 test('Tools share PakPost custom dropdowns and searchable environment selection',async({page})=>{
@@ -44,7 +52,7 @@ test('Tools share PakPost custom dropdowns and searchable environment selection'
   await expect(search).toBeFocused();await search.fill('No environment');
   await search.press('Enter');
   await expect(region.getByRole('combobox',{name:'Environment A',exact:true})).toContainText('No environment');
-  for(const label of ['Tests','Workflow','Toolbox','Security','WebSocket','SSE','GraphQL','Compare']){
+  for(const label of ['Tests','Workflow','Toolbox','Security','Compare']){
     await nav.getByRole('button',{name:label,exact:true}).click();
     await expect(region.locator('select')).toHaveCount(0);
     await expect(region.locator('.pp-awx-page-heading h2')).toBeVisible();

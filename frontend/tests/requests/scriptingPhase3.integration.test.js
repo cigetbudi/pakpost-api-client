@@ -52,3 +52,8 @@ test('packed libraries are decoded on demand with stable global aliases',async()
   assert.deepEqual(result.localVariables,{crypto:'true',buffer:'true',hash:createHmac('sha256','key').update('hello').digest('hex'),encoded:'UGFrUG9zdA=='});
   assert.deepEqual(loads,['crypto-js','buffer']);
 });
+
+test('Cheerio guest handles isolated low surrogates without an out-of-range code point',async()=>{
+  const r=await execute(`const $=require('cheerio').load('<a'+String.fromCharCode(0xdc00,0xdc00)+'>ok</a'+String.fromCharCode(0xdc00,0xdc00)+'>');pm.variables.set('text',$('body').text());`);
+  assert.equal(r.localVariables.text,'ok');
+});

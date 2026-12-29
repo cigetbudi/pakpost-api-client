@@ -19,7 +19,7 @@ const brunoLanguageEntries = [
   'bruToJson', 'jsonToBru', 'collectionBruToJson', 'jsonToCollectionBru', 'envToJson', 'jsonToEnv',
 ].map(name => `@usebruno/lang/v2/src/${name}.js`);
 
-export default defineConfig({
+export default defineConfig(({command})=>({
   plugins: [react(), tailwindcss(), sandboxLibraryPlugin(), versionManifestPlugin()],
   css: {postcss:{plugins:[fontWoff2Plugin()]}},
   resolve: {
@@ -65,7 +65,8 @@ export default defineConfig({
     },
   },
   worker: {
-    plugins: () => [sandboxLibraryPlugin()],
+    // Opt-in production experiment; default builds and Vite dev stay inline.
+    plugins: () => [sandboxLibraryPlugin({split:command==='build'&&process.env.PAKPOST_SPLIT_SANDBOX_LIBRARIES==='1'})],
     format: 'es',
   },
-});
+}));

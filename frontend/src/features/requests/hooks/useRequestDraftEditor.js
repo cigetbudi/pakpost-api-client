@@ -13,7 +13,7 @@ export function useRequestDraftEditor(recovered, emptyHeader) {
   const [binaryFile, setBinaryFile] = useState({name:recovered.binaryFile?.name || '',base64:''});
   const [preScript, setPreScript] = useState(recovered.preScript || '');
   const [postScript, setPostScript] = useState(recovered.postScript || '');
-  const [responseExamples, setResponseExamples] = useState(sanitizeResponseExamples(recovered.responseExamples));
+  const [responseExamples, setResponseExamples] = useState(()=>sanitizeResponseExamples(recovered.responseExamples));
   const [scriptLog, setScriptLog] = useState(recovered.scriptLog || []);
   const [scriptTests, setScriptTests] = useState(recovered.scriptTests || []);
   const [scriptError, setScriptError] = useState(recovered.scriptError || '');

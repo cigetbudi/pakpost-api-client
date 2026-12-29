@@ -1,5 +1,6 @@
 // Collection tab identifiers cannot collide with request IDs (t1, t2, ...).
 export function collectionTabId(target) {
+  if(target.kind==='history')return 'history:'+target.historyId;
   if(target.kind==='example')return 'example:'+JSON.stringify([target.scope,target.workspaceId||'',target.collectionId,target.requestId,target.exampleId]);
   return 'collection:'+JSON.stringify([target.scope,target.workspaceId||'',target.collectionId]);
 }

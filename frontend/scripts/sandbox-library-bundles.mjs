@@ -3,6 +3,8 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {packLibrarySource} from './pack-sandbox-library.mjs';
+import {parse5GuestBackport} from './parse5-guest-backport.mjs';
+import {emitSandboxLibraryRecord} from './sandbox-library-assets.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const require=createRequire(import.meta.url);
 // These are build-time dependencies only. The generated code is a string which
@@ -15,7 +17,7 @@ export function buildSandboxLibrarySources(){
   if(!cached)cached=(async()=>{
     const aliases=Object.fromEntries(Object.entries({buffer:'buffer/',events:'events/',stream:'stream-browserify',timers:'timers-browserify',util:'util/',string_decoder:'string_decoder/',process:'process/browser',assert:'assert/',path:'path-browserify',url:'url/',punycode:'punycode/',querystring:'querystring-es3'}).map(([key,value])=>[key,require.resolve(value)]));
     const results=await Promise.all(Object.entries(entries).map(async ([name,moduleName])=>{
-      const result=await build({absWorkingDir:root,stdin:{contents:`module.exports = require(${JSON.stringify(moduleName)});`,resolveDir:root,sourcefile:`guest-${name}.cjs`},bundle:true,write:false,platform:'browser',format:'iife',globalName:'__pakpostPackage',target:'es2020',minify:true,legalComments:'inline',plugins:[{name:'guest-browser-core',setup(builder){builder.onResolve({filter:/^(?:node:)?(?:buffer|events|stream|timers|util|string_decoder|process|assert|path|url|punycode|querystring)\/?$/},args=>{const key=args.path.replace(/^node:/,'').replace(/\/$/,'');return {path:aliases[key]};});}}],define:{global:'globalThis','process.env.NODE_ENV':'"production"'},inject:[fileURLToPath(new URL('./sandbox-library-shims.mjs',import.meta.url))],logLevel:'silent'});
+      const result=await build({absWorkingDir:root,stdin:{contents:`module.exports = require(${JSON.stringify(moduleName)});`,resolveDir:root,sourcefile:`guest-${name}.cjs`},bundle:true,write:false,platform:'browser',format:'iife',globalName:'__pakpostPackage',target:'es2020',minify:true,legalComments:'inline',plugins:[...(name==='cheerio'?[parse5GuestBackport()]:[]),{name:'guest-browser-core',setup(builder){builder.onResolve({filter:/^(?:node:)?(?:buffer|events|stream|timers|util|string_decoder|process|assert|path|url|punycode|querystring)\/?$/},args=>{const key=args.path.replace(/^node:/,'').replace(/\/$/,'');return {path:aliases[key]};});}}],define:{global:'globalThis','process.env.NODE_ENV':'"production"'},inject:[fileURLToPath(new URL('./sandbox-library-shims.mjs',import.meta.url))],logLevel:'silent'});
       const source=result.outputFiles[0].text;
       if(source.length>3*1024*1024)throw Error(`Sandbox library ${name} exceeds 3 MiB bundle limit`);
       return [name,source];
@@ -24,7 +26,14 @@ export function buildSandboxLibrarySources(){
   })().catch(error=>{cached=undefined;throw error;});
   return cached;
 }
-export function sandboxLibraryPlugin(){
+export function sandboxLibraryPlugin({split=false}={}){
   const id='virtual:pakpost-sandbox-libraries',resolved='\0'+id;
-  return {name:'pakpost-sandbox-libraries',resolveId(value){if(value===id)return resolved;},async load(value){if(value===resolved)return 'export default '+JSON.stringify(Object.fromEntries(Object.entries(await buildSandboxLibrarySources()).map(([name,source])=>[name,packLibrarySource(source)])))+'; export const cryptoSource='+JSON.stringify(packedCryptoSource())+'; export const versions='+JSON.stringify(Object.fromEntries(Object.keys(entries).filter(key=>versions[key]).map(key=>[key,versions[key]])))+';';}};
+  return {name:'pakpost-sandbox-libraries',resolveId(value){if(value===id)return resolved;},async load(value){
+    if(value!==resolved)return;
+    const records=Object.fromEntries(Object.entries(await buildSandboxLibrarySources()).map(([name,source])=>[name,packLibrarySource(source)]));
+    const crypto=packedCryptoSource();
+    const encode=(name,record)=>split?emitSandboxLibraryRecord(this,name,record):JSON.stringify(record);
+    const catalog='{'+Object.entries(records).map(([name,record])=>JSON.stringify(name)+':'+encode(name,record)).join(',')+'}';
+    return 'export default '+catalog+'; export const cryptoSource='+encode('crypto-js',crypto)+'; export const versions='+JSON.stringify(Object.fromEntries(Object.keys(entries).filter(key=>versions[key]).map(key=>[key,versions[key]])))+';';
+  }};
 }

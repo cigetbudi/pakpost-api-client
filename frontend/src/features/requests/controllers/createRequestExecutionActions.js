@@ -149,7 +149,7 @@ export function createRequestExecutionActions(dependencies) {
         if(tabId===activeTabRef.current){setResult(r);setPrettyResponse('');setResponsePretty(true);setResTab('body');setScriptLog(logs);setScriptTests(tests);setScriptError(scriptError);setScriptDiagnostic(scriptDiagnostic);}
         setOpenTabs(t=>t.map(x=>x.id===tabId?{...x,status:r.statusCode}:x));
         if(historyEpochAtSend===dependencies.historyEpoch?.current&&(!dependencies.historyIsCurrent||dependencies.historyIsCurrent())&&!isReadOnlyCloudTab({source:sourceAtSend},canEditCloud,selectedWs)){
-          try{const entry=createSessionHistoryEntry(command,r,dependencies.historyScope);
+          try{const entry=createSessionHistoryEntry(command,r,dependencies.historyScope,{localDraftAllowed:envScope==='local'&&sourceAtSend?.scope!=='workspace'});
             setRecent(old=>retainSessionHistory([entry,...old]));
           }catch{/* History capture must not change a successful HTTP response. */}
         }
